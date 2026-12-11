@@ -1,4 +1,4 @@
-import { Archive, CloudUpload, Download, Files, Fingerprint, Image, KeyRound, CreditCard, Settings, StickyNote, Star, Terminal, Timer, Trash2, Upload, Vault, Wand2, type LucideIcon } from "lucide-react";
+import { Archive, CloudUpload, Files, Fingerprint, Image, KeyRound, CreditCard, Settings, StickyNote, Star, Terminal, Timer, Trash2, Vault, Wand2, type LucideIcon } from "lucide-react";
 import type { ItemType } from "../../backend";
 import type { Filter } from "../../state/app";
 
@@ -28,8 +28,6 @@ export const NAV_GROUPS: NavEntry[][] = [
   ],
   [
     { filter: "generator", label: "Generator", icon: Wand2 },
-    { filter: "import", label: "Import", icon: Download },
-    { filter: "export", label: "Export", icon: Upload },
     { filter: "backup", label: "Backup", icon: CloudUpload },
   ],
   [{ filter: "settings", label: "Settings", icon: Settings }],
@@ -45,12 +43,13 @@ export const RAIL: NavEntry[][] = [
   ],
   [
     { filter: "generator", label: "Generator", icon: Wand2 },
-    { filter: "import", label: "Import", icon: Download },
-    { filter: "export", label: "Export", icon: Upload },
     { filter: "backup", label: "Backup", icon: CloudUpload },
   ],
   [{ filter: "settings", label: "Settings", icon: Settings }],
 ];
+
+/** Import and Export are reached through Settings, so in the sidebar and the rail "Settings" is the place that is lit. */
+export const navPlace = (f: Filter): Filter => (f === "import" || f === "export" ? "settings" : f);
 
 export const TITLE: Record<Filter, string> = {
   all: "All items",

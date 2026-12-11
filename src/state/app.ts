@@ -1,7 +1,7 @@
 import { getBackend, type Backend, type BackupTargetInput, type ClipboardClear, type DeviceInfo, type GateOutcome, type GateStatus, type ItemSummary, type ListSort, type ProfileInfo, type SearchHit, type SuiteInfo, type Theme, type TrashEntry, type VaultStatus } from "../backend";
-import { allFolders, childFolders, isInside, itemsIn, parentFolder, type FolderNode } from "../lib/folders";
+import { allFolders, inFolder, isInside, NO_FOLDER, parentFolder } from "../lib/folders";
 import { setDisplayZone } from "../lib/format";
-import { activeFilterCount, applyFilters, compareItems, NO_FILTERS, summaryMatches, type ListFilters } from "../lib/listView";
+import { applyFilters, compareItems, NO_FILTERS, summaryMatches, type ListFilters } from "../lib/listView";
 import { canGenerate, DEFAULT_GEN, savedOrDefault, type GenOptions } from "../lib/password";
 import { applyTheme } from "../lib/theme";
 import { setBrand } from "./brand";
@@ -216,8 +216,8 @@ export async function refresh(): Promise<void> {
     items,
     trash,
     folders,
-    // The folder being shown was removed or renamed somewhere else (another device, a pull): back to the top level.
-    folder: s.folder && allFolders(folders, items).includes(s.folder) ? s.folder : null,
+    // The folder being shown was removed or renamed somewhere else (another device, a pull): back to everything.
+    folder: s.folder && (s.folder === NO_FOLDER || allFolders(folders, items).includes(s.folder)) ? s.folder : null,
     // A change made a moment ago and not yet saved is newer than what the vault answers.
     generator: prefs && !genPending && genSaving === 0 ? savedOrDefault(prefs.generator) : s.generator,
     selectedId: s.selectedId && (items.some((i) => i.id === s.selectedId) || trash.some((t) => t.id === s.selectedId)) ? s.selectedId : null,
@@ -268,6 +268,8 @@ async function preload(): Promise<void> {
   // keep the demo flag even from an older core that does not put it on the status
   const known = app.get().profiles.find((p) => p.id === status.profile?.id);
   patch({ profile: status.profile ? { ...status.profile, ...(known?.demo ? { demo: true } : {}) } : app.get().profile, syncRevision: status.syncRevision ?? 0, limited: status.limited === true });
+  // the open vault holds the account's picture; it may have changed on another device
+  await refreshProfiles().catch(() => undefined);
   const damaged = status.damagedItems ?? 0;
   if (damaged > 0) {
     pushToast({
@@ -554,6 +556,7 @@ export async function syncAfterCoreLock(): Promise<boolean> {
   if (rev !== app.get().syncRevision) {
     patch({ syncRevision: rev });
     await refresh();
+    await refreshProfiles().catch(() => undefined);
   }
   // Objects on the backup that failed their integrity check are never applied; say so once per increase.
   const bad = status.remoteDamaged ?? 0;
@@ -585,8 +588,8 @@ export const setQuery = (query: string) => patch({ query });
 export const setFilters = (filters: ListFilters) => patch({ filters });
 export const setIncludeOld = (includeOld: boolean) => patch({ includeOld });
 export const setDeep = (deep: DeepSearch | null) => patch({ deep });
-/** Opens a folder in the list (`null`: the top level). */
-export const openFolder = (folder: string | null) => patch({ folder, selectedId: null });
+/** Narrows the list to one folder and what is inside it (`null`: every item). */
+export const openFolder = (folder: string | null) => patch({ filter: "all", folder, selectedId: null });
 
 // ---- folders ----
 // The core keeps the folder list with the vault's other synced settings; each call answers with the list as it is now.
@@ -671,6 +674,45 @@ export async function setListSort(order: ListSort): Promise<void> {
   }
 }
 
+/** The sidebar with names, or only its icons. The screen follows at once; the core keeps the choice. */
+export async function setSidebarOpen(open: boolean): Promise<void> {
+  const before = app.get().device;
+  if (before) patch({ device: { ...before, sidebarOpen: open } });
+  try {
+    adoptDevice(await be().deviceSetSidebarOpen(open));
+  } catch (e) {
+    if (before) patch({ device: before });
+    pushToast({ kind: "error", text: e instanceof Error ? e.message : "The setting could not be saved." });
+  }
+}
+
+/** Saves a part of the device settings. The screen follows at once; if the core refuses, it goes back. */
+async function saveView(change: Partial<DeviceInfo>, save: () => Promise<DeviceInfo>): Promise<void> {
+  const before = app.get().device;
+  if (before) patch({ device: { ...before, ...change } });
+  try {
+    adoptDevice(await save());
+  } catch (e) {
+    if (before) patch({ device: before });
+    pushToast({ kind: "error", text: e instanceof Error ? e.message : "The setting could not be saved." });
+  }
+}
+
+/** Headings in the item list ("Last 7 days", letters, types), or one plain list. */
+export const setListHeadings = (on: boolean) => saveView({ listHeadings: on }, () => be().deviceSetListHeadings(on));
+
+/** Websites' icons beside logins. */
+export const setSiteIcons = (on: boolean) => saveView({ siteIcons: on }, () => be().deviceSetSiteIcons(on));
+
+/** The open account's picture: an image as base64, or null to take it away. */
+export async function setAccountPicture(image: string | null): Promise<void> {
+  const list = await be().setProfilePicture(image);
+  patch({ profiles: list.profiles });
+}
+
+/** The widths the person dragged the sidebar and the list to (`null`: the usual width). */
+export const setPaneWidths = (sidebar: number | null, list: number | null) => saveView({ sidebarWidth: sidebar, listWidth: list }, () => be().deviceSetPaneWidths(sidebar, list));
+
 /** Light, dark or the device's own setting. The colours change at once; the core keeps the choice in `device.json`. */
 export async function setTheme(theme: Theme): Promise<void> {
   const before = app.get().device?.theme ?? "system";
@@ -712,34 +754,23 @@ const FILTER_MATCH: Record<ListFilter, (i: ItemSummary) => boolean> = {
 
 const isListFilter = (f: Filter): f is ListFilter => f in FILTER_MATCH;
 
-/** What the list shows: folders first (when browsing), then items in the chosen order. */
+/** What the list shows: a flat list of items. A chosen folder narrows it; folders are never rows in it. */
 export interface ListModel {
-  /** Folders directly inside the open one. Empty while searching or filtering, which look through everything. */
-  folders: FolderNode[];
   items: ItemSummary[];
-  /** Searching or filtering: every folder is looked through and the list is flat. */
-  flat: boolean;
   /** What the deeper search found, by item id (field names for the row's note). */
   hits: Map<string, SearchHit>;
 }
 
 /** The one place that decides what the list holds, so the screen and the keyboard shortcuts agree. */
-export function visibleList(s: Pick<AppState, "items" | "filter" | "query" | "filters" | "folder" | "folders" | "deep" | "includeOld" | "device">): ListModel {
+export function visibleList(s: Pick<AppState, "items" | "filter" | "query" | "filters" | "folder" | "deep" | "includeOld" | "device">): ListModel {
   const hits = new Map<string, SearchHit>();
-  if (!isListFilter(s.filter)) return { folders: [], items: [], flat: false, hits };
+  if (!isListFilter(s.filter)) return { items: [], hits };
   const order = compareItems(s.device?.listSort ?? "updated-desc");
-  const base = applyFilters(s.items.filter(FILTER_MATCH[s.filter]), s.filters);
+  const base = applyFilters(s.items.filter(FILTER_MATCH[s.filter]), s.filters).filter((i) => inFolder(i.folder, s.folder));
   const q = s.query.trim();
-  const flat = q !== "" || activeFilterCount(s.filters) > 0;
-  if (flat) {
-    const deepFits = s.deep !== null && s.deep.query === q && s.deep.oldVersions === s.includeOld;
-    if (q && deepFits) for (const h of s.deep!.hits) hits.set(h.id, h);
-    const items = (q ? base.filter((i) => summaryMatches(i, q) || hits.has(i.id)) : base).sort(order);
-    return { folders: [], items, flat, hits };
-  }
-  // Browsing. The folders made on purpose only show with "All items"; a type or a list of favorites shows the folders that hold matching items.
-  const known = allFolders(s.filter === "all" ? s.folders : [], base);
-  return { folders: childFolders(known, base, s.folder), items: itemsIn(base, s.folder).sort(order), flat, hits };
+  if (q && s.deep !== null && s.deep.query === q && s.deep.oldVersions === s.includeOld) for (const h of s.deep.hits) hits.set(h.id, h);
+  const items = (q ? base.filter((i) => summaryMatches(i, q) || hits.has(i.id)) : base).sort(order);
+  return { items, hits };
 }
 
 export function counts(items: ItemSummary[], trashCount: number): Record<Filter, number> {

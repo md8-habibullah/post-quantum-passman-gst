@@ -13,9 +13,10 @@ fn the_defaults_a_new_install_reports() {
     assert_eq!(
         h.ok("device_get", json!({})),
         json!({
-            "timeZone": null, "setupDone": false, "timeCheck": true,
+            "timeZone": null, "setupDone": false, "timeCheck": true, "siteIcons": true,
             "theme": "system", "clipboardClear": 30,
-            "openInSearch": false, "listSort": "updated-desc",
+            "openInSearch": false, "listSort": "updated-desc", "sidebarOpen": null,
+            "listHeadings": false, "sidebarWidth": null, "listWidth": null,
             "passkeyAppCheck": true, "browserBridge": false
         })
     );
@@ -123,6 +124,15 @@ fn a_closed_gate_lets_only_the_read_commands_through() {
         ("device_set_clipboard_clear", json!({"seconds": 15})),
         ("device_set_open_in_search", json!({"on": true})),
         ("device_set_list_sort", json!({"order": "title-asc"})),
+        ("device_set_sidebar_open", json!({"open": false})),
+        ("device_set_site_icons", json!({"on": false})),
+        ("site_icons", json!({"sites": ["github.com"]})),
+        ("profile_set_picture", json!({"image": null})),
+        ("device_set_list_headings", json!({"on": true})),
+        (
+            "device_set_pane_widths",
+            json!({"sidebar": 240, "list": 360}),
+        ),
         ("demo_spawn", json!({})),
         ("demo_open", json!({})),
     ] {
@@ -172,6 +182,56 @@ fn opening_in_search_and_the_list_order_are_saved_by_the_core() {
             .unwrap();
     assert_eq!(saved["openInSearch"], true);
     assert_eq!(saved["listSort"], "title-asc");
+}
+
+#[test]
+fn headings_and_pane_widths_are_saved_by_the_core() {
+    let h = harness();
+    assert_eq!(
+        h.ok("device_set_list_headings", json!({"on": true}))["listHeadings"],
+        true
+    );
+    let d = h.ok(
+        "device_set_pane_widths",
+        json!({"sidebar": 260, "list": 400}),
+    );
+    assert_eq!(d["sidebarWidth"], 260);
+    assert_eq!(d["listWidth"], 400);
+    // a width nobody could have dragged to changes nothing
+    for bad in [10, 5000] {
+        assert_eq!(
+            h.err_code(
+                "device_set_pane_widths",
+                json!({"sidebar": bad, "list": 400})
+            ),
+            "invalid_input",
+            "{bad}"
+        );
+    }
+    assert_eq!(h.ok("device_get", json!({}))["sidebarWidth"], 260);
+    let d = h.ok(
+        "device_set_pane_widths",
+        json!({"sidebar": null, "list": null}),
+    );
+    assert_eq!(d["sidebarWidth"], Value::Null);
+}
+
+#[test]
+fn the_sidebar_choice_is_saved_by_the_core() {
+    let h = harness();
+    assert_eq!(h.ok("device_get", json!({}))["sidebarOpen"], Value::Null);
+    for open in [false, true] {
+        assert_eq!(
+            h.ok("device_set_sidebar_open", json!({"open": open}))["sidebarOpen"],
+            open
+        );
+        assert_eq!(h.ok("device_get", json!({}))["sidebarOpen"], open);
+    }
+    assert!(h.call("device_set_sidebar_open", json!({})).is_err());
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(h.dir.path().join("device.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["sidebarOpen"], true);
 }
 
 #[test]

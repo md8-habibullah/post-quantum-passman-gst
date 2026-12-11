@@ -1,7 +1,7 @@
 // Import and plaintext export against the REAL core, through the real Import and Export pages (native-picker seam).
 // With REAL_BW / REAL_ENTE set it also imports real vendor exports (read only, never copied into the project).
 import { readFileSync, existsSync, statSync, writeFileSync } from "node:fs";
-import { Core, SP, check, finish, freshDir, walkFiles, scanFor, modeOf, launch, sleep, text, has, waitText, waitGone, btn, nav, createAccount, firstStart, waitDemoShell, reprompt, runSteps } from "./lib.mjs";
+import { Core, SP, check, finish, freshDir, walkFiles, scanFor, modeOf, launch, sleep, text, has, waitText, waitGone, btn, dataPage, createAccount, firstStart, waitDemoShell, reprompt, runSteps } from "./lib.mjs";
 const BIN = process.env.E2E_BIN; const only = process.argv[2];
 const DATA = freshDir("i-data"), SRC = freshDir("i-src"), OUT = freshDir("i-out");
 const core = new Core({ bin: BIN, data: DATA, port: 1447 });
@@ -31,7 +31,7 @@ async function chooseAndCheck(p, path, looksLike, ready) {
 step("account, then the Import page is empty", async (p) => {
   await p.goto(core.ui); await firstStart(p);
   await createAccount(p, "Marlowe", PW);
-  await nav(p, "Import"); await waitText(p, "No file chosen");
+  await dataPage(p, "Import"); await waitText(p, "No file chosen");
   check("no file is chosen at first", true);
 });
 
@@ -119,7 +119,7 @@ step("the native picker seam: a cancelled dialog changes nothing, and an expired
 
 step("export a readable Bitwarden JSON copy, then read it back", async (p) => {
   const before = await items();
-  await nav(p, "Export"); await waitText(p, "Readable copy for another app");
+  await dataPage(p, "Export"); await waitText(p, "Readable copy for another app");
   const dest = `${OUT}/vault-plain.json`;
   await pick(dest);
   await btn(p, "Export readable file");
@@ -139,7 +139,7 @@ step("export a readable Bitwarden JSON copy, then read it back", async (p) => {
 step("the export imports back into Hexis without loss", async (p) => {
   const dest = `${OUT}/vault-plain.json`;
   const before = await items();
-  await nav(p, "Import"); await waitText(p, "Choose a file");
+  await dataPage(p, "Import"); await waitText(p, "Choose a file");
   await chooseAndCheck(p, dest, "Looks like Bitwarden (JSON)", `${before.length} entries ready`);
   check("every exported item is recognised as a match with what is already here", (await text(p)).includes(`${before.length} matches to merge`), (await text(p)).slice(0, 400));
 });

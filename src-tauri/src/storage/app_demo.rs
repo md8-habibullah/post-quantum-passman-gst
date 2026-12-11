@@ -88,6 +88,35 @@ impl AppCore {
         self.device_update(|d| d.list_sort = order)
     }
 
+    /// Headings in the item list, or one plain list.
+    pub fn device_set_list_headings(&self, on: bool) -> Result<DeviceInfo> {
+        self.device_update(|d| d.list_headings = on)
+    }
+
+    /// The widths the person dragged the sidebar and the list to; `None` puts a pane back to its usual width.
+    pub fn device_set_pane_widths(
+        &self,
+        sidebar: Option<u16>,
+        list: Option<u16>,
+    ) -> Result<DeviceInfo> {
+        let sidebar = device::validate_pane_width(sidebar)?;
+        let list = device::validate_pane_width(list)?;
+        self.device_update(|d| {
+            d.sidebar_width = sidebar;
+            d.list_width = list;
+        })
+    }
+
+    /// Websites' icons beside logins. Off, no website is asked for anything.
+    pub fn device_set_site_icons(&self, on: bool) -> Result<DeviceInfo> {
+        self.device_update(|d| d.site_icons = on)
+    }
+
+    /// The sidebar with names, or only its icons.
+    pub fn device_set_sidebar_open(&self, open: bool) -> Result<DeviceInfo> {
+        self.device_update(|d| d.sidebar_open = Some(open))
+    }
+
     /// Switch the online time check on or off. Off, no request is ever made and waits rest on the boot clock alone.
     pub fn device_set_time_check(&self, on: bool) -> Result<DeviceInfo> {
         let info = self.device_update(|d| d.time_check = on)?;

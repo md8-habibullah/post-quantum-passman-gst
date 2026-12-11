@@ -13,7 +13,8 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-marine);
+  /* a ground with a little light in it: warm at one corner, cool at the other */
+  background: var(--ground) var(--color-marine);
   color: var(--color-frost);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -69,20 +70,29 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* thin scrollbars that match the panes (desktop) */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb-firefox) transparent;
-}
-*::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-*::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
-  border-radius: 9999px;
-  border: 3px solid transparent;
-  background-clip: padding-box;
+/* thin scrollbars that match the panes (desktop). In the base layer, so that no-scrollbar can switch them off. The
+   standard properties are only for Firefox: Chromium would let them replace the rounded thumb below with its own bar,
+   which has arrow buttons. */
+@layer base {
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb-firefox) transparent;
+    }
+  }
+  /* with a mouse only: a phone keeps its own scrollbar, which takes no room */
+  @media (pointer: fine) {
+    *::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 9999px;
+      border: 3px solid transparent;
+      background-clip: padding-box;
+    }
+  }
 }
 
 /* The two small shadows. Written by hand (not from the theme) so that they follow the light or dark palette; they compose
@@ -96,11 +106,40 @@ button:disabled {
   box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 
-/* Surfaces. A pane is a solid step up from the ground with a hairline edge; a floating layer (menu, sheet, toast)
-   adds one neutral shadow. No blur, no glow. */
+/* Surfaces. A card is a step up from the ground with a hairline edge and a soft shadow; a floating layer (menu, sheet,
+   toast) has a stronger one. No blur: the glassy look is a see-through fill over the ground, which costs nothing. */
 @utility surface {
   background: var(--color-pane);
   border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-card);
+}
+/* The navigation and the list: rounded, lighter at the top, a bright edge and a shadow that lifts them off the ground. */
+@utility float-panel {
+  background: linear-gradient(to bottom, var(--panel-hi), var(--panel-bg) 8rem);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-panel);
+}
+/* Things that scroll fade out at the edge instead of being cut off by it. */
+/* A website's own icon sits on a pale tile in both themes: many icons are dark on nothing. */
+@utility site-tile {
+  background: linear-gradient(160deg, #fff, #e6ebee);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.09);
+}
+
+@utility fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.75rem), transparent);
+}
+@utility fade-sides {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 2rem), transparent);
+}
+/* A heading that stays put while its rows slide under it. Soft above and below, so it never looks like a box. */
+@utility list-heading {
+  /* the colour a panel shows once the ground comes through it */
+  --heading: color-mix(in srgb, var(--color-pane) 82%, var(--color-marine));
+  background: linear-gradient(to bottom, transparent, var(--heading) 30%, var(--heading) 68%, transparent);
 }
 @utility surface-float {
   background: var(--color-pane);
@@ -108,9 +147,10 @@ button:disabled {
   box-shadow: var(--shadow-e3);
 }
 
-/* The key button: flat brass, one tone step on hover, sinks 1px when pressed. */
+/* The key button: brass lit from above, brighter on hover, sinks 1px when pressed. */
 @utility key-surface {
-  background: var(--color-brass);
+  background: linear-gradient(to bottom, var(--color-brass-hi), var(--color-brass) 75%);
+  box-shadow: var(--shadow-key);
   color: var(--color-on-brass);
   transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast);
   &:hover:not(:disabled) {
@@ -122,6 +162,7 @@ button:disabled {
   &:active:not(:disabled) {
     transform: translateY(1px);
     background: var(--color-brass-lo);
+    box-shadow: none;
   }
   &:disabled:not([aria-busy="true"]) {
     background: var(--key-off-bg);
@@ -141,6 +182,14 @@ button:disabled {
   &:active:not(:disabled) {
     transform: translateY(1px);
   }
+}
+
+/* While an edge is dragged the whole window shows the resize cursor, and no text gets selected on the way. */
+body.resizing,
+body.resizing * {
+  cursor: col-resize !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
 }
 
 @utility no-scrollbar {

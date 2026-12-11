@@ -21,6 +21,7 @@ use super::model::{
 use super::uuid;
 use super::vault::search::SearchHit;
 use super::vault::Vault;
+use super::vault_icons::IconLookup;
 use crate::crypto::{self, now_millis, rng, KdfParams, MasterPassword};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -599,6 +600,23 @@ impl Session {
     /// The vault's saved preferences (the generator's last settings), the same on every device.
     pub fn prefs_get(&self) -> Result<PrefsView> {
         self.with_unlocked(|u| Ok(u.vault.prefs().into()))
+    }
+
+    /// The account's picture as base64, if it has one.
+    pub(crate) fn picture(&self) -> Result<Option<String>> {
+        self.with_unlocked(|u| Ok(u.vault.prefs().picture))
+    }
+
+    pub(crate) fn set_picture(&self, picture: Option<String>) -> Result<()> {
+        self.with_unlocked(|u| u.vault.set_picture(picture))
+    }
+
+    pub(crate) fn icon_lookup(&self, sites: &[String]) -> Result<IconLookup> {
+        self.with_unlocked(|u| Ok(u.vault.icon_lookup(sites)))
+    }
+
+    pub(crate) fn keep_icons(&self, found: &[(String, Option<String>)]) -> Result<()> {
+        self.with_unlocked(|u| u.vault.keep_icons(found))
     }
 
     /// Remember the generator's settings; they are sealed, stored in the vault database and sent

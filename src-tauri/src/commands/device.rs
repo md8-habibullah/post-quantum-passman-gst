@@ -77,6 +77,40 @@ pub async fn device_set_list_sort(
     run(&state, move |c| c.device_set_list_sort(&order)).await
 }
 
+/// Headings in the item list, or one plain list.
+#[tauri::command]
+pub async fn device_set_list_headings(
+    state: State<'_, AppState>,
+    on: bool,
+) -> CmdResult<DeviceInfo> {
+    run(&state, move |c| c.device_set_list_headings(on)).await
+}
+
+/// The widths the person dragged the sidebar and the list to.
+#[tauri::command]
+pub async fn device_set_pane_widths(
+    state: State<'_, AppState>,
+    sidebar: Option<u16>,
+    list: Option<u16>,
+) -> CmdResult<DeviceInfo> {
+    run(&state, move |c| c.device_set_pane_widths(sidebar, list)).await
+}
+
+/// The sidebar with names, or only its icons.
+#[tauri::command]
+pub async fn device_set_sidebar_open(
+    state: State<'_, AppState>,
+    open: bool,
+) -> CmdResult<DeviceInfo> {
+    run(&state, move |c| c.device_set_sidebar_open(open)).await
+}
+
+/// Websites' icons beside logins, on or off.
+#[tauri::command]
+pub async fn device_set_site_icons(state: State<'_, AppState>, on: bool) -> CmdResult<DeviceInfo> {
+    run(&state, move |c| c.device_set_site_icons(on)).await
+}
+
 #[tauri::command]
 pub async fn clock_status(state: State<'_, AppState>) -> CmdResult<ClockStatus> {
     run(&state, |c| Ok(c.clock_status())).await

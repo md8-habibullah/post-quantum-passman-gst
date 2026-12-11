@@ -11,9 +11,11 @@ library, which Google documents as able to send technical usage metrics (see "An
   password and keys exist only in memory while the vault is unlocked.
 * **Your last password generator settings** (the length and which character types) are kept inside the encrypted vault, so they
   are in your backups and follow the vault to your other devices. The generated passwords themselves are never stored.
-* **Not encrypted, next to the vaults:** the list of account names, the app lock's settings and hashes, the icon and name you chose
+* **Your account picture**, if you give an account one, is kept inside the encrypted vault, so it is in your backups and follows the
+  vault to your other devices. It is resized on your device first, which also drops what a photo carries with it (such as where it was taken).
+* **Not encrypted, next to the vaults:** the list of account names, a copy of each account's picture (so the login screen can show it), the app lock's settings and hashes, the icon and name you chose
   for the disguise, and `device.json` (your time zone, your colour theme, how long a copied secret stays on the clipboard, whether the
-  first-run welcome was seen, the time-check switch and the id of the demo vault). None of them holds an item, a key or a password.
+  first-run welcome was seen, the time-check and website-icon switches and the id of the demo vault). None of them holds an item, a key or a password.
   Erasing everything removes all of them except `device.json`'s settings, so that an erased app can open without asking again.
 * **No cache, no cookies, no stored page data.** The app's window runs without a persistent profile: it keeps no cookies, no cache and
   no local storage on disk, and the screen itself stores nothing in the window (your theme and the clipboard time are in `device.json`).
@@ -29,7 +31,7 @@ library, which Google documents as able to send technical usage metrics (see "An
   are yours to delete. Hexis never touches system-wide folders, such as a font cache or your desktop's recent-files list.
 * **Android.** Android's automatic backup (to your Google account, or to a new phone) is switched off for Hexis, so a vault cannot be
   restored behind your back after a reinstall. Uninstalling the app removes its private data folder.
-* **Network.** Three things can reach the internet (the third only on an Android phone where you switched passkeys on). (1) **Your S3-compatible backup targets**, only when you add one, and then only
+* **Network.** Four things can reach the internet (the third only on an Android phone where you switched passkeys on). (1) **Your S3-compatible backup targets**, only when you add one, and then only
   that endpoint, over HTTPS (plain HTTP is accepted for the loopback address only, for testing). What leaves the device is
   ciphertext plus the object names, sizes and timestamps the storage provider sees by nature. Sync runs on three
   triggers only: unlock, a saved change, and leaving or backgrounding the app. There are no timers and no background services.
@@ -45,6 +47,14 @@ library, which Google documents as able to send technical usage metrics (see "An
   your IP address and that someone asked for that file; nothing from your vault is sent. It can be switched off in
   Settings > Passkeys ("Check an app with its website"); then apps get no passkeys and no request is made. Browsers are
   checked by Android itself and cause no request from Hexis.
+  (4) **Website icons**, on by default and switchable in Settings, Vault list. To show a login with its website's icon, Hexis
+  asks that website for it (`https://<the website>/favicon.ico`, then a few usual places on the same domain) when the login
+  first comes on screen. It is a plain `GET` over HTTPS with no cookies, nothing from your vault and nothing that names Hexis,
+  never to an address on your own machine or network, and no icon service sits in between. **What this reveals:** each such
+  website sees your IP address and that its icon was asked for, and your network or DNS provider can see which names were
+  looked up, much as if you had visited them. Icons are kept encrypted inside the vault on each device (they are not uploaded
+  to your backups), so a site is normally asked once; one that had no icon is asked again after a week. If you would rather
+  nobody learns which sites you have accounts on, switch it off: then no such request is made.
 * **Links** in your items open in your default browser only when you click them, and only `http` and `https` links.
 * **Clipboard.** Copied passwords and codes are cleared after 15, 30 or 60 seconds (your choice). The timer runs inside
   the app, so it only works while the app is open; if the app is closed first, the copied value stays on the clipboard

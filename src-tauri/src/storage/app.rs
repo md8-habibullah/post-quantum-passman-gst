@@ -24,7 +24,7 @@ use super::model::{
 };
 use super::profiles::{
     name_key, normalize_display_name, Entry, ProfileInfo, ProfileList, Registry, LEGACY_DIR,
-    VAULTS_DIR, VAULT_FILE,
+    PICTURE_FILE, VAULTS_DIR, VAULT_FILE,
 };
 use super::session::passkeys::{
     AssertInput, LinksFn, RegisterInput, Registered, ScanChoice, ScanReply,
@@ -47,6 +47,7 @@ use zeroize::Zeroizing;
 pub const EXIT_FLUSH: Duration = Duration::from_secs(8);
 
 mod gate_api;
+mod pictures;
 
 // The demo vault and the device settings (time zone, time check). A child module, like the two above.
 #[path = "app_demo.rs"]
@@ -89,6 +90,8 @@ pub struct AppCore {
     runtime: Arc<BackupRuntime>,
     /// Shows a web link in the system browser (`open_url`).
     opener: RwLock<Arc<dyn UrlOpener>>,
+    /// Asks websites for their icons (`app/pictures.rs`).
+    icons: RwLock<Arc<dyn crate::icons::IconFetcher>>,
     /// Q2 disguise: the launcher, its last note, the change lock (`app_disguise.rs`).
     pub(super) disguise: super::app_disguise::DisguiseRuntime,
     /// Serializes the operations that create or delete a profile's folder (create, import,
@@ -149,6 +152,7 @@ impl AppCore {
             picker: RwLock::new(picker),
             runtime: BackupRuntime::production(),
             opener: RwLock::new(Arc::new(NoOpener)),
+            icons: RwLock::new(Arc::new(crate::icons::NoIcons)),
             disguise: Default::default(),
             ops: Mutex::new(()),
             registry: Mutex::new(registry),
@@ -270,6 +274,7 @@ impl AppCore {
             p.demo = demo.as_deref() == Some(p.id.as_str());
             p.resumable = parked.contains(&p.id) || active_parked.as_deref() == Some(p.id.as_str());
         }
+        self.add_pictures(&mut list);
         Ok(list)
     }
 
@@ -424,7 +429,7 @@ impl AppCore {
             let _ = std::fs::remove_dir(self.dir.join(VAULTS_DIR));
         } else {
             debug_assert_eq!(entry.dir, LEGACY_DIR);
-            for name in [VAULT_FILE, "vault.db-wal", "vault.db-shm"] {
+            for name in [VAULT_FILE, "vault.db-wal", "vault.db-shm", PICTURE_FILE] {
                 match std::fs::remove_file(self.dir.join(name)) {
                     Ok(()) => {}
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

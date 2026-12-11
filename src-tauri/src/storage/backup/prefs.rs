@@ -1,7 +1,8 @@
 //! Preferences that belong to the vault and follow it to every device. So far: the password
 //! generator's last settings (length and character types), so the Generator page and the item
 //! editor open with what the person chose last time, on every device, and the folders the person
-//! made on purpose (so an empty folder can exist; the folders items sit in need no entry here).
+//! made on purpose (so an empty folder can exist; the folders items sit in need no entry here), and the account's
+//! picture.
 //!
 //! * One small JSON document, sealed with the vault's `meta` sub-key as the object `prefs`, kept
 //!   in the `meta` table (key `prefs`, base64). Nothing readable is stored: a plain database
@@ -77,6 +78,9 @@ pub struct Prefs {
     /// folder is sealed exactly as an older build seals it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<String>,
+    /// The account's picture, a small PNG as base64 (`storage/app/pictures.rs`). Written only when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
     /// Settings a newer build added; carried through untouched.
     #[serde(flatten)]
     pub other: BTreeMap<String, serde_json::Value>,
@@ -92,6 +96,7 @@ impl Default for Prefs {
             v: 1,
             generator: None,
             folders: Vec::new(),
+            picture: None,
             other: BTreeMap::new(),
         }
     }
@@ -207,6 +212,16 @@ impl Vault {
         prefs.folders = folders;
         self.save_prefs(&prefs)?;
         Ok(prefs)
+    }
+
+    /// Set or take away the account's picture and queue the change for every enabled target.
+    pub(crate) fn set_picture(&mut self, picture: Option<String>) -> Result<()> {
+        let mut prefs = self.prefs();
+        if prefs.picture == picture {
+            return Ok(());
+        }
+        prefs.picture = picture;
+        self.save_prefs(&prefs)
     }
 
     /// Seal the preferences as the next version and queue them for the targets.

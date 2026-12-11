@@ -33,12 +33,19 @@ export interface UiState {
   /** The keyboard shortcut overlay ("?"). */
   shortcutsOpen: boolean;
   settingsPage: SettingsPageId | null;
+  /** Folders shown open in the folder tree. */
+  openFolders: string[];
+  /** The whole folder section of the sidebar is folded away. */
+  foldersHidden: boolean;
 }
 
-export const ui = createStore<UiState>({ editor: null, scanner: null, folderDialog: null, lockIntent: null, shortcutsOpen: false, settingsPage: null });
+export const ui = createStore<UiState>({ editor: null, scanner: null, folderDialog: null, lockIntent: null, shortcutsOpen: false, settingsPage: null, openFolders: [], foldersHidden: false });
 
 export const openFolderDialog = (folderDialog: FolderDialog) => ui.set((s) => ({ ...s, folderDialog }));
 export const closeFolderDialog = () => ui.set((s) => ({ ...s, folderDialog: null }));
+
+export const setFolderOpen = (path: string, open: boolean) => ui.set((s) => ({ ...s, openFolders: open ? [...new Set([...s.openFolders, path])] : s.openFolders.filter((p) => p !== path) }));
+export const setFoldersHidden = (foldersHidden: boolean) => ui.set((s) => ({ ...s, foldersHidden }));
 
 export const setShortcutsOpen = (shortcutsOpen: boolean) => ui.set((s) => ({ ...s, shortcutsOpen }));
 export const setSettingsPage = (settingsPage: SettingsPageId | null) => ui.set((s) => ({ ...s, settingsPage }));

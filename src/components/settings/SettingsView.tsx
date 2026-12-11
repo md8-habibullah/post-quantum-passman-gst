@@ -180,7 +180,7 @@ export function SettingsView() {
   const current = active ?? categories[0]!;
   return (
     <div className="flex min-h-0 flex-1" role="region" aria-label="Settings">
-      <nav aria-label="Settings categories" className="w-[13.5rem] shrink-0 overflow-y-auto overscroll-contain border-r border-hairline px-3 pt-6 pb-6 min-[1100px]:w-[17rem]">
+      <nav aria-label="Settings categories" className="float-panel w-[13.5rem] shrink-0 overflow-y-auto overscroll-contain px-3 pt-4 pb-6 min-[1100px]:w-[17rem]">
         <h2 className="mb-3 px-3 font-display text-[1.45rem] leading-none font-medium">Settings</h2>
         <ul className="flex flex-col gap-0.5">
           {categories.map((c) => {

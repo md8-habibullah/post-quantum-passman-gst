@@ -9,6 +9,33 @@ Where the project stands, what is verified and what is not: [`ai-docs/CHANGELOG_
 
 ## [Unreleased]
 
+### Added
+
+* **Website icons.** A login shows its website's own icon. Hexis asks that website directly (no icon service in between),
+  turns the answer into a small picture of its own, and keeps it encrypted. It can be switched off in Settings, Vault list;
+  [PRIVACY.md](PRIVACY.md) says what the website gets to see.
+* **A picture for each account**, shown in the sidebar and on the login screen, and backed up with the vault.
+* **Resize the panels.** Drag the edge beside the sidebar or the list; Hexis remembers the widths on this device. A plain click does nothing, on a touch screen you hold the edge first, and a double click puts it back.
+* **A sort button above the list**, with the order in words, and your choice of headings (dates, letters or types) or one plain list.
+* **Open or close the sidebar.** A button at its top switches between names and icons only, and Hexis remembers your choice. On a narrow window the open sidebar slides over the list.
+* **Something useful before you pick an item.** The empty right-hand pane now lists your favorites, each with a button that copies its password (or its card number, e-mail or public key), and shows how your backups are doing.
+
+### Changed
+
+* **The list shows every item.** Folders are no longer rows at the top of it, hiding what is inside them. They are a tree in the sidebar (on a phone, a button above the list); choosing one shows what is in it, and each item says which folder it is in. Date headings are now off until you switch them on.
+* **A softer look.** The sidebar and the list are rounded panels floating on a gently lit background, cards have soft shadows, lists fade out at their edges, and the scrollbar lost its arrow buttons.
+* **Import and Export are on Settings > Backup and files only** and no longer in the side bar or the icon rail. The side bar's rows are closer together, so every place fits on a laptop screen without scrolling.
+* A backup shows **Back up now** and **Edit**; *Make master*, *Copy secret key* and *Remove* are behind its "more" button.
+* Attachments under an item are one quiet row, so the gold button stays with the screen's main action.
+* A tile on the Codes page shows a copy icon, so it is clear that pressing it copies the code.
+
+### Fixed
+
+* The cursor is already in the box on the lock screen (on a computer), after a wrong password or PIN, and in the *Title* box of a new item.
+* A scrollbar that was meant to be hidden showed under the filter chips on a phone and in the side bar.
+* A code-only item showed two clock icons in the list.
+* The *Media* type no longer says that file attachments are still to come.
+
 ## [1.0.0] - 2026-11-25
 
 Hexis 1.0.0: the 0.5.0 feature set, two fixes, and a version number that now means something.

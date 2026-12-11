@@ -10,7 +10,7 @@ export function FilterChips() {
   const trashCount = useStore(app, (s) => s.trash.length);
   const totals = useMemo(() => counts(items, trashCount), [items, trashCount]);
   return (
-    <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Item type">
+    <div className="no-scrollbar fade-sides -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Item type">
       {CHIPS.map((c) => {
         const on = filter === c.filter;
         return (

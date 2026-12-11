@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { BackendError, FIELD_SCHEMA, specOf, TYPE_LABEL, type FieldSpec, type ItemDraft, type ItemType } from "../../backend";
 import { CODE, compactSlots, type Fields, PASSKEY, SIGN_IN, withoutBlanks } from "../../lib/instances";
@@ -89,6 +89,11 @@ export function ItemEditor() {
 
   // An old message about a box stops being true once the person edits anything.
   useEffect(() => { setError(null); }, [draft]);
+
+  // The sheet places the focus only as it opens, before a new item's form is there. Put the cursor in the title once it is.
+  const titleBox = useRef<HTMLInputElement>(null);
+  const newType = req?.mode === "new" ? draft?.type : undefined;
+  useEffect(() => { if (newType) titleBox.current?.focus({ preventScroll: true }); }, [newType]);
 
   const dirty = draft !== null && canon(draft) !== initial;
   const specs = draft ? FIELD_SCHEMA[draft.type] : [];
@@ -270,7 +275,7 @@ export function ItemEditor() {
         <form className="flex flex-col gap-4 pt-1" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           {splitCount <= 1 && (
             <Field label="Title">
-              {({ id }) => <TextInput id={id} data-autofocus={!editing || undefined} value={draft.title} onChange={(e) => set("title", e.target.value)} maxLength={256} placeholder={TITLE_HINT[draft.type]} />}
+              {({ id }) => <TextInput id={id} ref={titleBox} data-autofocus={!editing || undefined} value={draft.title} onChange={(e) => set("title", e.target.value)} maxLength={256} placeholder={TITLE_HINT[draft.type]} />}
             </Field>
           )}
 

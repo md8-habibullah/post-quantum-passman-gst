@@ -1347,6 +1347,7 @@ fn edit_password_over_ipc(h: &Harness, id: &str, password: &str) {
 mod device_ipc;
 mod folder_ipc;
 mod gate_ipc;
+mod pictures_ipc;
 mod pin_ipc;
 mod provider_ipc;
 mod scan_ipc;

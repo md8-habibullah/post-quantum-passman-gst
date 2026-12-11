@@ -280,8 +280,28 @@ function subtitleOf(d: ItemDraft): string | null {
     default: return null;
   }
 }
+/** As the core does it: the host of the first address, when it is a public website. */
+function siteOf(urls: string | undefined): string | undefined {
+  const first = urls?.split("\n").map((l) => l.trim()).find(Boolean);
+  if (!first) return undefined;
+  try {
+    const host = new URL(first.includes("://") ? first : `https://${first}`).hostname.replace(/\.$/, "");
+    return /^([a-z0-9-]+\.)+([a-z]+|xn--[a-z0-9-]+)$/.test(host) && !/\.(local|localhost|internal|lan|home|corp|arpa|onion|test|invalid|example)$/.test(host) ? host : undefined;
+  } catch {
+    return undefined;
+  }
+}
+// The preview never goes online, so a few sample sites get a drawn stand-in. The real app downloads each site's own.
+const drawn = (colour: string, shape: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="${colour}">${shape}</svg>`)}`;
+const SAMPLE_ICONS: Record<string, string> = {
+  "github.com": drawn("#24292f", '<circle cx="16" cy="16" r="15"/><path fill="#fff" d="M9 11l4 3h6l4-3v8a7 7 0 01-14 0z"/>'),
+  "app.fastmail.com": drawn("#1565c0", '<rect x="1" y="5" width="30" height="22" rx="4"/><path fill="none" stroke="#fff" stroke-width="2.5" d="M5 11l11 8 11-8"/>'),
+  "console.hetzner.cloud": drawn("#d50c2d", '<rect x="1" y="1" width="30" height="30" rx="6"/><path fill="#fff" d="M8 8h5v6h6V8h5v16h-5v-6h-6v6H8z"/>'),
+  "dash.cloudflare.com": drawn("#f38020", '<path d="M8 25a7 7 0 01-1-13.9A9 9 0 0124 10a7.5 7.5 0 011 15z"/>'),
+};
 function summarize(s: Stored): ItemSummary {
   const d = s.draft;
+  const site = siteOf(d.fields.url);
   return {
     id: s.id,
     type: d.type,
@@ -298,6 +318,7 @@ function summarize(s: Stored): ItemSummary {
     updatedAt: s.updatedAt,
     version: s.version,
     archived: s.archived,
+    ...(site ? { site } : {}),
   };
 }
 
@@ -453,7 +474,16 @@ function seedInto(p: MockProfile) {
   const archived = seedItem(60 * 24 * 300, login("Old Slack workspace", { username: "marlowe", password: "sl4ck-0ld-pass!", url: "https://oldteam.slack.example" }));
   archived.archived = true;
   extra.push(archived);
-  for (const s of [...items, ...extra]) p.store.set(s.id, s);
+  // Some are filed, some two folders deep and some not at all, so the folder tree has something to show.
+  const filed: Record<string, string> = {
+    GitHub: "Work/Dev", "Hetzner Cloud": "Work/Servers", "Proxmox lab": "Work/Servers", "Atlas Registry": "Work",
+    "Northline Bank": "Money", "Northline Visa": "Money/Cards", "Home Wi-Fi": "Home",
+  };
+  for (const s of [...items, ...extra]) {
+    // set on the draft itself: filing them is not an edit, so their dates and versions stay as seeded
+    s.draft.folder = filed[s.draft.title] ?? s.draft.folder;
+    p.store.set(s.id, s);
+  }
 }
 
 // ---- TOTP (real maths, for realistic rings in the preview) ----
@@ -533,8 +563,20 @@ function consumeToken(token: string, id: string, expectedVersion: number) {
 }
 
 // ---- device settings and the demo vault (same rules as the core; see storage/device.rs and storage/demo.rs) ----
-const FRESH_DEVICE: DeviceInfo = { timeZone: null, setupDone: false, timeCheck: true, theme: "system", clipboardClear: 30, openInSearch: false, listSort: "updated-desc", passkeyAppCheck: true, browserBridge: false };
-let device: DeviceInfo = { ...FRESH_DEVICE };
+const FRESH_DEVICE: DeviceInfo = { timeZone: null, setupDone: false, timeCheck: true, siteIcons: true, theme: "system", clipboardClear: 30, openInSearch: false, listSort: "updated-desc", listHeadings: false, sidebarWidth: null, listWidth: null, sidebarOpen: null, passkeyAppCheck: true, browserBridge: false };
+// The preview has no device.json, so what the person arranged on screen is kept by the browser and is back after a
+// reload. Only how the screen is laid out: nothing from a vault ever goes here.
+const VIEW_KEY = "hexis-preview-view";
+const VIEW_FIELDS = ["sidebarOpen", "sidebarWidth", "listWidth", "listSort", "listHeadings", "siteIcons"] as const;
+function savedView(): Partial<DeviceInfo> {
+  try { return typeof window === "undefined" ? {} : (JSON.parse(window.localStorage.getItem(VIEW_KEY) ?? "{}") as Partial<DeviceInfo>); } catch { return {}; }
+}
+function keepView(change: Partial<DeviceInfo>) {
+  device = { ...device, ...change };
+  try { if (typeof window !== "undefined") window.localStorage.setItem(VIEW_KEY, JSON.stringify(Object.fromEntries(VIEW_FIELDS.map((k) => [k, device[k]])))); } catch { /* a full or blocked store only costs the memory of it */ }
+  return { ...device };
+}
+let device: DeviceInfo = { ...FRESH_DEVICE, ...savedView() };
 let demoId: string | null = null;
 const profileInfo = (p: MockProfile): ProfileInfo => ({
   ...p.info,
@@ -807,6 +849,18 @@ export const previewBackend: Backend = {
     if (!check.ok) err(check.message.startsWith("You already") ? "profile_name_taken" : "invalid_input", check.message);
     p.info.displayName = check.name;
     return profileInfo(p);
+  },
+  async setProfilePicture(image) {
+    const p = requireUnlocked();
+    if (image === null) delete p.info.picture;
+    else p.info.picture = `data:image/png;base64,${image}`;
+    return this.listProfiles();
+  },
+  async siteIcons(sites) {
+    const mine = new Set([...requireUnlocked().store.values()].map((s) => siteOf(s.draft.fields.url)));
+    if (!device.siteIcons) return {};
+    await delay(150);
+    return Object.fromEntries(sites.filter((s) => mine.has(s)).map((s) => [s, SAMPLE_ICONS[s] ?? null]));
   },
   async removeProfile(id, password, confirmation) {
     const p = profiles.find((x) => x.info.id === id);
@@ -1404,6 +1458,7 @@ export const previewBackend: Backend = {
     if (!gate.reset(answer)) err("wrong_answer", "That is not the answer. Try the new sum.");
     // Nothing is made again, not even the device file: the real core removes the data folder and the app closes.
     device = { ...FRESH_DEVICE };
+    try { if (typeof window !== "undefined") window.localStorage.removeItem(VIEW_KEY); } catch { /* nothing was kept */ }
   },
   async appSettingsGet() { return { ...appSettings }; },
   async appSettingsSet(input) { if (selectedId && parked.has(selectedId)) err("locked", "The vault is locked."); if (unlocked && limited) err("master_required", "Type your master password to do this. This vault was opened with the PIN."); appSettings = { ...input }; return { ...appSettings }; },
@@ -1455,8 +1510,15 @@ export const previewBackend: Backend = {
   async deviceSetPasskeyAppCheck(on) { device = { ...device, passkeyAppCheck: on === true }; return { ...device }; },
   async deviceSetListSort(order) {
     if (!(LIST_SORTS as readonly string[]).includes(order)) err("invalid_input", "Choose one of the orders in the list.");
-    device = { ...device, listSort: order };
-    return { ...device };
+    return keepView({ listSort: order });
+  },
+  async deviceSetSidebarOpen(open) { return keepView({ sidebarOpen: open === true }); },
+  async deviceSetSiteIcons(on) { return keepView({ siteIcons: on === true }); },
+  async deviceSetListHeadings(on) { return keepView({ listHeadings: on === true }); },
+  async deviceSetPaneWidths(sidebar, list) {
+    const fits = (w: number | null) => w === null || (Number.isInteger(w) && w >= 120 && w <= 1200);
+    if (!fits(sidebar) || !fits(list)) err("invalid_input", "That width is out of range.");
+    return keepView({ sidebarWidth: sidebar, listWidth: list });
   },
   async clockStatus() { return clockView(); },
   async clockSync() {

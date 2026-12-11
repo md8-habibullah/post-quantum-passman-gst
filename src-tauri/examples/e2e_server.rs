@@ -202,10 +202,12 @@ struct Options {
     lock_unit_ms: u64,
     /// Switch the online time check off (saved in `device.json` like the Settings switch), so a run makes no network request.
     no_time_check: bool,
+    /// Really ask websites for their icons (`--web-icons`).
+    web_icons: bool,
 }
 
 fn usage() -> String {
-    "usage: e2e_server --data-dir <folder> [--port <n>] [--fast-kdf] [--fast-backup] [--xdg-data-home <folder>] [--bridge-home <folder>] [--idle-unit-ms <n>] [--lock-unit-ms <n>] [--no-time-check]"
+    "usage: e2e_server --data-dir <folder> [--port <n>] [--fast-kdf] [--fast-backup] [--xdg-data-home <folder>] [--bridge-home <folder>] [--idle-unit-ms <n>] [--lock-unit-ms <n>] [--no-time-check] [--web-icons]"
         .into()
 }
 
@@ -219,6 +221,7 @@ fn parse_args() -> Result<Options, String> {
     let mut idle_unit_ms = None;
     let mut lock_unit_ms = 0;
     let mut no_time_check = false;
+    let mut web_icons = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -254,6 +257,8 @@ fn parse_args() -> Result<Options, String> {
                     .ok_or("--lock-unit-ms needs a number of milliseconds from 0 to 60000")?;
             }
             "--no-time-check" => no_time_check = true,
+            // Really ask websites for their icons (uses the network); without it nothing leaves the machine.
+            "--web-icons" => web_icons = true,
             "--help" | "-h" => return Err(usage()),
             other => return Err(format!("unknown argument {other:?}\n{}", usage())),
         }
@@ -268,6 +273,7 @@ fn parse_args() -> Result<Options, String> {
         idle_unit_ms,
         lock_unit_ms,
         no_time_check,
+        web_icons,
     })
 }
 
@@ -564,6 +570,9 @@ fn build_backend(opts: &Options) -> Result<Backend, String> {
         // test hook: no request leaves the machine; waits rest on the boot clock and the device date
         core.device_set_time_check(false)
             .map_err(|e| e.to_string())?;
+    }
+    if opts.web_icons {
+        core.set_icon_fetcher(Arc::new(hexis_lib::icons::WebIcons));
     }
     let state = AppState::new(core);
     if let Some(home) = bridge_home {

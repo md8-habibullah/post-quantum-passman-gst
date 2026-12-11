@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, KeyRound, Plus, Search, Timer, X } from "lucide-react";
+import { ChevronRight, Copy, KeyRound, Plus, Search, Timer, X } from "lucide-react";
 import type { ItemSummary } from "../../backend";
 import { copyText } from "../../lib/clipboard";
 import { groupDigits } from "../../lib/format";
@@ -7,7 +7,7 @@ import { ringTone, TONE_COLOR } from "../../lib/totp";
 import { app, pushToast } from "../../state/app";
 import { useStore } from "../../state/store";
 import { openNewItem } from "../../state/ui";
-import { Avatar } from "../ui/Avatar";
+import { ItemAvatar } from "../ui/ItemAvatar";
 import { Button, IconButton } from "../ui/Button";
 import { TextInput } from "../ui/Inputs";
 import { CountdownRing } from "../ui/Ring";
@@ -33,16 +33,18 @@ function CodeTile({ item, codeKey, ordinal }: { item: ItemSummary; codeKey: stri
   }
   return (
     <li className="relative">
-      <button type="button" onClick={() => void copy()} disabled={!now && !locked} aria-label={now ? `Copy code${ordinal ? ` ${ordinal}` : ""} for ${item.title}` : locked ? `Show code${ordinal ? ` ${ordinal}` : ""} for ${item.title}. It asks for your master password.` : `${item.title}, loading`} className="pressable surface flex w-full items-center gap-3.5 rounded-lg py-3.5 pr-14 pl-4 text-left hover:bg-raised/70 pointer-coarse:py-4">
-        <Avatar title={item.title} size={42} />
+      <button type="button" onClick={() => void copy()} disabled={!now && !locked} aria-label={now ? `Copy code${ordinal ? ` ${ordinal}` : ""} for ${item.title}` : locked ? `Show code${ordinal ? ` ${ordinal}` : ""} for ${item.title}. It asks for your master password.` : `${item.title}, loading`} className="pressable surface group flex w-full items-center gap-3.5 rounded-lg py-3.5 pr-14 pl-4 text-left hover:bg-raised/70 pointer-coarse:py-4">
+        <ItemAvatar title={item.title} site={item.site} size={42} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="min-w-0 truncate font-semibold">{item.title}</span>
             <span className="shrink-0 rounded-full border border-hairline-strong px-2 py-px text-[0.76em] text-mist">{codeOnly ? "Code only" : ordinal ? `In a login, code ${ordinal}` : "In a login"}</span>
           </span>
           <span className="block truncate text-[0.86em] text-mist">{item.subtitle ?? "Tap to copy"}</span>
-          <span className={`mt-1 block font-mono text-[1.55rem] leading-8 font-medium tracking-[0.08em] tabular-nums ${tone === "critical" ? "text-ember" : "text-frost"}`}>
+          <span className={`mt-1 flex items-center gap-3 font-mono text-[1.55rem] leading-8 font-medium tracking-[0.08em] tabular-nums ${tone === "critical" ? "text-ember" : "text-frost"}`}>
             {failed ? <span className="text-[0.6em] text-ember">{failed}</span> : now ? groupDigits(now.code) : locked ? <span className="flex items-center gap-2 text-[0.62em] font-normal tracking-normal text-mist"><KeyRound className="size-4" aria-hidden /> Tap to show with your master password</span> : "••• •••"}
+            {/* Says that a press on the tile copies. The tile is the button, so this is only a picture. */}
+            {now && !failed && <Copy className="size-4 shrink-0 text-fog group-hover:text-brass-ink" aria-hidden />}
           </span>
           {now?.next && (
             <span className="mt-0.5 flex items-baseline gap-2 text-[0.82em] text-mist">

@@ -9,11 +9,13 @@ import { brand } from "../../state/brand";
 import { useStore } from "../../state/store";
 import { setLockIntent, ui, type LockFlow } from "../../state/ui";
 import { Avatar } from "../ui/Avatar";
+import { usePicture } from "../shell/AccountPicture";
 import { Button, IconButton } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
 import { CreateFlow } from "./CreateFlow";
 import { ImportFlow, RestoreFlow } from "./JoinFlows";
 import { PinForm } from "./PinForm";
+import { useCursorInBox } from "./useCursorInBox";
 import { Door, DoorCard } from "./Door";
 import { VaultMark } from "./VaultMark";
 
@@ -52,7 +54,7 @@ function Picker({ onAdd }: { onAdd: () => void }) {
         {profiles.map((p) => (
           <li key={p.id}>
             <button type="button" onClick={() => void selectProfile(p.id)} className="pressable flex min-h-16 w-full items-center gap-3.5 rounded-lg border border-hairline bg-raised px-3.5 text-left hover:bg-hover">
-              <Avatar title={p.displayName} size={42} />
+              <Avatar title={p.displayName} picture={p.picture} size={42} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{p.displayName}</span>
                 <span className="block text-[0.86em] text-mist">{isLabelledDemo(device, p) ? "Demo vault. Opens without a password." : p.resumable ? "Locked. Its PIN opens it." : p.lastUsedAt ? `Last opened ${relativeTime(p.lastUsedAt)}` : "Not opened yet"}</span>
@@ -82,6 +84,7 @@ function UnlockForm({ busyExternal, onUnlocked }: { busyExternal: boolean; onUnl
   const pinAvailable = profile?.resumable === true && profile.hasPin === true;
   const usePin = pinAvailable && !master;
   useEffect(() => { setMaster(false); setNotice(null); }, [profile?.id]);
+  useCursorInBox(input, shake, `${profile?.id} ${usePin}`);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -97,7 +100,6 @@ function UnlockForm({ busyExternal, onUnlocked }: { busyExternal: boolean; onUnl
       setShake((n) => n + 1);
       setError(err instanceof BackendError && err.code === "wrong_password" ? "That master password is not right." : err instanceof Error ? err.message : "Something went wrong.");
       setPassword("");
-      input.current?.focus();
     }
   }
 
@@ -189,6 +191,7 @@ export function LockScreen() {
   }, []);
   const failDemo = useCallback(() => setDemoFailed(true), []);
 
+  const picture = usePicture(profile?.id);
   const demoUnlock = phase === "locked" && !flow && profile?.demo === true && !demoFailed;
   const heading =
     flow === "create" ? { title: "Create your vault", text: "Your master password protects everything. It never leaves this device and cannot be recovered." }
@@ -211,7 +214,7 @@ export function LockScreen() {
           <div className="mb-6 flex flex-col items-center gap-4 text-center">
             {unlockView && profile ? (
               <div className="relative">
-                <Avatar title={profile.displayName} size={68} />
+                <Avatar title={profile.displayName} picture={picture} size={68} />
                 <span className="absolute -right-2 -bottom-2 rounded-full bg-marine p-1"><VaultMark size={26} open={opening} /></span>
               </div>
             ) : (

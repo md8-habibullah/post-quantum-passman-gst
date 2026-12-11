@@ -814,6 +814,10 @@ impl ItemPayload {
             updated_at: self.updated_at,
             version,
             archived: self.archived,
+            site: self
+                .fields
+                .get("url")
+                .and_then(|u| crate::icons::site_of(u)),
         }
     }
 
@@ -984,6 +988,9 @@ pub struct ItemSummary {
     pub version: u64,
     /// Archived items are listed (they stay readable) but hidden from the default views by the UI.
     pub archived: bool,
+    /// The website of its first address, when an icon can be asked from it (`crate::icons::site_of`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -4,6 +4,7 @@ import { BackendError } from "../../backend";
 import { refreshProfiles, unlockWithPin } from "../../state/app";
 import { Button, IconButton } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
+import { useCursorInBox } from "./useCursorInBox";
 
 /**
  * The account PIN, typed where the master password normally goes. It shows a vault that is still open in memory behind the
@@ -17,6 +18,7 @@ export function PinForm({ busyExternal, onUnlocked, onGone }: { busyExternal: bo
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  useCursorInBox(input, shake);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -38,7 +40,6 @@ export function PinForm({ busyExternal, onUnlocked, onGone }: { busyExternal: bo
       }
       setShake((n) => n + 1);
       setError(err instanceof Error ? err.message : "Something went wrong.");
-      input.current?.focus();
     }
   }
 

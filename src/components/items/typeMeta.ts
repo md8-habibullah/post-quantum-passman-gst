@@ -14,7 +14,7 @@ export const TYPE_META: Record<ItemType, TypeMeta> = {
   sshKey: { icon: Terminal, hint: "An SSH key pair with its passphrase and fingerprint." },
   secureNote: { icon: StickyNote, hint: "Private text: recovery codes, Wi-Fi details, anything you would not email." },
   totp: { icon: Timer, hint: "Just a one-time code, for services where you keep the password elsewhere." },
-  media: { icon: Image, hint: "A description for a document or image. File attachments arrive with media support." },
+  media: { icon: Image, hint: "A document or image. Describe it, save, then attach the file." },
 };
 
 /**

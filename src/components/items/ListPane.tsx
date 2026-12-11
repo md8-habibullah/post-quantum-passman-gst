@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { LayoutGroup } from "motion/react";
-import { Archive, ChevronRight, Folder, FolderPlus, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
+import { Archive, ChevronRight, Folder, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
 import { TYPE_LABEL } from "../../backend";
-import { trail, type FolderNode } from "../../lib/folders";
+import { folderName, NO_FOLDER, trail } from "../../lib/folders";
 import { plural, TYPE_NOUN } from "../../lib/format";
 import { useLayout } from "../../lib/layout";
 import { activeFilterCount, groupItems, NO_FILTERS } from "../../lib/listView";
@@ -12,12 +12,15 @@ import { openFolderDialog, openNewItem } from "../../state/ui";
 import { Button, IconButton } from "../ui/Button";
 import { Keycap } from "../ui/Keycap";
 import { TextInput } from "../ui/Inputs";
+import { Sheet } from "../ui/Sheet";
 import { AccountBar } from "../shell/AccountMenu";
 import { ScanButton } from "../scan/ScanButton";
 import { FilterChips } from "../shell/FilterChips";
+import { FolderTree } from "../shell/FolderTree";
+import { useSidebarOpen } from "../shell/useSidebar";
 import { FILTER_TYPE, TITLE } from "../shell/nav";
 import { ItemRow } from "./ItemRow";
-import { ListTools, OldVersionsTick } from "./ListTools";
+import { ListTools, OldVersionsTick, SortButton } from "./ListTools";
 
 function EmptyState({ query, filter, empty, filtered }: { query: string; filter: Filter; empty: boolean; filtered: boolean }) {
   if (query || filtered) {
@@ -65,34 +68,14 @@ function EmptyState({ query, filter, empty, filtered }: { query: string; filter:
   );
 }
 
-function FolderRow({ node, roomy }: { node: FolderNode; roomy: boolean }) {
-  const detail = [node.total > 0 ? plural(node.total, "item") : "Empty", node.folders > 0 ? plural(node.folders, "folder") : null].filter(Boolean).join(", ");
-  return (
-    <li role="presentation">
-      <button
-        type="button"
-        data-folder-row
-        onClick={() => openFolder(node.path)}
-        className={`pressable flex w-full items-center gap-3 rounded-lg py-1 pr-3 pl-3 text-left hover:bg-raised/60 ${roomy ? "min-h-[4.5rem]" : "min-h-[3.75rem]"}`}
-      >
-        <span aria-hidden className={`grid shrink-0 place-items-center rounded-full bg-raised text-brass-ink ${roomy ? "size-11" : "size-[38px]"}`}><Folder className="size-[18px]" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{node.name}</span>
-          <span className="block truncate text-[0.93em] text-mist">{detail}</span>
-        </span>
-        <ChevronRight className="size-4 shrink-0 text-fog" aria-hidden />
-      </button>
-    </li>
-  );
-}
-
 /** Where you are inside the folders, one button per level, and what can be done to the open folder. */
-function Breadcrumb({ folder, rootLabel }: { folder: string; rootLabel: string }) {
-  const steps = trail(folder);
+function Breadcrumb({ folder }: { folder: string }) {
+  const real = folder !== NO_FOLDER;
+  const steps = real ? trail(folder) : [{ path: NO_FOLDER, name: "No folder" }];
   return (
     <div className="flex items-center gap-1">
       <nav aria-label="Folder path" className="no-scrollbar -ml-2 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-        <button type="button" onClick={() => openFolder(null)} className="pressable min-h-9 shrink-0 rounded-sm px-2 text-[0.93em] text-mist hover:bg-raised hover:text-frost pointer-coarse:min-h-11">{rootLabel}</button>
+        <button type="button" onClick={() => openFolder(null)} className="pressable min-h-9 shrink-0 rounded-sm px-2 text-[0.93em] text-mist hover:bg-raised hover:text-frost pointer-coarse:min-h-11">All items</button>
         {steps.map((t, i) => {
           const last = i === steps.length - 1;
           return (
@@ -103,8 +86,12 @@ function Breadcrumb({ folder, rootLabel }: { folder: string; rootLabel: string }
           );
         })}
       </nav>
-      <IconButton label={`Rename folder ${trail(folder).at(-1)?.name ?? ""}`} size="sm" onClick={() => openFolderDialog({ kind: "rename", path: folder })}><Pencil className="size-4" /></IconButton>
-      <IconButton label="Remove this folder" size="sm" tone="danger" onClick={() => openFolderDialog({ kind: "remove", path: folder })}><Trash2 className="size-4" /></IconButton>
+      {real && (
+        <>
+          <IconButton label={`Rename folder ${folderName(folder)}`} size="sm" onClick={() => openFolderDialog({ kind: "rename", path: folder })}><Pencil className="size-4" /></IconButton>
+          <IconButton label="Remove this folder" size="sm" tone="danger" onClick={() => openFolderDialog({ kind: "remove", path: folder })}><Trash2 className="size-4" /></IconButton>
+        </>
+      )}
     </div>
   );
 }
@@ -138,16 +125,16 @@ function hitNote(matched: string[], oldVersion: number | null): string | undefin
   return where.length ? `Found in ${where.join(", ")}` : undefined;
 }
 
-/** Search, filters and order, then the folders and the item list. */
+/** Search, filters and order, then the item list: one flat list, narrowed by whatever is chosen. */
 export function ListPane() {
   const layout = useLayout();
   const compact = layout === "compact";
+  const sidebarOpen = useSidebarOpen();
   const items = useStore(app, (s) => s.items);
   const filter = useStore(app, (s) => s.filter);
   const query = useStore(app, (s) => s.query);
   const filters = useStore(app, (s) => s.filters);
   const folder = useStore(app, (s) => s.folder);
-  const folders = useStore(app, (s) => s.folders);
   const deep = useStore(app, (s) => s.deep);
   const includeOld = useStore(app, (s) => s.includeOld);
   const device = useStore(app, (s) => s.device);
@@ -156,7 +143,9 @@ export function ListPane() {
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [tools, setTools] = useState(false);
+  const [pickFolder, setPickFolder] = useState(false);
   const sort = device?.listSort ?? "updated-desc";
+  const headings = device?.listHeadings === true;
   const filtered = activeFilterCount(filters);
 
   useDeepSearch();
@@ -169,12 +158,12 @@ export function ListPane() {
   }, [searchOnOpen]);
 
   const model = useMemo(
-    () => visibleList({ items, filter, query, filters, folder, folders, deep, includeOld, device }),
-    [items, filter, query, filters, folder, folders, deep, includeOld, device],
+    () => visibleList({ items, filter, query, filters, folder, deep, includeOld, device }),
+    [items, filter, query, filters, folder, deep, includeOld, device],
   );
-  const groups = useMemo(() => groupItems(model.items, sort, (t) => TYPE_LABEL[t]), [model.items, sort]);
-  const nothing = model.items.length === 0 && model.folders.length === 0;
-  const rootLabel = TITLE[filter];
+  const groups = useMemo(() => (headings ? groupItems(model.items, sort, (t) => TYPE_LABEL[t]) : [{ name: "", items: model.items }]), [model.items, sort, headings]);
+  const nothing = model.items.length === 0;
+  const place = folder === null ? TITLE[filter] : folder === NO_FOLDER ? "No folder" : folderName(folder);
 
   function onListKey(e: React.KeyboardEvent) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -188,13 +177,15 @@ export function ListPane() {
 
   return (
     <section aria-label="Items" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-3 px-4 pt-[calc(1rem+var(--safe-top))] pb-3 min-[720px]:pt-4">
-        <h2 className="font-display text-[1.45rem] leading-none font-semibold tracking-[-0.005em]">{TITLE[filter]}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-[calc(1rem+var(--safe-top))] pb-3 min-[720px]:pt-4">
+        <h2 className="min-w-0 truncate font-display text-[1.45rem] leading-tight font-semibold tracking-[-0.005em]">{place}</h2>
         <div className="flex items-center gap-2">
           {!compact && <ScanButton />}
-          <IconButton label={folder ? `Add folder inside ${trail(folder).at(-1)?.name ?? "this folder"}` : "Add folder"} onClick={() => openFolderDialog({ kind: "create", parent: folder })}>
-            <FolderPlus className="size-[18px]" />
-          </IconButton>
+          {(compact || !sidebarOpen) && (
+            <IconButton label="Folders" tone={folder === null ? "default" : "key"} onClick={() => setPickFolder(true)}>
+              <Folder className="size-[18px]" />
+            </IconButton>
+          )}
           {!compact && filter !== "archive" && (
             <Button variant="key" icon={<Plus className="size-4" />} onClick={() => openNewItem(FILTER_TYPE[filter] ?? null)}>
               New
@@ -235,14 +226,17 @@ export function ListPane() {
         </div>
         {(query.trim() || tools) && <div className="mt-1.5"><OldVersionsTick /></div>}
         {tools && <ListTools onClose={() => setTools(false)} />}
-        {layout !== "wide" && <div className="mt-3"><FilterChips /></div>}
-        {folder && !model.flat && <div className="mt-2"><Breadcrumb folder={folder} rootLabel={rootLabel} /></div>}
-        {model.flat && !nothing && <p role="status" className="mt-2 text-[0.86em] text-fog">{plural(model.items.length, "item")} found, from every folder</p>}
+        {(compact || !sidebarOpen) && <div className="mt-3"><FilterChips /></div>}
+        {folder !== null && <div className="mt-2"><Breadcrumb folder={folder} /></div>}
+        <div className="mt-2 -mb-2 flex items-center justify-between gap-3">
+          <p role="status" className="min-w-0 truncate text-[0.86em] text-fog">{query.trim() ? `${model.items.length} found` : plural(model.items.length, "item")}</p>
+          <SortButton />
+        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-28 min-[720px]:pb-6" onKeyDown={onListKey}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-28 min-[720px]:fade-bottom min-[720px]:pb-6" onKeyDown={onListKey}>
         {nothing ? (
-          folder && !model.flat ? (
+          folder !== null && !query.trim() && !filtered ? (
             <div className="px-8 pt-14 text-center">
               <Folder className="mx-auto size-8 text-fog" aria-hidden strokeWidth={1.4} />
               <p className="mt-3 font-display text-xl">This folder is empty</p>
@@ -253,24 +247,17 @@ export function ListPane() {
           )
         ) : (
           <LayoutGroup id="list">
-            {model.folders.length > 0 && (
-              <>
-                <p className="px-3 pt-3 pb-1.5 text-[0.86em] font-medium text-fog">Folders</p>
-                <ul role="list" aria-label="Folders" className="flex flex-col gap-0.5">
-                  {model.folders.map((f) => <FolderRow key={f.path} node={f} roomy={compact} />)}
-                </ul>
-              </>
-            )}
-            <ul ref={list} role="listbox" aria-label={TITLE[filter]} className="flex flex-col gap-0.5">
+            <ul ref={list} role="listbox" aria-label={place} className="flex flex-col gap-0.5">
               {groups.map((g) => (
                 <li key={g.name} role="presentation" className="contents">
-                  {(g.name || model.folders.length > 0) && <p className="sticky top-0 z-10 bg-pane/90 px-3 pt-3 pb-1.5 text-[0.86em] font-medium text-fog">{g.name || "Items"}</p>}
+                  {g.name && <p className="list-heading sticky top-0 z-10 -mx-2 px-5 pt-3 pb-1.5 text-[0.86em] font-medium text-fog">{g.name}</p>}
                   <ul role="presentation" className="flex flex-col gap-0.5">
                     {g.items.map((i) => {
                       const hit = model.hits.get(i.id);
-                      const where = hit ? hitNote(hit.matched, hit.oldVersion) : undefined;
-                      const note = model.flat && i.folder ? [i.folder.split("/").join(" / "), where].filter(Boolean).join(" · ") : where;
-                      return <ItemRow key={i.id} item={i} selected={i.id === selectedId} roomy={compact} note={note} showType={filter === "all" || filter === "favorites" || filter === "archive"} onSelect={() => select(i.id)} />;
+                      const note = hit ? hitNote(hit.matched, hit.oldVersion) : undefined;
+                      // Where it is filed, unless that is the very folder being shown.
+                      const path = i.folder && i.folder !== folder ? i.folder.split("/") : undefined;
+                      return <ItemRow key={i.id} item={i} selected={i.id === selectedId} roomy={compact} note={note} path={path} showType={filter === "all" || filter === "favorites" || filter === "archive"} onSelect={() => select(i.id)} />;
                     })}
                   </ul>
                 </li>
@@ -279,6 +266,16 @@ export function ListPane() {
           </LayoutGroup>
         )}
       </div>
+      {/* Where there is no sidebar to hold them (a phone, the icon rail), the folders are one press away. */}
+      <Sheet open={pickFolder} onClose={() => setPickFolder(false)} title="Folders" variant="dialog" size="sm">
+        <div className="flex flex-col gap-3 pb-3">
+          <FolderTree onChoose={() => setPickFolder(false)} />
+          <div className="flex items-center justify-between gap-3 border-t border-hairline pt-3">
+            <Button variant="ghost" onClick={() => { openFolder(null); setPickFolder(false); }}>Show all items</Button>
+            <Button icon={<Plus className="size-4" />} onClick={() => { setPickFolder(false); openFolderDialog({ kind: "create", parent: null }); }}>Add folder</Button>
+          </div>
+        </div>
+      </Sheet>
     </section>
   );
 }

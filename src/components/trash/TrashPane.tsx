@@ -13,10 +13,12 @@ import { Sheet } from "../ui/Sheet";
 import { useLayout } from "../../lib/layout";
 import { AccountBar } from "../shell/AccountMenu";
 import { FilterChips } from "../shell/FilterChips";
+import { useSidebarOpen } from "../shell/useSidebar";
 
 /** Trash list: only the title and when it was deleted (spec: nothing else is visible or openable). */
 export function TrashList() {
   const layout = useLayout();
+  const sidebarOpen = useSidebarOpen();
   const trash = useStore(app, (s) => s.trash);
   const selectedId = useStore(app, (s) => s.selectedId);
   return (
@@ -27,9 +29,9 @@ export function TrashList() {
           <AccountBar />
         </div>
         <p className="mt-2 text-[0.93em] text-mist">Deleted items wait here until you restore them or delete them forever. Nothing is removed automatically.</p>
-        {layout !== "wide" && <div className="mt-3"><FilterChips /></div>}
+        {(layout === "compact" || !sidebarOpen) && <div className="mt-3"><FilterChips /></div>}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-28 min-[720px]:pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-28 min-[720px]:fade-bottom min-[720px]:pb-6">
         {trash.length === 0 ? (
           <div className="px-8 pt-14 text-center">
             <p className="font-display text-xl">The trash is empty</p>

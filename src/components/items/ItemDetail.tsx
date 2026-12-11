@@ -8,7 +8,7 @@ import { shortUrl, urlsOf } from "../../lib/urls";
 import { be, pushToast, app } from "../../state/app";
 import { useStore } from "../../state/store";
 import { withItemPassword } from "../reprompt/Reprompt";
-import { Avatar } from "../ui/Avatar";
+import { ItemAvatar } from "../ui/ItemAvatar";
 import { Button, IconButton } from "../ui/Button";
 import { CountdownRing } from "../ui/Ring";
 import { CopyButton, FieldRow, HiddenPill, PasswordText, RevealToggle, TotpValue } from "./FieldRows";
@@ -101,7 +101,7 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
           </IconButton>
         )}
         <div data-slot="ident" className="flex min-w-0 items-start gap-4">
-          <Avatar title={view.title} size={56} />
+          <ItemAvatar title={view.title} site={stored?.site} size={56} />
           <div className="min-w-0 flex-1">
             <h2 className="flex items-center gap-2 font-display text-[1.65rem] leading-[1.15] font-semibold tracking-[-0.01em] break-words">
               {view.title}

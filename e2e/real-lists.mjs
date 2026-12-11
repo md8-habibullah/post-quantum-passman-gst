@@ -59,7 +59,8 @@ step("open a folder, go deeper, come back by the path", async (p) => {
   check("the deepest folder holds its own item", (await rows(p)).join() === "Broker", (await rows(p)).join());
   check("a path shows where you are", await p.eval(`!!document.querySelector('nav[aria-label="Folder path"] [aria-current="page"]')`));
   await p.click('nav[aria-label="Folder path"] button', "Money");
-  await waitGone(p, "Broker");
+  // The list is what changes: Broker is a favorite, so the overview beside the list keeps naming it.
+  await p.waitFor(`![...document.querySelectorAll('[data-item-row]')].some((r) => r.textContent.includes('Broker'))`, { label: "Broker to leave the list" });
   await p.click('nav[aria-label="Folder path"] button', "All items");
   await waitText(p, "Cabin");
   check("the path leads back to the top", (await folderRows(p)).join() === "Money");
@@ -176,6 +177,21 @@ step("open in search: after unlocking, the cursor is in the search box", async (
   await p.waitFor(`document.activeElement && document.activeElement.matches('[data-search]')`, { timeout: 15000, label: "the search box focused" });
   check("the search box has the cursor right after the vault opens", true);
   await ok("device_set_open_in_search", { on: false });
+});
+
+step("the sidebar can be closed and opened, and the core remembers which", async (p) => {
+  const chips = () => p.eval(`!!document.querySelector('[role=tablist][aria-label="Item type"]')`);
+  await reload(p);
+  await p.click('button[aria-label="Collapse sidebar"]');
+  await p.waitFor(`!!document.querySelector('button[aria-label="Expand sidebar"]')`, { label: "the icon rail" });
+  check("closed, the type filters move above the list", await chips());
+  check("the core keeps the choice", (await ok("device_get")).sidebarOpen === false);
+  await reload(p);
+  await p.waitFor(`!!document.querySelector('button[aria-label="Expand sidebar"]')`, { label: "the rail after a reload" });
+  check("it is still closed after a reload", true);
+  await p.click('button[aria-label="Expand sidebar"]');
+  await p.waitFor(`!!document.querySelector('button[aria-label="Collapse sidebar"]')`, { label: "the sidebar again" });
+  check("open again, with no filter chips", !(await chips()) && (await ok("device_get")).sidebarOpen === true);
 });
 
 await core.start();

@@ -1,7 +1,8 @@
 import { hueFor, monogram } from "../../lib/format";
 
-/** Monogram tile; the colour is derived from the title so each item keeps its identity. */
-export function Avatar({ title, size = 40, dim }: { title: string; size?: number; dim?: boolean }) {
+/** Monogram tile; the colour is derived from the title so each item keeps its identity. An account's own picture replaces it. */
+export function Avatar({ title, size = 40, dim, picture }: { title: string; size?: number; dim?: boolean; picture?: string }) {
+  if (picture) return <img src={picture} alt="" aria-hidden draggable={false} data-account-picture className="shrink-0 rounded-lg object-cover select-none" style={{ width: size, height: size }} />;
   const h = hueFor(title);
   return (
     <span

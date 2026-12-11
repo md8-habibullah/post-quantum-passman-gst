@@ -61,6 +61,9 @@ keepass = "0.17.0"
 # Passkeys (ES256): P-256 keys and ECDSA, pure Rust like the rest of the core. The WebAuthn byte layouts around it (CBOR, authenticator data) are written in src/passkey/.
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
 psl = "2.1.263"
+# Website icons and account pictures: decode untrusted images in the core and write them out again as small PNGs
+# (pure Rust; only the raster formats a favicon comes in, never SVG).
+image = { version = "0.25.10", default-features = false, features = ["png", "ico", "jpeg", "gif", "webp", "bmp"] }
 
 # Phase 4a: QR scanning for TOTP setup exists on phones only; it must never be part of a desktop build.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
