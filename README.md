@@ -1,249 +1,211 @@
-<p align="center"><img src="src/assets/logo.svg" width="128" height="128" alt="Hexis logo: two pillars joined by a crossbar of two layers"></p>
+<p align="center">
+  <img src="assets/app-icon.png" width="112" height="112" alt="Hexis app icon: two pillars joined by a crossbar">
+</p>
 
-# Hexis
+<h1 align="center">Hexis</h1>
 
-**A zero-knowledge, post-quantum password manager that syncs to storage you own: S3, WebDAV or a folder, one or several at once.**
-Passwords, one-time codes, secure notes and an encrypted file drive live in a vault on your device. Add S3-compatible
-storage, a WebDAV folder such as Nextcloud, or a folder on your computer (more than one if you like) and Hexis keeps sealed copies on all of them, so a lost phone or a
-lost provider loses nothing. No account, no server of ours, no telemetry of ours: every byte of your data that leaves
-your device is ciphertext. (Three things to know: the optional Android QR scanner uses Google's ML Kit; the app can
-ask three large websites for the real time so a changed device clock cannot shorten a lock wait; and it asks the
-websites you have logins for for their icons. You can switch the last two off. All are in [PRIVACY.md](PRIVACY.md).)
+<p align="center"><strong>A zero-knowledge, post-quantum password manager &amp; 2FA vault that syncs directly to your own S3, WebDAV, or local storage.</strong></p>
 
-[Website](https://md8-habibullah.github.io/post-quantum-passman-gst/) · [CI runs](../../actions/workflows/ci.yml) · [MIT licensed](LICENSE) · [Privacy](PRIVACY.md) · [Security policy](SECURITY.md)
+<p align="center">
+  <a href="https://github.com/md8-habibullah/post-quantum-passman-gst/releases/latest"><img src="https://img.shields.io/github/v/release/md8-habibullah/post-quantum-passman-gst?label=latest%20release&color=6d4aff" alt="Latest release"></a>
+  <a href="#10-second-install"><img src="https://img.shields.io/badge/platforms-Linux%20%26%20Android-6d4aff" alt="Platforms: Linux and Android"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6d4aff" alt="MIT License"></a>
+  <a href="#security-architecture"><img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%20v2-6d4aff" alt="Built with Rust and Tauri v2"></a>
+  <a href="https://md8-habibullah.github.io/post-quantum-passman-gst/"><img src="https://img.shields.io/badge/website-live-6d4aff" alt="Live website"></a>
+</p>
 
-> **Status: 1.0, and not independently audited.** The design, the tests and the honest list of what is *not*
-> verified are in [`ai-docs/CHANGELOG_AND_STATE.md`](ai-docs/CHANGELOG_AND_STATE.md). Keep a separate backup of anything you cannot lose.
+<p align="center">
+  <a href="https://md8-habibullah.github.io/post-quantum-passman-gst/#demo"><strong>Live Website &amp; Interactive Demo</strong></a> •
+  <a href="#10-second-install"><strong>10-Second Install</strong></a> •
+  <a href="#screenshots"><strong>Screenshots</strong></a> •
+  <a href="#security-architecture"><strong>Security Architecture</strong></a>
+</p>
 
-Built with Tauri v2: a Rust core (all cryptography, storage and sync) behind a React 19 + TypeScript + Tailwind UI.
-The webview never sees a key, a seed or a master-password hash.
+<p align="center">
+  <img src="assets/media/hexis-demo.gif" width="860" alt="Hexis unlocking, searching for a login, copying its password and one-time code, then backing up to S3, Nextcloud and a USB drive">
+</p>
 
-## Why Hexis
+## 10-Second Install
 
-* **Your own storage, as many as you want.** Sync goes straight from your device to places you own: S3-compatible
-  buckets (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, a MinIO on your own machine, and others that speak the S3
-  protocol), a WebDAV folder (Nextcloud, ownCloud, many NAS boxes), or a folder on a computer (a second disk, a USB stick).
-  Add several: one **master** that your other devices sync from, and any number of **mirrors** that receive every
-  change. No middleman server exists. Details in [Sync and backup](#sync-and-backup-to-your-own-storage).
-* **Zero knowledge.** The master password and every key exist only in Rust memory while the vault is unlocked.
-  Storage providers see ciphertext, object names, sizes and timestamps. Nothing else.
-* **Post-quantum ready.** The vault key is wrapped with a hybrid **ML-KEM-1024 + X25519** exchange; the password goes
-  through **Argon2id** (64 MiB x 4 passes by default, configurable); items use **XChaCha20-Poly1305** with per-object HKDF sub-keys.
-  Details and wire formats: [`CRYPTO_SPEC.md`](ai-docs/CRYPTO_SPEC.md).
-* **Offline first.** Everything works without a network and without any backup: items are made, edited, searched and
-  deleted locally, and the changes wait in a durable queue until the device is back online. Sync is something you add, not
-  something you need. A first start opens a ready-made demo vault (its password is on the screen), so there is nothing
-  to set up before you look around.
-* **Quiet by design.** Sync runs on four triggers only: unlock, a saved change, leaving the app, and the device coming back
-  online. No timers, no background services, no notifications, no telemetry in Hexis's own code.
-* **Honest about limits.** The threat model says what is and is not protected. The optional Stage 1 gate is a privacy
-  screen, never a shortcut to the keys: the master password is always required to open a vault.
+**Linux** (any 64-bit distribution):
 
-## What it does
-
-| Area | Details |
-|---|---|
-| Items | Logins (with several websites each), cards, identities, SSH keys, secure notes, media; one-time codes (RFC 6238) with QR setup on phones; nested folders, tags, favourites |
-| Passkeys | Passkeys are stored in the vault with the login they belong to and synced like everything else; on Android 14 and later Hexis can be your passkey provider (opt-in; tried so far on one Android 16 phone, in Brave). The private key never leaves the core |
-| Browsers on Linux | Firefox and Chromium-family browsers can use the passkeys in your vault through the Hexis extension (Settings > Browsers, off until you turn it on): the request opens in Hexis, nothing is signed until you click, and a website that requires verification gets your master password typed in the Hexis window. Chromium loads the extension unpacked; a release Firefox needs it signed (not done yet), so for now Firefox loads it as a temporary add-on |
-| Autofill | **Linux browsers:** press the Hexis button on a sign-in page (or Alt+Shift+H), then Fill in Hexis. **Android:** tap a sign-in box, then Fill with Hexis, then the login. Nothing is submitted. Only logins saved for that website are offered, so a look-alike gets nothing; an Android app is filled only when its website says the app is its own. Off until you turn it on. The Android part has so far been tried on one Android 16 phone, in Brave |
-| Password report | Weak and repeated passwords, found on your device; nothing is sent anywhere and the report never shows a password |
-| Scanner | One camera button for one-time-code QR codes, passkey codes and links: it suggests the logins with the same account, website or name, always lists the others and offers "Create a new login" |
-| Find | One search over titles, websites, notes, field names, tags and folders (never a password), an option to look in earlier versions too, nine orders and filters by type, tag, code, favourites and number of versions; an option to open straight into search |
-| History | Immutable version history per item, trash with a permanent delete that asks for the master password and, within six months, a sum; archive, clone |
-| Accounts | Several independent vaults per device, each with its own master password and its own backup targets |
-| Encrypted drive | Files up to 50 MB, chunked and authenticated, attachable to items; screen capture blocked while one is open on Android |
-| Sync and backup | Several targets at once (a master plus mirrors): S3-compatible and WebDAV over HTTPS, or a local folder (not on Android); single-writer replication, pull-and-reconcile at unlock, per-target health, restore into a new vault |
-| Time | Every time is stored in UTC and shown in the time zone you pick on the first page (changeable in Settings). Lock waits are measured on a clock the device date cannot move, and, when the online check is on, on UTC read from public HTTPS servers |
-| Keyboard | About 30 shortcuts (`?` lists them): search, new item, go-to chords such as `g` then `c`, copy, edit, archive, trash. Settings is a list of pages on phones and a two-column layout on tablets and desktops |
-| Gate and panic | Optional Stage 1 gate (PIN, password or number grid) behind a decoy maths screen, a panic credential, 16 attempts with growing waits (1.5 minutes up to 3 days) and then a wipe, idle lock and lock after leaving the app |
-| Disguise | Rename and re-icon the app (11 presets plus your own title), including the launcher icon on Android |
-| Import | About 25 formats recognised by content, with a preview, duplicate handling and one all-or-nothing transaction (see below) |
-| Export | Encrypted archive, or a readable Bitwarden-compatible JSON/CSV copy after a master-password re-prompt (passkeys only in the JSON) |
-
-## Sync and backup to your own storage
-
-Hexis has no sync server. It writes sealed objects to places that belong to you, and it can write to several at once:
-
-* **Pick the kind.** On the **Backup** page add S3-compatible storage (endpoint, bucket and access keys), a WebDAV folder
-  (address, user name and password) or, on a computer, a folder you choose in the system's own dialog. Keys and passwords
-  are stored sealed inside your vault, so you are never asked for them twice.
-* **A master and any number of mirrors.** The master is the copy your other devices sync from and the one that settles
-  disagreements. Mirrors receive every change from your device (same objects, same bytes), so losing one provider loses
-  nothing. Each target shows its health (healthy, lagging or failing), its queue and its last success; **Make master**
-  moves the role to another target.
-* **Sealed before upload.** Items are encrypted on your device with keys that never leave it. A provider sees object
-  names, sizes and times, never content and never your master password.
-* **Several devices, no silent overwrites, merged for you.** At unlock (and when the device is back online) a device pulls
-  from the master and reconciles by version, and a push never overwrites remote data that device has not seen (the target
-  shows `failing` with the reason instead). An item changed on two devices is merged field by field, notes line by line, and
-  both earlier states stay in its history.
-* **Restore anywhere.** Point a fresh install at one of your backups, enter the master password, and the vault is rebuilt.
-* **Event-driven.** Sync runs when you unlock, save a change, leave the app or come back online: no timers, no background
-  service, no notifications.
-
-What is *not* verified yet: sync has been tested against Hexis's own local S3-compatible reference server
-(`scripts/mock_s3.py`, which checks AWS Signature V4 independently of the client), not against real AWS, Cloudflare,
-Backblaze, Wasabi or MinIO accounts. WebDAV has likewise only met Hexis's own stand-in (`scripts/mock_webdav.py`), not a
-real Nextcloud, ownCloud or NAS. A folder cannot refuse a stale write, so use a folder shared between devices from one
-device at a time. There is also no side-by-side merge screen: two devices that edited the same item are merged automatically, and
-when both changed the very same lines of a note both versions are written out, marked, for you to tidy (the other states are in the item's history);
-the rules and what is built are in [`STORAGE_AND_SYNC.md`](ai-docs/STORAGE_AND_SYNC.md).
-
-## Download
-
-**Linux, one command.** It works on any 64-bit Linux with glibc, finds out which system it is on, and installs the right
-thing (Debian, Ubuntu and relatives through a signed apt repository; Fedora, RHEL and openSUSE through a signed rpm
-repository; Arch, CachyOS and Manjaro through a signed pacman repository; everything else through a checksum-verified
-tarball or AppImage under your home folder):
-
-```
+```sh
 curl -fsS https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh
 ```
 
-No `curl`? `wget -qO- https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh`. Options go after `sh -s --`
-(`--nightly`, `--version X.Y.Z`, `--user`, `--apk`, `--check`, `--update`, `--uninstall`, `--keep-data`, `--yes`, `--dry-run`, `--detect`, `--help`). Read the script
-first: it is [`scripts/install.sh`](scripts/install.sh), also shown at `/download/install-script/` on the site, and
-`--dry-run` prints every command without running one. What it does on each kind of system, and how to add the
-repositories by hand, is on the [Download page](https://md8-habibullah.github.io/post-quantum-passman-gst/download/).
+Prefer a file? Get the [`.deb`, `.rpm`, `.AppImage` or `.tar.gz` from the latest release](https://github.com/md8-habibullah/post-quantum-passman-gst/releases/latest).
 
-**Update and remove.** The same script looks after an install later. An update never touches your vaults; `--uninstall` removes Hexis *and* everything it keeps for your account (it lists every folder, then asks you to type `REMOVE`; `--keep-data` removes only the program):
+**Android** (9 or newer, 64-bit ARM): [**download the signed APK**](https://md8-habibullah.github.io/post-quantum-passman-gst/download/apk/) and open it on your phone. Or fetch and check it from Termux or a computer:
 
-```
-curl -fsS https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh -s -- --check       # is there a newer version?
-curl -fsS https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh -s -- --update      # update, the way it was installed
-curl -fsS https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh -s -- --uninstall   # remove it and all its data
+```sh
+curl -fsS https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh -s -- --apk
+adb install hexis-*-android-arm64.apk   # from a computer, with USB debugging on
 ```
 
-A package manager alone (`apt remove`, `dnf remove`, `pacman -R`) removes the program only; it never reaches into your home folder, so your data stays. To leave nothing behind, first use **Settings > Security > Remove Hexis from this device** in the app (it destroys the keys, overwrites the files, removes the web view's cache and closes the app), or run `--uninstall` above.
+## Why Hexis
 
-An install from the package repository also updates with `apt upgrade`, `dnf upgrade`, `zypper update` or `pacman -Syu`;
-a tarball or AppImage install has a short `hexis-update` command next to the program.
+- **Own your cloud.** Sync straight to your S3 bucket, Nextcloud (WebDAV) or a folder, several at once. No account, no server of ours.
+- **Post-quantum ready.** ML-KEM-1024 + X25519, Argon2id and XChaCha20-Poly1305, in a memory-safe Rust core.
+- **100% offline-first.** Everything works with no network at all. Changes wait on your device and sync when you are back online.
+- **Passkeys & autofill.** In Linux browsers through the Hexis extension, and in Android apps and browsers. Nothing fills until you confirm.
+- **2FA, SSH keys & encrypted drive.** Live one-time codes, SSH keys, cards and notes, plus encrypted files up to 50 MB.
+- **Panic gate & duress protection.** A decoy maths screen, a panic code that wipes the app, and disguises for its icon and name.
 
-Every push to `main` builds all variants. A push that raises the version number is also published as a release, by CI, once
-every test has passed. Find the files on the [**Releases page**](../../releases) (the rolling `nightly` pre-release is the
-newest `main`).
+## Screenshots
 
-| Variant | File | Notes |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/media/vault-desktop.png" alt="The Hexis vault on Linux with a GitHub login open and its one-time code counting down">
+      <p align="center">Your vault on Linux, with live 2FA codes.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/media/autofill-demo.gif" alt="A sign-in page in the browser being filled after the login is approved in Hexis">
+      <p align="center">Browser autofill, approved inside Hexis.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/media/s3-multi-sync.png" alt="The Backup page with an S3 bucket, a Nextcloud folder and a USB drive, all up to date">
+      <p align="center">One vault mirrored to S3, Nextcloud and a USB drive.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/media/android-vault.png" alt="The Hexis list of logins and one login's details in the phone layout">
+      <p align="center">The phone layout, as used on Android.</p>
+    </td>
+  </tr>
+</table>
+
+## Security Architecture
+
+Everything is encrypted on your device before it is saved or synced. Your storage only ever receives ciphertext, plus the object names, sizes and times any storage can see. The interface never sees a key.
+
+```
+master password
+      │  Argon2id
+      ▼
+your private keys        ML-KEM-1024 + X25519
+      │  unwrap
+      ▼
+vault key
+      │  HKDF-SHA512
+      ▼
+one key per item         XChaCha20-Poly1305 seals it
+      │
+      ▼
+your storage             receives only ciphertext
+```
+
+> **v1.1.0 — not yet independently audited.** Keep a separate copy of anything you cannot lose.
+
+<details>
+<summary><strong>Cryptography and wire formats</strong></summary>
+
+| Job | Choice |
+|---|---|
+| Password key | Argon2id, 64 MiB, 4 passes, 4 lanes by default; 32-byte random salt; the password is NFKC-normalised first |
+| Vault key wrap | Hybrid ML-KEM-1024 + X25519, combined with HKDF-SHA512: it stays secret if either one holds |
+| Per-object keys | HKDF-SHA512 from the vault key, with a separate label for items, versions, attachments and settings |
+| Encryption | XChaCha20-Poly1305 with a fresh random 24-byte nonce every time |
+
+Every encrypted object has the same layout, and the header is authenticated with the contents:
+
+```
+"PMV1" (4 bytes) | header length (u32, big-endian) | header (JSON) | nonce (24 bytes) | ciphertext + tag (16 bytes)
+
+{"v":1,"kem":"ML-KEM-1024+X25519","kdf":"Argon2id","aead":"XChaCha20-Poly1305","itemId":"…","version":1,"timestamp":…}
+```
+
+An honest note: against someone who steals a copy of your vault, the master password is what protects it. The hybrid key wrap does not make a weak password stronger.
+
+Key hierarchy, formats and test vectors: [crypto specification](https://md8-habibullah.github.io/post-quantum-passman-gst/docs/crypto-spec/).
+
+</details>
+
+<details>
+<summary><strong>What it protects against, and what it does not</strong></summary>
+
+**Protects against:** theft of a locked device, a copied data folder, a copied or hostile backup, "harvest now, decrypt later" attackers with a future quantum computer, shoulder-surfing (secrets stay hidden until you reveal them) and a forgotten unlocked app (it locks itself).
+
+**Does not protect against:** malware or a debugger on an *unlocked* device, a weak master password, a storage provider that rolls objects back to older versions (partly mitigated) and analysis of your traffic patterns.
+
+The panic gate is a privacy screen, not a second layer of encryption: a copied data folder resets its attempt counter, and a wipe cannot be proven on an SSD. The master password is always needed to open a vault.
+
+Full text: [architecture and threat model](https://md8-habibullah.github.io/post-quantum-passman-gst/docs/architecture/). To report a vulnerability, read [SECURITY.md](SECURITY.md).
+
+</details>
+
+<details>
+<summary><strong>Network use and privacy switches</strong></summary>
+
+Hexis's own code has no accounts, analytics, telemetry, crash reports or update checks. These are all the things that can reach the internet:
+
+| What | Why | How to switch it off |
 |---|---|---|
-| Linux, Debian / Ubuntu | `Hexis_<version>_amd64.deb` | needs `libwebkit2gtk-4.1` (installed automatically by `apt`) |
-| Linux, Fedora / openSUSE | `Hexis-<version>-1.x86_64.rpm` | needs `webkit2gtk4.1` |
-| Linux, any distribution | `Hexis_<version>_amd64.AppImage` | `chmod +x` and run |
-| Linux, plain archive | `hexis-<version>-linux-x86_64.tar.gz` | the binary, desktop entry and icons |
-| Linux, Arch | [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) | builds from the release source; the installer uses the signed pacman repository instead |
-| Android 9+ (arm64) | `hexis-<version>-android-arm64.apk` | sideload, or `... | sh -s -- --apk`. Official files are signed with the project's release key (fingerprint in the release notes). A `-testkey` suffix means a build made without that key, for example in a fork; it cannot update an app installed from another build |
+| Your own S3 or WebDAV | Backup and sync, only on unlock, after a change, when you leave the app and when you come back online | Don't add a backup, or remove it |
+| Time check (`google.com`, `cloudflare.com`, `aws.amazon.com`) | So that changing the device clock cannot shorten a lock wait. Nothing of yours is sent | Settings, Date and time |
+| Website icons (favicons) | Each site you have a login for is asked for its icon, so those sites learn your IP address | Settings, Vault list |
+| App website check (Android) | Only with passkeys or autofill on: asks a website whether an app really is its own | "Check an app with its website", under Passkeys and under Autofill |
+| Google ML Kit QR scanner (Android) | Reads a 2FA code with the camera. Google says ML Kit may send usage metrics to Google | Don't use the camera scanner; type the setup key. Linux builds don't include it |
 
-Windows, macOS and iOS are not targets: the code has never been built or tested there.
+Details: [PRIVACY.md](PRIVACY.md).
 
-Check a download before you run it:
+</details>
 
+<details>
+<summary><strong>Sync: how it works, and what is tested</strong></summary>
+
+- One **master** that your other devices sync from, and any number of **mirrors** that receive every change.
+- S3-compatible storage (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO and others), WebDAV (Nextcloud, ownCloud, many NAS boxes) or a folder on a computer. Folders are not available on Android.
+- A device never overwrites remote changes it has not seen. Items edited on two devices are merged field by field, and both earlier states stay in the history.
+- Restore anywhere: point a fresh install at a backup and enter your master password.
+
+**Not verified yet:** the S3 side is tested against Hexis's own test server and the Versity S3 Gateway, not against real AWS, Cloudflare, Backblaze, Wasabi or MinIO accounts. WebDAV has only met Hexis's own test server, not a real Nextcloud or NAS. A folder cannot refuse a stale write, so use a shared folder from one device at a time.
+
+More: [storage and sync](https://md8-habibullah.github.io/post-quantum-passman-gst/docs/storage-and-sync/).
+
+</details>
+
+<details>
+<summary><strong>Passkeys and autofill: setup and limits</strong></summary>
+
+- **Linux browsers:** switch it on in Settings, Browsers, and load the Hexis extension. Press the Hexis button on a sign-in page (or Alt+Shift+H), then Fill in Hexis. Chromium-family browsers load the extension unpacked. A release Firefox needs it signed, which is not done yet, so Firefox loads it as a temporary add-on.
+- **Android:** passkeys need Android 14 or later. So far autofill and passkeys have been tried on one Android 16 phone, in Brave.
+- Only logins saved for that website are offered, nothing is submitted for you, and a passkey's private key never leaves the Rust core.
+
+</details>
+
+<details>
+<summary><strong>Import, export, update and remove</strong></summary>
+
+**Import** about 25 formats, recognised by content, with a preview first: KeePass, Bitwarden, Proton Pass, 1Password, LastPass, Dashlane, NordPass, Enpass, browser password CSVs, Aegis, 2FAS, Google Authenticator and any other CSV.
+
+**Export** an encrypted archive, or a readable Bitwarden-compatible JSON or CSV copy (not encrypted; delete it after use).
+
+**Update or remove** with the installer. An update never touches your vaults. `--uninstall` removes Hexis *and* its data, after you type `REMOVE`; add `--keep-data` to keep your vaults.
+
+```sh
+curl -fsS https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh -s -- --update
+curl -fsS https://md8-habibullah.github.io/post-quantum-passman-gst/install.sh | sh -s -- --uninstall
 ```
-sha256sum -c SHA256SUMS --ignore-missing
-```
+
+**Check a download:** `sha256sum -c SHA256SUMS --ignore-missing`. Package repositories and every option are on the [download page](https://md8-habibullah.github.io/post-quantum-passman-gst/download/). Windows, macOS and iOS are not supported.
+
+</details>
 
 ## Run it from source
 
-```
+```sh
 npm install
-npm run tauri dev          # the real app; needs the system libraries listed in ai-docs/BUILD_TARGETS.md
-npm run dev                # UI only, in a browser at http://localhost:1420 with an in-memory PREVIEW backend (not secure)
-npm test                   # frontend unit tests (vitest)
-(cd src-tauri && cargo test)        # crypto + storage + IPC tests
-python3 scripts/crypto-harness.py   # test the crypto core without any GUI libraries
-scripts/verify_all.sh               # every check CI runs, in one command
-scripts/verify_all.sh --e2e         # plus the end-to-end suites against the real Rust core
+npm run tauri dev       # the app; system libraries are listed in the build guide
+npm run dev             # the interface only, in a browser, with a pretend backend
+scripts/verify_all.sh   # every check CI runs
 ```
 
-The browser preview has dev deep links for design review, for example
-`http://localhost:1420/?vault=unlocked&open=1&history` (see `ai-docs/UI_DESIGN_SYSTEM.md`).
-Its demo password is shown on its lock screen; the preview is excluded from production builds.
+The [build guide](https://md8-habibullah.github.io/post-quantum-passman-gst/docs/build-targets/) covers system packages, Linux bundles and the Android toolchain. The screenshots, GIFs and video on this page are captured from the real app by the scripts in [`scripts/media/`](scripts/media/).
 
-Build the bundles yourself:
+## Contributing and license
 
-```
-npm run tauri build -- --bundles deb,rpm,appimage      # Linux, into src-tauri/target/release/bundle/
-npm run tauri android build -- --apk --target aarch64   # Android; see ai-docs/BUILD_TARGETS.md §4 for the one-time setup
-```
+Bug reports, fixes and docs are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
-## Security in one page
-
-**Protects against:** theft of a locked device, a copied data folder, a copied or hostile backup, a "harvest now,
-decrypt later" quantum adversary, shoulder-surfing (secrets stay hidden until you reveal them and hide again after 20 seconds; items you flag ask for the master
-password every time), and a forgotten unlocked app (idle lock, and on phones a lock after you leave the app).
-
-**Does not protect against:** malware or a debugger on an *unlocked* device, a weak master password, a provider that
-rolls objects back to older valid versions (partly mitigated), and traffic-pattern analysis.
-
-The gate is a privacy screen: nothing wraps or caches the vault key, a copied data folder resets its attempt counter,
-and an overwrite on wipe cannot be proven on SSDs. Full text: [`ARCHITECTURE.md`](ai-docs/ARCHITECTURE.md) §3 and §5.
-To report a vulnerability, read [SECURITY.md](SECURITY.md). What the app does and does not collect: [PRIVACY.md](PRIVACY.md).
-
-## Import and export
-
-**Import** from KeePass (`.kdbx`, with password and/or key file, and KeePass XML), Bitwarden (JSON, CSV), Proton Pass (JSON, ZIP, CSV), 1Password (`.1pux`, CSV), LastPass, Dashlane (CSV, JSON), NordPass, Enpass (CSV, JSON), Chrome / Edge / Brave / Firefox / Safari password CSVs, Aegis and 2FAS (unencrypted exports), lists of `otpauth://` links, Google Authenticator export links, and any other CSV through a column mapper. The format is recognised from the file's content, not its name. Files are read in Rust, in memory, with hard size and nesting limits, and a preview shows what would happen before anything is saved; four modes handle matches (merge matching accounts, which is the default and keeps every note, skip, add as a new version, import everything); the whole import is one all-or-nothing transaction and is queued for backup like any other change. Encrypted exports of other apps are refused with instructions (export unencrypted, import, delete the file).
-
-**Export** a readable (Bitwarden-compatible JSON or CSV) copy of your vault from Tools. That file is **not encrypted**: it needs your master password again, is written with owner-only permissions, and you should delete it as soon as it has done its job. The encrypted archive export is unchanged.
-
-Authenticator exports are read with their own settings: an Ente Auth plain-text export keeps pinned codes as favourites, its tags and notes, and skips codes that were in its trash. A one-time code key that cannot make codes is never dropped: it stays in a hidden field with a warning.
-
-## Documentation
-
-The whole design is written down in [`ai-docs/`](ai-docs/). Read them in this order:
-
-| Document | What it answers |
-|---|---|
-| [`ARCHITECTURE.md`](ai-docs/ARCHITECTURE.md) | What it is, the threat model, trust boundaries, the lock state machine, the module map, and the decision log (D1 to D23) |
-| [`CRYPTO_SPEC.md`](ai-docs/CRYPTO_SPEC.md) | Primitives, key hierarchy, envelope and keyring wire formats, test vectors |
-| [`STORAGE_AND_SYNC.md`](ai-docs/STORAGE_AND_SYNC.md) | SQLite schema, version history, trash, the backup protocol, sync triggers, the drive, the importer |
-| [`IPC_CONTRACT.md`](ai-docs/IPC_CONTRACT.md) | Every command the UI can call, its inputs, outputs and error codes |
-| [`UI_DESIGN_SYSTEM.md`](ai-docs/UI_DESIGN_SYSTEM.md) | The "Strongroom" design language: tokens, layouts, motion, accessibility |
-| [`BUILD_TARGETS.md`](ai-docs/BUILD_TARGETS.md) | System packages, Linux bundles, the Android toolchain, mock S3, what leaves the app and when |
-| [`PASSKEYS.md`](ai-docs/PASSKEYS.md) | How a passkey is stored, the authenticator, the Android provider, the scanner and the smart match, Bitwarden passkeys, passkeys in Linux browsers (§10), what is and is not built |
-| [`FEATURE_QUEUE.md`](ai-docs/FEATURE_QUEUE.md) | The queued feature specs (sync, gate, disguise, drive, importer) and how each was built |
-| [`CHANGELOG_AND_STATE.md`](ai-docs/CHANGELOG_AND_STATE.md) | Where the project is right now, what is verified, and the honest list of what is not |
-
-The same pages are published as a website by the [`pages` workflow](.github/workflows/pages.yml).
-
-## Repository layout
-
-```
-src/                  React + TypeScript UI (Strongroom); talks to the core only through a typed Backend interface
-src-tauri/src/
-  crypto/             primitives, envelope, hybrid KEM, key bundle, TOTP; tested without GUI libraries
-  storage/            SQLite vault, versions, trash, accounts, drive, importer glue, backup and sync (S3, WebDAV, folder)
-  importer/           ~25 format readers, preview and commit
-  commands/           the thin IPC layer, the Stage 1 gate wrapper, disguise, drive, dialogs
-src-tauri/examples/   dev-only HTTP shim (e2e_server) used by the end-to-end tests; never part of a release
-e2e/                  real-core end-to-end scripts driven from headless Chromium (see e2e/README.md)
-scripts/              verify_all.sh, ci_e2e.sh, install.sh (the one-line installer), make-repos.sh and make-arch-repo.sh (apt, rpm
-                      and pacman repositories),
-                      Android patch and setup scripts, mock S3 and WebDAV, site builder
-assets/disguise/      the disguise presets and icons (single source of truth)
-src/assets/           the Hexis logo: logo.svg (app icon), logo-mark.svg (the H), logo-mark-mono.svg; `python3 scripts/gen_icons.py` renders every platform icon from them
-packaging/arch/       PKGBUILD for Arch Linux
-ai-docs/              the design documents above
-.github/              CI, release and Pages workflows, issue and pull-request templates
-```
-
-## Continuous integration and releases
-
-| Workflow | Runs on | What it does |
-|---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | every push, every pull request | type-check, unit tests, `rustfmt`, `clippy -D warnings`, `cargo test`, the Android patch tests, the site build with a link check, then the real-core end-to-end suites; builds the Linux bundles and the Android APK and keeps them as artifacts |
-| [`ci.yml`](.github/workflows/ci.yml) (`installer` job) | every push, every pull request | runs the one-line installer in Ubuntu, Debian, Fedora, openSUSE and Arch containers against that build's packages, and checks it refuses Alpine and a too-old glibc |
-| [`ci.yml`](.github/workflows/ci.yml) (publish jobs) | push to `main` | replaces the rolling `nightly` pre-release with that build, plus `SHA256SUMS` |
-| [`ci.yml`](.github/workflows/ci.yml) (publish jobs) | tag `vX.Y.Z` | checks the tag matches the version in `package.json`, `tauri.conf.json` and `Cargo.toml`, then opens a **draft** release with every variant for you to review and publish |
-| [`pages.yml`](.github/workflows/pages.yml) | push to `main`, a published stable release | builds the website from this README and `ai-docs/`, adds the signed apt, rpm and pacman repositories of the newest stable release, and deploys it to GitHub Pages |
-
-Maintainers: [`scripts/github-setup.sh`](scripts/github-setup.sh) lists the one-time repository settings (Pages source,
-private vulnerability reporting, topics) and the signing secrets: the Android key and the key that signs the package repositories.
-
-## Contributing
-
-Bug reports, fixes and docs are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and follow the
-[Code of Conduct](CODE_OF_CONDUCT.md). Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
-
-## License
-
-[MIT](LICENSE). The third-party crates and packages Hexis builds on keep their own licences. The passphrase word list is the
-EFF long wordlist, [CC BY 3.0 US](src/lib/words.NOTICE.md).
+[MIT licensed](LICENSE). Third-party crates and packages keep their own licences; the passphrase word list is the EFF long wordlist, [CC BY 3.0 US](src/lib/words.NOTICE.md).

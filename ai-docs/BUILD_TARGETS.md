@@ -262,14 +262,27 @@ and has never been compiled or tested there. Not done: build provenance attestat
 it changes no visibility and contains no commit or push. A GitHub Pages site is public even when the repository is private, and Pages on a private repository needs a
 paid plan.
 
-## 10. The website (`scripts/build-site.mjs`, `site/site.css`)
+## 10. The website (`scripts/build-site.mjs`, `site/`)
 
 A static site built from this repository's own Markdown (README, `ai-docs/`, CONTRIBUTING, SECURITY, PRIVACY, CHANGELOG, the code of conduct, the licence) plus a hand-written
-home and download page. `npm run`-free: `node scripts/build-site.mjs` writes `site-dist/` (git-ignored). The only dependency is `marked` (pinned `18.2.0`, chosen over the
-just-published 18.3.0 because it is 15 days old). The OFL fonts the app bundles (Fraunces, Instrument Sans, IBM Plex Mono) are copied from `node_modules` with their licences.
-The script exits 1 on: an internal link or `#anchor` that does not resolve, a remote `src`/`href`, a `<script>` other than JSON-LD, or a title over 60 characters (warning).
-Raw HTML in Markdown is shown as text; images are dropped (the README badge is a request to github.com). No JavaScript, no cookies, no analytics; light and dark follow the system.
-Environment: `SITE_URL` (absolute base for canonical, sitemap and JSON-LD) and `SITE_REPO_URL` (where repository links point); CI passes both from `actions/configure-pages` and `github.repository`.
+home and download page. `npm run`-free: `node scripts/build-site.mjs` writes `site-dist/` (git-ignored). The only dependency is `marked` (pinned in `package.json`). The OFL fonts
+the app bundles (Fraunces, Instrument Sans, IBM Plex Mono) are copied from `node_modules` with their licences.
+
+The home page has the promo video, a pretend vault with sounds (off until switched on), install tabs and a feature grid. `site/site.js` is the only script: it stores nothing, asks
+for nothing but the three sound files, and every page reads fine without it. Screenshots and GIFs come from `assets/media/` (the README uses the same files), the video and sounds
+from `site/assets/`. `/download/apk/` sends the browser to the APK of the newest stable release, so the README can link to one address that stays current.
+
+The script exits 1 on: an internal link or `#anchor` that does not resolve, a local picture, video, sound or stylesheet a page names that does not exist, a remote `src`/`href`/`poster`,
+a `<script>` other than JSON-LD and `site.js`, or `site.js` naming another host. A title over 60 characters is a warning. Raw HTML in Markdown is shown as text and pictures are
+dropped, except in the README, whose HTML and pictures are the page (its remote badges are left out). No cookies, no analytics; light and dark follow the system.
+
+Environment: `SITE_URL` (absolute base for canonical, sitemap and JSON-LD), `SITE_REPO_URL` (where repository links point), `HEXIS_STABLE_TAG` (the release the download links point
+at; without it, the `VERSION` file), `HEXIS_KEY_FPR` and `ANDROID_CERT_SHA256` (the fingerprints shown). `pages.yml` passes all of them.
+
+**Screenshots, GIFs, sounds and video.** `scripts/media/make.sh` rebuilds them from the real app. `capture.mjs` runs the Rust core (the `e2e_server` shim) on a throw-away data folder
+with made-up items, backs it up to `mock_s3.py`, `mock_webdav.py` and a folder, and drives the interface and the browser extension in headless Chromium. `compose.mjs` lays the captures
+out and encodes them; `audio.py` synthesises the sounds and the music, so there is no third-party audio. It needs chromium, ffmpeg and numpy. The social preview comes from
+`scripts/gen_icons.py`. Look at every result before committing it.
 
 ## 11. The one-line installer and the package repositories (`scripts/install.sh`, `scripts/make-repos.sh`)
 

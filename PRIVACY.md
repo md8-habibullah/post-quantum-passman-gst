@@ -127,7 +127,9 @@ you run it: it is one plain shell file, shown on the site at `/download/install-
 ## The project website and repository
 
 The project site is static pages hosted by GitHub Pages. It sets no cookies, loads no third-party scripts, fonts or
-images, and has no analytics. GitHub, as the host, keeps its own server logs under
+images, and has no analytics. Its one script is its own: it runs the pretend vault on the home page (made-up values only),
+the install tabs and the copy buttons, stores nothing and sends nothing. A copy button puts that command on your clipboard
+when you press it; the pretend vault never touches your clipboard. GitHub, as the host, keeps its own server logs under
 [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## If you report a bug

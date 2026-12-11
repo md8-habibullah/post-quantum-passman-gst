@@ -276,3 +276,9 @@ Dev-only deep links for screenshots (preview backend only): `?vault=unlocked|loc
 * **Not backed up yet** (`items/BackupReminder.tsx`): above the list of All items, for a vault that holds something and has no backup; never for the demo vault. It can be put away until the app is next started.
 
 **Not verified.** A real WebKitGTK window or an Android phone, including a real drag from a file manager onto the window.
+
+## The website's colours
+
+The website, the promo video and the social preview use a violet palette of their own (`site/site.css`); the app keeps the colours above.
+Dark: background `#16151f`, card `#201e2d`, line `#35324a`, text `#f4f3fa`, quiet text `#a39ec0`, accent `#6d4aff` (filled, white text) and `#a792ff` (links).
+Light follows the system and uses the same violet.

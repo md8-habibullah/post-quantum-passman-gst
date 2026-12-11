@@ -13,7 +13,8 @@ carry it, and refuses to let them disagree. Nobody (and no AI agent) edits a ver
     python3 scripts/version.py check [--release]    fail when a file disagrees; --release also needs the CHANGELOG section
 
 Files kept in step: package.json, package-lock.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock
-(the `hexis` entry only), packaging/arch/PKGBUILD (`pkgver`, a `-` becomes `_`). Android's versionName and versionCode are
+(the `hexis` entry only), packaging/arch/PKGBUILD (`pkgver`, a `-` becomes `_`), README.md (the "not yet independently
+audited" line). Android's versionName and versionCode are
 made by Tauri from tauri.conf.json at build time, so there is nothing to keep there. Releasing a version turns the
 CHANGELOG's `## [Unreleased]` into `## [X.Y.Z] - date` and opens a new empty one above it.
 
@@ -51,6 +52,7 @@ TARGETS = [
     ("src-tauri/Cargo.toml", r'(?P<a>\[package\]\nname = "hexis"\nversion = ")(?P<v>[^"]*)(?P<z>")', 0),
     ("src-tauri/Cargo.lock", r'(?P<a>\[\[package\]\]\nname = "hexis"\nversion = ")(?P<v>[^"]*)(?P<z>")', 0),
     ("packaging/arch/PKGBUILD", r"(?P<a>^pkgver=)(?P<v>\S*)(?P<z>$)", re.M),
+    ("README.md", r"(?P<a>^> \*\*v)(?P<v>\S+)(?P<z> — not yet independently audited)", re.M),
 ]
 
 

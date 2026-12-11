@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent))
 import version as v  # noqa: E402
 
 FILES = ["VERSION", "package.json", "package-lock.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml",
-         "src-tauri/Cargo.lock", "packaging/arch/PKGBUILD", "CHANGELOG.md"]
+         "src-tauri/Cargo.lock", "packaging/arch/PKGBUILD", "README.md", "CHANGELOG.md"]
 
 
 def run(root, *args):
@@ -75,13 +75,14 @@ class Setting(Base):
         rc, out, err = run(self.root, "set", "7.8.9", "--date", "2031-02-03")
         self.assertEqual(rc, 0, err)
         expected = {"VERSION": 1, "package.json": 1, "package-lock.json": 2, "src-tauri/tauri.conf.json": 1,
-                    "src-tauri/Cargo.toml": 1, "src-tauri/Cargo.lock": 1, "packaging/arch/PKGBUILD": 1}
+                    "src-tauri/Cargo.toml": 1, "src-tauri/Cargo.lock": 1, "packaging/arch/PKGBUILD": 1, "README.md": 1}
         for f, n in expected.items():
             self.assertEqual(changed_lines(before[f], self.text(f)), n, f)
         self.assertEqual(run(self.root, "check")[0], 0)
         self.assertEqual(run(self.root, "show")[1].strip(), "7.8.9")
         self.assertIn('version = "7.8.9"', self.text("src-tauri/Cargo.toml"))
         self.assertIn("pkgver=7.8.9\n", self.text("packaging/arch/PKGBUILD"))
+        self.assertIn("**v7.8.9 — not yet independently audited.**", self.text("README.md"))
 
     def test_other_packages_with_the_same_old_version_are_left_alone(self):
         # Cargo.lock lists many crates; only the `hexis` entry may change

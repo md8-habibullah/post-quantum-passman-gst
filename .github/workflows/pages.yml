@@ -24,6 +24,9 @@ on:
       - "ai-docs/**"
       - "e2e/README.md"
       - "site/**"
+      - "assets/**"
+      - "src/assets/**"
+      - "VERSION"
       - "scripts/build-site.mjs"
       - "scripts/install.sh"
       - "scripts/make-repos.sh"
@@ -119,6 +122,7 @@ jobs:
           set -euo pipefail
           tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
           if [ -z "$tag" ]; then echo "::notice::No stable release yet: the site is deployed without package repositories."; exit 0; fi
+          echo "stable=$tag" >> "$GITHUB_OUTPUT" # the website's download links point at this release, signed repositories or not
           if [ -z "$REPO_SIGNING_KEY" ]; then echo "::notice::Release $tag exists but the REPO_SIGNING_KEY secret is not set (scripts/github-setup.sh repo-key): no package repositories."; exit 0; fi
           export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 "$GNUPGHOME"
           printf '%s\n' "$REPO_SIGNING_KEY" | gpg --batch --quiet --import
@@ -132,7 +136,7 @@ jobs:
           SITE_URL: ${{ steps.pages.outputs.base_url }}/
           SITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
           HEXIS_KEY_FPR: ${{ steps.repo.outputs.fpr }}
-          HEXIS_STABLE_TAG: ${{ steps.repo.outputs.tag }}
+          HEXIS_STABLE_TAG: ${{ steps.repo.outputs.stable }}
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: node scripts/build-site.mjs
       - name: Build the signed apt, rpm and pacman repositories into the site

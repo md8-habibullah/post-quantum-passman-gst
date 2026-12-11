@@ -2,6 +2,14 @@
 
 Update this file after every major milestone. Newest entries first.
 
+## Update (2026-12-11, public presentation redone: README, website, media, release notes)
+
+No change to the app. The README is short and product-led (install, six reasons, screenshots; the technical detail folds away). The website has a new violet design, a promo video, a pretend vault with sounds, install tabs and a feature grid. Screenshots, GIFs and the video are captured from the real app (`scripts/media/make.sh`, `BUILD_TARGETS.md` §10). Release notes now open with highlights and the install command. `scripts/version.py` keeps the README's version line in step.
+
+**Checked.** The Python tests; the site build with its link and file checks; the built site in headless Chromium at desktop and phone width (video and the three sounds play, the pretend vault clicks through, nothing is loaded from another host).
+
+**Not checked.** The new site is not deployed yet, so `/download/apk/` exists only after the next Pages run. Not tried in Firefox, Safari or a real phone's browser. The "phone" pictures are the phone layout in desktop Chromium, not an Android device. The sounds and music were checked by level and duration, not by ear. `make.sh` was not run as one piece; its steps were run one by one.
+
 ## Update (2026-12-11, 1.1.0 published; stale public wording corrected)
 
 1.1.0 is published from `6d76aef`. Corrected afterwards: the release-notes introduction (`scripts/release_notes.py`) said nothing is sent anywhere without a bucket, although website icons and the time check are on by default; the website and README still said Android autofill and passkeys were not tried on a real phone.

@@ -66,14 +66,42 @@ class Notes(unittest.TestCase):
 
     def test_the_description_has_every_section_and_the_real_commands(self):
         text = rn.build("0.1.0", "owner/project", "https://owner.github.io/project/", SUMS, CHANGELOG)
-        for heading in ("## Install", "## Downloads", "## Update and remove", "## What is new", "## More"):
-            self.assertIn(heading, text)
+        order = [text.index(h) for h in ("## Highlights", "## Quick install", "## Downloads and checksums", "## Upgrading", "## What is new", "## More")]
+        self.assertEqual(order, sorted(order))
         self.assertIn("curl -fsS https://owner.github.io/project/install.sh | sh\n", text)
         self.assertIn("--update", text)
         self.assertIn("--uninstall", text)
         self.assertIn("#### Added", text)
         self.assertNotIn("//install.sh", text)  # a trailing slash on the site must not double up
         self.assertNotIn("Passman", text)
+
+    def test_highlights_come_first_from_their_own_list_or_from_the_bold_openings(self):
+        own = "## [1.0.0]\n\n### Highlights\n\n* One short thing.\n* Another.\n\n### Added\n\n* **Not this.** Details.\n"
+        self.assertEqual(rn.highlights(rn.changelog_section(own, "1.0.0")), ["One short thing.", "Another."])
+        derived = ("## [1.0.0]\n\nHexis 1.0.0: autofill and more.\n\n### Changed\n\n* **Calmer screens.** Text.\n* no bold here\n\n"
+                   "### Added\n\n" + "".join(f"* **Feature {n}.** Text.\n" for n in range(1, 4))
+                   + "\n### Fixed\n\n* **A crash.** Text.\n* **Another crash**, gone.\n")
+        body = rn.changelog_section(derived, "1.0.0")
+        self.assertEqual(rn.highlights(body), ["Feature 1", "Feature 2", "Feature 3", "Fixed: A crash", "Fixed: Another crash"])
+        text = rn.build("1.0.0", "o/p", "https://x.example", SUMS, derived)
+        top = text[: text.index("## Quick install")]
+        self.assertIn("Autofill and more.", top)  # the section's opening sentence, without the repeated name
+        self.assertIn("* **Feature 1**", top)
+        self.assertNotIn("Calmer screens", top)
+
+    def test_the_upgrade_paragraph_is_shown_under_upgrading(self):
+        log = "## [1.1.0]\n\nShort.\n\n**Upgrading from 1.0.0:** nothing to migrate.\nReload the extension.\n\n### Added\n\n* x\n"
+        text = rn.build("1.1.0", "o/p", "https://x.example", SUMS, log)
+        upgrading = text[text.index("## Upgrading") : text.index("## What is new")]
+        self.assertIn("nothing to migrate.\nReload the extension.", upgrading)
+        self.assertNotIn("**Upgrading from", rn.build("0.1.0", "o/p", "https://x.example", SUMS, CHANGELOG))
+
+    def test_quick_install_links_straight_to_the_apk(self):
+        text = rn.build("0.1.0", "o/p", "https://x.example", SUMS.replace("-testkey.apk", ".apk"), CHANGELOG)
+        top = text[: text.index("## Downloads and checksums")]
+        self.assertIn("https://github.com/o/p/releases/download/v0.1.0/hexis-0.1.0-android-arm64.apk", top)
+        no_apk = "".join(line + "\n" for line in SUMS.splitlines() if ".apk" not in line)
+        self.assertNotIn("releases/download", rn.build("0.1.0", "o/p", "https://x.example", no_apk, CHANGELOG))
 
     def test_a_properly_signed_apk_has_no_warning_and_shows_the_certificate(self):
         sums = SUMS.replace("-testkey.apk", ".apk")

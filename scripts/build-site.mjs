@@ -5,8 +5,9 @@
 //   SITE_URL=https://owner.github.io/repo/ SITE_REPO_URL=https://github.com/owner/repo node scripts/build-site.mjs
 //
 // Rules this script enforces (it exits 1 when one is broken, so CI catches it before a deploy):
-//   * every internal link and every #anchor in every page resolves;
-//   * no page loads anything from a third-party host (no scripts, fonts, images, analytics); there is no JavaScript at all;
+//   * every internal link, every #anchor and every picture, video, sound and stylesheet a page names resolves;
+//   * no page loads anything from a third-party host (no scripts, fonts, images, analytics), and the only script is the
+//     site's own site/site.js, which stores nothing;
 //   * titles stay under 60 characters and every page has a description.
 // Only dependency: `marked` (pinned in package.json). Fonts are the OFL fonts the app already bundles (@fontsource).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, copyFileSync, statSync, readdirSync } from "node:fs";
@@ -25,6 +26,12 @@ const KEY_FPR = (process.env.HEXIS_KEY_FPR || "").trim(); // set by pages.yml wh
 const APK_CERT = (process.env.ANDROID_CERT_SHA256 || "").trim().toLowerCase().replace(/:/g, ""); // the public fingerprint of the Android release key (repository variable)
 if (APK_CERT && !/^[0-9a-f]{64}$/.test(APK_CERT)) throw new Error("ANDROID_CERT_SHA256 must be 64 hexadecimal digits");
 const INSTALL_CMD = `curl -fsS ${SITE_BASE}/install.sh | sh`;
+// The newest published release (pages.yml passes its tag); a local build uses the VERSION file.
+const VERSION = (process.env.HEXIS_STABLE_TAG || "").trim().replace(/^v/, "") || readFileSync(join(ROOT, "VERSION"), "utf8").trim();
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(VERSION)) throw new Error(`not a version: ${VERSION}`);
+const asset = (name) => `${REPO}/releases/download/v${VERSION}/${name}`;
+const APK_NAME = `hexis-${VERSION}-android-arm64.apk`;
+const APK_URL = asset(APK_NAME);
 const errors = [];
 const warn = (m) => console.warn("warning:", m);
 const fail = (m) => errors.push(m);
@@ -40,11 +47,13 @@ if (/@(REPO|SITE)@/.test(installScript)) fail("scripts/install.sh still contains
 // slug "" is the home page. `src` is a repo file rendered as Markdown; `kind` marks the hand-written pages.
 const PAGES = [
   { slug: "", kind: "home", title: "Hexis", nav: "Home", group: "start",
-    desc: "A zero-knowledge, post-quantum password manager for Linux and Android that syncs to storage you own: S3, WebDAV or a folder, one or several at once. No account, no server of ours, no telemetry." },
-  { slug: "overview", src: "README.md", title: "Overview", group: "start",
-    desc: "What Hexis is, what it protects against, how to run it, import and export, and where everything is documented." },
+    desc: "A post-quantum password manager and 2FA vault for Linux and Android that syncs to your own S3, WebDAV or folder. No account, no server of ours." },
+  { slug: "overview", src: "README.md", title: "Overview", group: "start", readme: true,
+    desc: "What Hexis is, how to install it, screenshots, and how its security works." },
   { slug: "download", kind: "download", title: "Download", group: "start",
     desc: "One command installs Hexis on any Linux, and the Android APK is here too. Package repositories, files and checksums." },
+  { slug: "download/apk", kind: "apk", title: "Android APK", group: "start", hidden: true,
+    desc: "Downloads the newest signed Hexis APK for Android." },
   { slug: "download/install-script", kind: "installscript", title: "The installer script", group: "start",
     desc: "The exact text of install.sh, the one-line Linux installer, so you can read it before you run it." },
   { slug: "docs/architecture", src: "ai-docs/ARCHITECTURE.md", title: "Architecture", group: "docs",
@@ -56,7 +65,7 @@ const PAGES = [
   { slug: "docs/ipc-contract", src: "ai-docs/IPC_CONTRACT.md", title: "IPC contract", group: "docs",
     desc: "Every command the interface can call, with its inputs, outputs and error codes." },
   { slug: "docs/ui-design-system", src: "ai-docs/UI_DESIGN_SYSTEM.md", title: "Design system", group: "docs",
-    desc: "The Strongroom design language: colour, type, layouts, motion and accessibility rules." },
+    desc: "The app's Strongroom design language: colour, type, layouts, motion and accessibility rules." },
   { slug: "docs/build-targets", src: "ai-docs/BUILD_TARGETS.md", title: "Build targets", group: "docs",
     desc: "System packages, Linux bundles, the Android toolchain, the mock S3 server and the exit-flush behaviour." },
   { slug: "docs/feature-queue", src: "ai-docs/FEATURE_QUEUE.md", title: "Feature queue", group: "docs",
@@ -87,6 +96,8 @@ const pageHref = (p) => (p.slug === "" ? "" : `${p.slug}/`);
 const githubSlug = (text) => text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
 const links = []; // {from, target, frag}
 const idsOf = new Map(); // slug -> Set of heading ids
+// Repository pictures a page may show, and where the site serves each.
+const PICTURES = [[/^assets\/media\/([\w.-]+)$/, (m) => `assets/media/${m[1]}`], [/^assets\/app-icon\.png$/, () => "assets/app-icon.png"]];
 
 function renderMarkdown(page) {
   const src = page.src;
@@ -114,6 +125,18 @@ function renderMarkdown(page) {
     fail(`${src}: link target not found: ${href}`);
     return { href: "#" };
   };
+  /** A picture's address on the site, or null when it is on another host (badges): those are left out. */
+  const picture = (path) => {
+    if (/^https?:\/\//i.test(path)) return null;
+    for (const [pattern, to] of PICTURES) { const m = pattern.exec(path); if (m) return relative(page.slug, "") + to(m); }
+    fail(`${src}: the site does not publish this picture: ${path}`);
+    return null;
+  };
+  /** The README's own HTML: pictures and links are rewritten like Markdown ones, badges are dropped. */
+  const ownHtml = (text) => text
+    .replace(/<img\b[^>]*?\bsrc="([^"]*)"[^>]*>/g, (tag, path) => { const to = picture(path); return to ? tag.replace(`src="${path}"`, `src="${esc(to)}" loading="lazy"`) : ""; })
+    .replace(/<a\b[^>]*>\s*<\/a>/g, "")
+    .replace(/(<a\b[^>]*?\bhref=")([^"]*)"/g, (all, open, href) => `${open}${esc(resolveHref(href).href)}"`);
   const marked = new Marked({
     gfm: true,
     renderer: {
@@ -131,10 +154,14 @@ function renderMarkdown(page) {
         const rel = r.external ? ' rel="noopener noreferrer"' : "";
         return `<a href="${esc(r.href)}"${title ? ` title="${esc(title)}"` : ""}${rel}>${this.parser.parseInline(tokens)}</a>`;
       },
-      // No images: the docs contain none, and a badge or remote picture would be a third-party request.
-      image() { return ""; },
-      // Raw HTML in the Markdown is shown as text, never interpreted (also keeps `<version>`-style words visible).
-      html({ text }) { return esc(text); },
+      // Only the README shows pictures; a badge or any other remote picture would be a third-party request.
+      image({ href, text }) {
+        const to = page.readme ? picture(href) : null;
+        return to ? `<img src="${esc(to)}" alt="${esc(text)}" loading="lazy">` : "";
+      },
+      // In the README, HTML is the page's layout. Elsewhere it is shown as text, never interpreted (also keeps
+      // `<version>`-style words visible).
+      html({ text }) { return page.readme ? ownHtml(text) : esc(text); },
     },
   });
   let html = marked.parse(read(src));
@@ -155,7 +182,7 @@ function sidebar(current) {
   const out = [];
   for (const [g, label] of Object.entries(GROUPS)) {
     out.push(`<h2 class="side-title">${label}</h2><ul>`);
-    for (const p of PAGES.filter((x) => x.group === g)) {
+    for (const p of PAGES.filter((x) => x.group === g && !x.hidden)) {
       const here = p.slug === current ? ' aria-current="page"' : "";
       out.push(`<li><a href="${relative(current, p.slug)}"${here}>${esc(p.nav || p.title)}</a></li>`);
     }
@@ -166,7 +193,8 @@ function sidebar(current) {
 
 function shell(page, body, { toc = [], wide = false } = {}) {
   const root = rootOf(page.slug);
-  const title = page.slug === "" ? "Hexis: a password vault that sealed before it syncs" : `${page.title} | Hexis`;
+  const title = page.slug === "" ? "Hexis: your passwords, your cloud, nobody in between" : `${page.title} | Hexis`;
+  const home = (anchor) => (page.slug === "" ? `#${anchor}` : `${root}#${anchor}`);
   if (title.length > 60) warn(`title longer than 60 characters: ${title}`);
   const url = SITE_URL + pageHref(page);
   const crumbs = page.slug === "" ? [] : [["Hexis", SITE_URL], ...(page.slug.includes("/") ? [[GROUPS[page.group], null]] : []), [page.title, url]];
@@ -196,13 +224,14 @@ function shell(page, body, { toc = [], wide = false } = {}) {
 <meta property="og:image" content="${SITE_BASE}/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="Hexis: a post-quantum password vault that stays on your device">
+<meta property="og:image:alt" content="Hexis, a post-quantum password vault, showing a login and its one-time code">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${SITE_BASE}/assets/social-preview.png">
 <link rel="icon" href="${root}assets/logo.svg" type="image/svg+xml">
 <link rel="icon" href="${root}assets/icon.png" type="image/png" sizes="128x128">
 <link rel="apple-touch-icon" href="${root}assets/apple-touch-icon.png">
 <link rel="stylesheet" href="${root}assets/site.css">
+<script src="${root}assets/site.js" defer></script>
 <script type="application/ld+json">${JSON.stringify(ld)}</script>${breadcrumb ? `\n<script type="application/ld+json">${JSON.stringify(breadcrumb)}</script>` : ""}
 </head>
 <body>
@@ -210,11 +239,11 @@ function shell(page, body, { toc = [], wide = false } = {}) {
 <header class="top">
   <a class="mark" href="${root}"><img src="${root}assets/logo.svg" alt="" width="28" height="28"><span>Hexis</span></a>
   <nav aria-label="Main">
-    <a href="${relative(page.slug, "overview")}">Overview</a>
+    <a href="${home("demo")}">Demo</a>
+    <a href="${home("features")}">Features</a>
     <a href="${relative(page.slug, "download")}">Download</a>
     <a href="${relative(page.slug, "docs/architecture")}">Docs</a>
-    <a href="${relative(page.slug, "project/contributing")}">Contribute</a>
-    <a href="${REPO}" rel="noopener noreferrer">Source</a>
+    <a href="${REPO}" rel="noopener noreferrer">GitHub</a>
   </nav>
 </header>
 ${wide ? `<main id="main" class="wide">${body}</main>` : `<div class="mobile-pages"><details><summary>Pages</summary><nav aria-label="All pages">${sidebar(page.slug)}</nav></details></div>
@@ -229,7 +258,7 @@ ${body}
 </div>`}
 <footer class="foot">
   <p>Hexis is MIT-licensed and has not been independently audited. This site sets no cookies and loads nothing from other hosts.</p>
-  <p><a href="${relative(page.slug, "project/privacy")}">Privacy</a> · <a href="${relative(page.slug, "project/security")}">Security policy</a> · <a href="${relative(page.slug, "project/license")}">Licence</a> · <a href="${REPO}/issues" rel="noopener noreferrer">Issues</a></p>
+  <nav aria-label="Project"><a href="${relative(page.slug, "overview")}">Overview</a><a href="${relative(page.slug, "project/privacy")}">Privacy</a><a href="${relative(page.slug, "project/security")}">Security policy</a><a href="${relative(page.slug, "project/contributing")}">Contribute</a><a href="${relative(page.slug, "project/license")}">Licence</a><a href="${REPO}/issues" rel="noopener noreferrer">Issues</a></nav>
 </footer>
 </body>
 </html>
@@ -239,73 +268,183 @@ ${body}
 // ---------------------------------------------------------------------------------------------------- hand-written pages
 function homeBody() {
   const dl = relative("", "download"), arch = relative("", "docs/architecture"), crypto = relative("", "docs/crypto-spec");
+  const state = relative("", "docs/state"), script = relative("", "download/install-script");
+  const pic = (name, alt, width, height) => `<img src="assets/media/${name}" alt="${esc(alt)}" width="${width}" height="${height}" loading="lazy">`;
+  const file = (name, kind, forWhom) => `<li><a href="${esc(asset(name))}" rel="noopener noreferrer"><b>${kind}</b><span>${forWhom}</span></a></li>`;
+  const certificate = APK_CERT
+    ? `<pre class="cmd fingerprint"><code>${APK_CERT}</code></pre>
+      <p class="fine">Check a downloaded file with <code>apksigner verify --print-certs ${esc(APK_NAME)}</code>.</p>`
+    : `<p>The certificate fingerprint is printed in <a href="${REPO}/releases/tag/v${esc(VERSION)}" rel="noopener noreferrer">the release notes</a>. Compare it with <code>apksigner verify --print-certs ${esc(APK_NAME)}</code>.</p>`;
   return `
 <section class="hero">
-  <div class="hero-copy">
-    <h1>Sealed on your device, before anything is saved or synced.</h1>
-    <p class="lede">Hexis keeps passwords, one-time codes, notes and files in a vault only you can open, and syncs it to storage you own: S3, WebDAV or a folder, one or several at once. There is no account and no server of ours: what reaches your storage is ciphertext.</p>
-    <p class="actions"><a class="btn primary" href="${dl}">Download Hexis</a><a class="btn" href="${arch}">How it is built</a></p>
-    <p class="cmd-label">Linux, any distribution: one command detects your system and installs.</p>
-    <pre class="cmd"><code>${esc(INSTALL_CMD)}</code></pre>
-    <p class="fine">Linux and Android. Not independently audited. <a href="${dl}#what-the-installer-does">What it does</a>.</p>
-  </div>
-  <figure class="seen" aria-labelledby="seen-cap">
-    <figcaption id="seen-cap">What your storage provider sees</figcaption>
-<pre class="seen-box"><span class="dim">your-storage/hexis/</span>
-  items/3f9a1c07-5be2-4d10-a7c3-0b6e91d2f4a8   4,212 B
-  items/b61e44d2-90ca-47f1-8e2d-71a35c0e9b16   1,980 B
-  _keyring                                     1,376 B
-
-<span class="dim">items/3f9a1c07-…</span>
-  9f3c 04d7 aa21 e18b 5c70 d9f2 3b14 86ea
-  71c5 0be9 4d38 a2f6 c01d 57b3 e9a4 12f0
-  <span class="dim">… unreadable without your master password</span></pre>
-    <pre class="seen-box you"><span class="dim">what you see in the app</span>
-  Mail account
-  ana@example.com
-  <span class="dim">one-time code</span>  <b>482 913</b></pre>
-    <p class="fine">An illustration with made-up values. A provider can see names, sizes and times. It cannot see content.</p>
-  </figure>
-</section>
-
-<section class="trio">
-  <div>
-    <h2>Locked by your password, then by a hybrid key</h2>
-    <p>Your master password goes through Argon2id. A random vault key is wrapped with ML-KEM-1024 and X25519 together, so a future quantum computer is not enough on its own. Items use XChaCha20-Poly1305. <a href="${crypto}">Read the specification.</a></p>
-  </div>
-  <div>
-    <h2>Your own storage, one place or several</h2>
-    <p>Add S3-compatible buckets, a WebDAV folder such as Nextcloud, or a folder on your computer: a master that your other devices sync from, and any number of mirrors that receive every change. The app talks to them directly from your device, only when you unlock, save a change, leave the app or come back online. No timers, no background service, no notifications. Everything also works with no network at all. The one other request is a small time check that keeps lock waits honest; you can switch it off.</p>
-  </div>
-  <div>
-    <h2>Honest about its limits</h2>
-    <p>Malware on an unlocked device, a weak master password and a provider that rolls data back are not fully covered, and the optional PIN gate is a privacy screen, not encryption. The threat model lists every limit. <a href="${arch}">Read it.</a></p>
+  <h1>Your passwords, your cloud, nobody in between.</h1>
+  <p class="lede">Hexis is a post-quantum password manager and 2FA vault for Linux and Android. It syncs straight to storage you own: S3, WebDAV or a folder. There is no account to create and no server of ours.</p>
+  <p class="actions">
+    <a class="btn primary" href="#install" data-platform="linux">Install on Linux</a>
+    <a class="btn" href="${esc(APK_URL)}" rel="noopener noreferrer">Download Android APK</a>
+    <a class="btn" href="${REPO}" rel="noopener noreferrer">View on GitHub</a>
+  </p>
+  <p class="fine">Version ${esc(VERSION)}, free under the MIT licence. Not yet independently audited.</p>
+  <div class="stage">
+    <video id="promo" muted loop playsinline controls preload="metadata" width="1280" height="720" poster="assets/media/hexis-promo-poster.jpg" aria-label="A 27 second tour of Hexis: unlocking the vault, copying a password and a one-time code, backing up to S3 and Nextcloud, and filling a login in the browser">
+      <source src="assets/media/hexis-promo.webm" type="video/webm">
+      <source src="assets/media/hexis-promo.mp4" type="video/mp4">
+    </video>
+    <button type="button" class="sound" id="promo-sound" hidden>Turn sound on</button>
   </div>
 </section>
 
-<section class="list">
-  <h2>What is inside</h2>
+<section class="band" id="demo">
+  <div class="band-head">
+    <div>
+      <h2>Try it right here</h2>
+      <p>A pretend vault with made-up logins, running in this page. Nothing is saved or sent, and your clipboard is not touched.</p>
+    </div>
+    <button type="button" class="switch" id="sim-sound" role="switch" aria-checked="false" hidden><i aria-hidden="true"></i><span>Sound <b>off</b></span></button>
+  </div>
+  <noscript><p class="fine">This demo needs JavaScript. The video above shows the same steps.</p></noscript>
+  <div class="sim" id="sim">
+    <div class="device">
+      <p class="pane-title">What you see on your device</p>
+      <div class="screen-locked">
+        <img src="assets/logo.svg" alt="" width="56" height="56">
+        <p>Your vault is locked</p>
+        <label>Master password <input type="password" value="not-a-real-password" readonly></label>
+        <button type="button" class="btn primary" data-act="unlock" disabled>Unlock</button>
+      </div>
+      <div class="screen-open" hidden>
+        <ul class="items">
+          <li><button type="button" data-item="github" aria-pressed="true">GitHub<small>hexis-dev</small></button></li>
+          <li><button type="button" data-item="bank" aria-pressed="false">Chase Bank<small>hexis.alden</small></button></li>
+          <li><button type="button" data-item="aws" aria-pressed="false">AWS Console<small>hexis-admin</small></button></li>
+        </ul>
+        <div class="detail">
+          <h3 data-f="title">GitHub</h3>
+          <div class="row"><div><span class="label">Username</span><span class="value" data-f="user">hexis-dev</span></div></div>
+          <div class="row">
+            <div><span class="label">Password</span><span class="value" data-f="password">••••••••••••</span></div>
+            <div class="buttons"><button type="button" class="btn small" data-act="reveal">Show</button><button type="button" class="btn small" data-act="copy-password" aria-label="Copy password">Copy</button></div>
+          </div>
+          <div class="row">
+            <div><span class="label">One-time code</span><span class="otp" data-f="code">000 000</span></div>
+            <div class="buttons"><span class="ring" data-f="ring" aria-hidden="true"><span data-f="left">30 s</span></span><button type="button" class="btn small" data-act="copy-code" aria-label="Copy one-time code">Copy</button></div>
+          </div>
+          <div class="syncbar">
+            <span class="status" data-f="status" data-state="waiting">1 change waiting to upload</span>
+            <button type="button" class="btn small primary" data-act="sync">Back up to S3</button>
+            <button type="button" class="btn small" data-act="change">New password</button>
+            <button type="button" class="btn small" data-act="lock">Lock</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bucket">
+      <p class="pane-title">What your storage sees</p>
+      <ul class="objects" data-f="bucket" aria-label="Encrypted objects in the pretend bucket"></ul>
+      <p class="fine">Your provider can see object names, sizes and times. It cannot read what is inside.</p>
+    </div>
+  </div>
+  <p class="toast" data-f="toast" role="status"></p>
+</section>
+
+<section class="band install" id="install">
+  <h2>Install it</h2>
+  <div role="tablist" aria-label="Your system" hidden>
+    <button type="button" role="tab" id="tab-linux" aria-controls="panel-linux" aria-selected="true">Linux</button>
+    <button type="button" role="tab" id="tab-android" aria-controls="panel-android" aria-selected="false" tabindex="-1">Android</button>
+  </div>
+  <div class="platform" role="tabpanel" id="panel-linux" aria-labelledby="tab-linux">
+    <h3 class="platform-name">Linux</h3>
+    <div class="full">
+      <h3>One command, any 64-bit distribution</h3>
+      <pre class="cmd"><code>${esc(INSTALL_CMD)}</code></pre>
+      <p class="fine">It finds your distribution, checks what it downloads and prints each command before running it. <a href="${script}">Read the script first</a>, or see <a href="${dl}#what-the-installer-does">what it does</a>.</p>
+    </div>
+    <div>
+      <h3>Or take a package, version ${esc(VERSION)}</h3>
+      <ul class="files">
+        ${file(`Hexis_${VERSION}_amd64.deb`, ".deb", "Debian, Ubuntu, Mint")}
+        ${file(`Hexis-${VERSION}-1.x86_64.rpm`, ".rpm", "Fedora, openSUSE")}
+        ${file(`Hexis_${VERSION}_amd64.AppImage`, ".AppImage", "Runs without installing")}
+        ${file(`hexis-${VERSION}-linux-x86_64.tar.gz`, ".tar.gz", "Plain archive")}
+      </ul>
+    </div>
+    <div>
+      <h3>Check the SHA-256 of a file you downloaded</h3>
+      <pre class="cmd"><code>curl -fsSLO ${esc(asset("SHA256SUMS"))}
+sha256sum -c SHA256SUMS --ignore-missing</code></pre>
+      <p class="fine">Run it in the folder with your download. Every file you have must say <code>OK</code>.</p>
+    </div>
+  </div>
+  <div class="platform" role="tabpanel" id="panel-android" aria-labelledby="tab-android">
+    <h3 class="platform-name">Android</h3>
+    <div>
+      <h3>Android 9 or newer, 64-bit ARM</h3>
+      <p style="margin:0 0 1rem"><a class="btn primary" href="${esc(APK_URL)}" rel="noopener noreferrer">Download the APK</a></p>
+      <p>Open the file on your phone and allow the install when Android asks.</p>
+    </div>
+    <div>
+      <h3>Signing certificate (SHA-256)</h3>
+      ${certificate}
+    </div>
+    <div class="full">
+      <h3>Or use a computer or Termux</h3>
+      <pre class="cmd"><code>curl -fsS ${esc(SITE_BASE)}/install.sh | sh -s -- --apk
+adb install ${esc(APK_NAME)}</code></pre>
+      <p class="fine">The first line downloads the APK and checks it. The second installs it from a computer over USB.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="features">
+  <h2>What you get</h2>
+  <div class="bento">
+    <article class="tile core">
+      <h3>Post-quantum Rust core</h3>
+      <p>Encryption, storage and sync are written in memory-safe Rust. The interface never sees a key. <a href="${crypto}">Read the specification.</a></p>
+      <ol class="chain">
+        <li>Argon2id<small>turns your master password into a key</small></li>
+        <li>ML-KEM-1024 + X25519<small>wrap the vault key together, so a quantum computer alone is not enough</small></li>
+        <li>XChaCha20-Poly1305<small>seals every item before it is saved or sent</small></li>
+        <li>Your storage<small>only ever receives the sealed bytes</small></li>
+      </ol>
+    </article>
+    <article class="tile mirrors">
+      <h3>Several S3 and WebDAV mirrors</h3>
+      <p>One master that your other devices sync from, and any number of mirrors: S3-compatible buckets, Nextcloud over WebDAV, or a folder on your computer.</p>
+      ${pic("s3-multi-sync.png", "The Backup page: an S3 bucket marked as master, a Nextcloud folder and a USB drive, all up to date", 1600, 1000)}
+    </article>
+    <article class="tile">
+      <h3>Passkeys and autofill</h3>
+      <p>In Linux browsers through the Hexis extension, and on Android in apps and browsers (passkeys need Android 14). Nothing is filled until you say so.</p>
+      ${pic("autofill-demo.gif", "A sign-in page is filled after the login is approved in Hexis", 960, 600)}
+    </article>
+    <article class="tile">
+      <h3>Panic gate and app disguises</h3>
+      <p>Put a maths exercise in front of the app, set a panic code that wipes it, and give it another name and icon. It is a privacy screen, not a second layer of encryption.</p>
+      ${pic("disguise-gate.png", "The choice of app icons and names, beside the maths screen that hides the lock", 1600, 1000)}
+    </article>
+  </div>
+</section>
+
+<section class="band more">
+  <h2>Also inside</h2>
   <dl>
-    <div><dt>Sync and backup</dt><dd>Several targets at once (S3, WebDAV or a folder): a master, mirrors, a health indicator for each, and restore into a new vault.</dd></div>
-    <div><dt>Items</dt><dd>Logins, cards, identities, SSH keys, notes and media, with one-time codes, folders, tags and favourites.</dd></div>
-    <div><dt>Autofill</dt><dd>In Linux browsers from the toolbar button, on Android from the sign-in box. Only logins saved for that website are offered, nothing is filled until you confirm, and nothing is submitted. New on Android: tried so far on one Android 16 phone, in Brave.</dd></div>
-    <div><dt>Password report</dt><dd>Weak and repeated passwords, found on your device. Nothing is sent anywhere.</dd></div>
-    <div><dt>Linux browsers</dt><dd>Firefox and Chromium-family browsers can use the passkeys in your vault through the Hexis extension.</dd></div>
-    <div><dt>History and trash</dt><dd>Every edit is kept as an immutable version. Deleted items wait in a trash with a two-step permanent delete.</dd></div>
-    <div><dt>Several accounts</dt><dd>Independent vaults on one device, each with its own master password and backup targets.</dd></div>
-    <div><dt>Encrypted drive</dt><dd>Files up to 50 MB, chunked and authenticated, attachable to items.</dd></div>
-    <div><dt>Gate and panic</dt><dd>An optional PIN, password or number grid behind a maths exercise, a panic credential, an attempt limit and a wipe.</dd></div>
-    <div><dt>Disguise</dt><dd>Rename and re-icon the app, including its launcher icon on Android.</dd></div>
-    <div><dt>Time you can trust</dt><dd>Times are saved in UTC and shown in the time zone you choose on the first page. The waits after wrong passcodes use a clock that changing the device date cannot move.</dd></div>
-    <div><dt>A demo vault to start with</dt><dd>A first start, or an erase, opens a ready-made vault full of invented items, so the app never opens on an empty create screen.</dd></div>
-    <div><dt>Keyboard shortcuts</dt><dd>About thirty of them, from search and new item to copy and trash, and settings arranged in pages on every screen size.</dd></div>
-    <div><dt>Import and export</dt><dd>About 25 formats recognised by content, with a preview before anything is saved; a readable copy on request.</dd></div>
+    <div><dt>Works offline</dt><dd>Everything works with no network and no backup. Changes wait on the device until it is online again.</dd></div>
+    <div><dt>Items and codes</dt><dd>Logins, cards, identities, SSH keys, notes and one-time codes, with folders, tags and favourites.</dd></div>
+    <div><dt>Encrypted drive</dt><dd>Files up to 50 MB, sealed like everything else and attachable to items.</dd></div>
+    <div><dt>History and trash</dt><dd>Every edit is kept as a version. Deleted items wait in a trash.</dd></div>
+    <div><dt>Import and export</dt><dd>About 25 formats recognised by their content, with a preview before anything is saved.</dd></div>
+    <div><dt>Password report</dt><dd>Weak and repeated passwords, found on your device.</dd></div>
+    <div><dt>Several accounts</dt><dd>Separate vaults on one device, each with its own master password and backups.</dd></div>
+    <div><dt>Keyboard first</dt><dd>About thirty shortcuts, from search to copy.</dd></div>
   </dl>
 </section>
 
-<section class="list">
-  <h2>Built in the open</h2>
-  <p class="plain">Every push runs the type checks, unit tests, rustfmt, clippy and the full Rust test suite, then drives the real Rust core from a headless browser, and builds the Linux packages and the Android APK. Pushes to <code>main</code> publish a rolling nightly pre-release, and a push that raises the version publishes a release once every one of those checks has passed. <a href="${relative("", "project/contributing")}">Contributing</a> · <a href="${relative("", "docs/state")}">What is verified, and what is not</a></p>
+<section class="limits">
+  <h2>Know the limits</h2>
+  <p>Hexis has not been independently audited. Malware on an unlocked device and a weak master password are not covered. The sync code is tested against test servers, not yet against every storage provider. Keep a separate copy of anything you cannot lose.</p>
+  <p><a href="${arch}">Read the threat model</a> or <a href="${state}">see what is verified and what is not</a>. The app's only requests besides your storage are a time check and website icons, and both can be switched off: <a href="${relative("", "project/privacy")}">privacy</a>.</p>
 </section>
 `;
 }
@@ -317,7 +456,7 @@ function downloadBody() {
   const keyNote = KEY_FPR
     ? `<p>The package repositories are signed with the key <code>${esc(fpr)}</code>. Compare it with the fingerprint your package manager shows the first time it imports the key.</p>`
     : `<p>The signed package repositories (apt, rpm, pacman) appear with the first stable release. Until then the installer downloads the release files itself and checks each one against the release's <code>SHA256SUMS</code>.</p>`;
-  const sh = (t) => `<pre><code>${esc(t)}</code></pre>`;
+  const sh = (t) => `<pre class="cmd"><code>${esc(t)}</code></pre>`;
   return `
 <article class="prose">
 <h1>Download Hexis</h1>
@@ -360,6 +499,7 @@ ${sh(`curl -fsS ${SITE_BASE}/install.sh | sh -s -- --uninstall`)}
 <p>A package manager alone (<code>apt remove</code>, <code>dnf remove</code>, <code>zypper remove</code>, <code>pacman -R</code>) removes the program only: by the rules of every distribution it never reaches into your home folder, so your vaults and settings stay there. To leave nothing, first run <strong>Remove Hexis from this device</strong> inside the app, or use the installer's <code>--uninstall</code> above, which does both.</p>
 
 <h2 id="android">Android</h2>
+<p><a class="btn primary" href="${esc(APK_URL)}" rel="noopener noreferrer">Download the APK, version ${esc(VERSION)}</a></p>
 <p>Android 9 or newer, 64-bit ARM. The file is <code>hexis-&lt;version&gt;-android-arm64.apk</code> on the <a href="${rel}" rel="noopener noreferrer">Releases page</a>, and the installer fetches and checks it for you on any computer or in Termux:</p>
 ${sh(`curl -fsS ${SITE_BASE}/install.sh | sh -s -- --apk`)}
 <p>Then copy the file to the phone and open it (allow installs from your file manager when Android asks), or connect the phone with USB debugging on and run <code>adb install</code> with the file name. Official APKs are signed with the project's release key, so each version can update the one before it.${APK_CERT ? ` Its certificate fingerprint (SHA-256) is <code>${APK_CERT}</code>; check a downloaded file with <code>apksigner verify --print-certs</code>.` : ""} An APK with <code>-testkey</code> in its name is a test build signed with a throw-away key made by one CI run: it installs, but a later build cannot update it in place. The QR scanner on Android uses Google's ML Kit, which Hexis's privacy page describes.</p>
@@ -394,6 +534,17 @@ ${sh(`curl -fsS ${SITE_BASE}/hexis-archive-keyring.asc | sudo pacman-key --add -
 
 <h2 id="before-you-trust-it-with-anything-important">Before you trust it with anything important</h2>
 <p>Hexis has had no independent security review. The <a href="${relative("download", "docs/state")}">project state page</a> lists what has and has not been verified, including that the Android build has had limited testing on real devices.</p>
+</article>
+`;
+}
+
+// A stable address for "the newest APK" (the README links here): it sends the browser on to the release file.
+function apkBody() {
+  return `
+<article class="prose">
+<h1>Android APK</h1>
+<p>Your download of Hexis ${esc(VERSION)} should start now. If it does not, <a href="${esc(APK_URL)}" rel="noopener noreferrer">download ${esc(APK_NAME)}</a>.</p>
+<p>Open the file on your phone to install it. The <a href="${relative("download/apk", "download")}#android">download page</a> shows how to check the file first.</p>
 </article>
 `;
 }
@@ -434,6 +585,13 @@ copyFileSync(join(ROOT, "src", "assets", "logo-mark.svg"), join(OUT, "assets", "
 copyFileSync(join(ROOT, "assets", "social-preview.png"), join(OUT, "assets", "social-preview.png"));
 copyFileSync(join(ROOT, "src-tauri", "icons", "Square150x150Logo.png"), join(OUT, "assets", "apple-touch-icon.png"));
 copyFileSync(join(ROOT, "site", "site.css"), join(OUT, "assets", "site.css"));
+copyFileSync(join(ROOT, "site", "site.js"), join(OUT, "assets", "site.js"));
+copyFileSync(join(ROOT, "assets", "app-icon.png"), join(OUT, "assets", "app-icon.png"));
+// screenshots and GIFs (also used by the README), then the video and the sounds, which only the website uses
+for (const [from, to] of [["assets/media", "media"], ["site/assets/media", "media"], ["site/assets/audio", "audio"]]) {
+  mkdirSync(join(OUT, "assets", to), { recursive: true });
+  for (const name of readdirSync(join(ROOT, from))) copyFileSync(join(ROOT, from, name), join(OUT, "assets", to, name));
+}
 
 const rendered = new Map();
 for (const page of PAGES) {
@@ -441,10 +599,11 @@ for (const page of PAGES) {
   if (page.kind === "home") { body = homeBody(); wide = true; }
   else if (page.kind === "download") { body = downloadBody(); }
   else if (page.kind === "installscript") { body = installScriptBody(); idsOf.set(page.slug, new Set()); }
+  else if (page.kind === "apk") { body = apkBody(); idsOf.set(page.slug, new Set()); }
   else if (page.plain) { body = `<h1>${esc(page.title)}</h1><pre class="licence">${esc(read(page.src))}</pre>`; idsOf.set(page.slug, new Set()); }
   else { ({ html: body, toc } = renderMarkdown(page)); }
   if (page.kind === "download") idsOf.set(page.slug, new Set(["linux-one-command", "what-the-installer-does", "read-it-before-you-run-it", "update-it", "remove-it", "android", "package-repositories-by-hand", "all-files", "verify-a-download", "before-you-trust-it-with-anything-important"]));
-  if (page.kind === "home") idsOf.set(page.slug, new Set());
+  if (page.kind === "home") idsOf.set(page.slug, new Set(["demo", "install", "features"]));
   rendered.set(page.slug, { body, toc, wide });
 }
 // the download page links to docs/state from a hand-written page: record it for the checker
@@ -452,6 +611,7 @@ links.push({ from: "download", target: "docs/state", frag: undefined });
 links.push({ from: "", target: "download", frag: "what-the-installer-does" });
 links.push({ from: "download", target: "download/install-script", frag: undefined });
 links.push({ from: "download/install-script", target: "download", frag: undefined });
+links.push({ from: "download/apk", target: "download", frag: "android" });
 
 for (const page of PAGES) {
   const r = rendered.get(page.slug);
@@ -459,7 +619,8 @@ for (const page of PAGES) {
   mkdirSync(dir, { recursive: true });
   let html = shell(page, r.body, { toc: r.toc, wide: r.wide });
   // the download page and the home page write their own <article>/<section> wrappers; the markdown pages get one from the shell
-  if (page.kind === "download" || page.kind === "installscript") html = html.replace(/<article class="prose">\n<article class="prose">/, '<article class="prose">').replace(/<\/article>\n<\/article>/, "</article>");
+  if (page.kind === "apk") html = html.replace('<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="refresh" content="0; url=${esc(APK_URL)}">\n<meta name="robots" content="noindex">\n`);
+  if (page.kind === "download" || page.kind === "installscript" || page.kind === "apk") html = html.replace(/<article class="prose">\n<article class="prose">/, '<article class="prose">').replace(/<\/article>\n<\/article>/, "</article>");
   writeFileSync(join(dir, "index.html"), html);
 }
 
@@ -468,24 +629,39 @@ for (const l of links) {
   if (!bySlug.has(l.target)) { fail(`${l.from}: link to unknown page ${l.target}`); continue; }
   if (l.frag && !idsOf.get(l.target)?.has(l.frag)) fail(`${l.from}: anchor #${l.frag} does not exist on ${l.target || "home"}`);
 }
-// no third-party requests in any generated page
+// no third-party requests in any generated page, one script (our own), and every local file a page names exists
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+let files = 0;
 for (const f of walk(OUT).filter((x) => x.endsWith(".html"))) {
   const html = readFileSync(f, "utf8");
-  for (const m of html.matchAll(/<(?:script|img|link|iframe|source|video|audio)\b[^>]*?\b(?:src|href)="(https?:)?\/\/[^"]*"/gi)) {
-    if (/rel="canonical"/.test(m[0]) || /<link\b[^>]*rel="canonical"/.test(m[0])) continue;
-    fail(`${f.replace(OUT, "")}: loads a remote resource: ${m[0].slice(0, 120)}`);
+  const here = f.replace(OUT, "");
+  for (const m of html.matchAll(/<(?:script|img|link|iframe|source|video|audio)\b[^>]*?\b(?:src|href|poster)="(https?:)?\/\/[^"]*"/gi)) {
+    if (/<link\b[^>]*rel="canonical"/.test(m[0])) continue;
+    fail(`${here}: loads a remote resource: ${m[0].slice(0, 120)}`);
   }
-  if (/<script\b(?![^>]*application\/ld\+json)/i.test(html)) fail(`${f.replace(OUT, "")}: contains a script`);
+  for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
+    if (!/application\/ld\+json/.test(m[1]) && !/^ src="(\.\/|(\.\.\/)+)assets\/site\.js" defer$/.test(m[1])) fail(`${here}: contains a script that is not site.js`);
+  }
+  for (const tag of html.matchAll(/<(?:a|img|link|script|source|video)\b[^>]*>/gi)) {
+    for (const [, path] of tag[0].matchAll(/\s(?:src|href|poster)="([^"]*)"/g)) {
+      if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(path)) continue;
+      const clean = path.split(/[?#]/)[0];
+      let target = resolve(dirname(f), clean);
+      if (clean.endsWith("/") || clean === "." || clean === "") target = join(target, "index.html");
+      files++;
+      if (!existsSync(target)) fail(`${here}: missing file: ${path}`);
+    }
+  }
 }
+if (/https?:\/\//.test(read("site/site.js"))) fail("site/site.js names another host");
 
-// 404, robots, sitemap, llms.txt, .nojekyll
+// 404, robots, sitemap, llms.txt, .nojekyll (the 404 page is written after the checks: it can be served at any depth)
 const page404 = { slug: "404", title: "Page not found", group: "start", desc: "This page does not exist." };
 writeFileSync(join(OUT, "404.html"), shell({ ...page404, slug: "" }, `<article class="prose"><h1>Page not found</h1><p>That address does not exist on this site. Start from the <a href="./">home page</a> or the <a href="docs/architecture/">documentation</a>.</p></article>`, { }).replace(/<link rel="canonical"[^>]*>\n/, ""));
 writeFileSync(join(OUT, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}sitemap.xml\n`);
 const today = new Date().toISOString().slice(0, 10);
-writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.map((p) => `  <url><loc>${esc(SITE_URL + pageHref(p))}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n`);
-writeFileSync(join(OUT, "llms.txt"), `# Hexis\n\n> ${bySlug.get("").desc}\n\n${PAGES.filter((p) => p.slug).map((p) => `- [${p.title}](${SITE_URL}${pageHref(p)}): ${p.desc}`).join("\n")}\n`);
+writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => !p.hidden).map((p) => `  <url><loc>${esc(SITE_URL + pageHref(p))}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n`);
+writeFileSync(join(OUT, "llms.txt"), `# Hexis\n\n> ${bySlug.get("").desc}\n\n${PAGES.filter((p) => p.slug && !p.hidden).map((p) => `- [${p.title}](${SITE_URL}${pageHref(p)}): ${p.desc}`).join("\n")}\n`);
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "install.sh"), installScript, { mode: 0o755 });
 
@@ -494,4 +670,4 @@ if (errors.length) {
   for (const e of errors) console.error("  - " + e);
   process.exit(1);
 }
-console.log(`site built: ${PAGES.length} pages -> ${OUT.replace(ROOT + "/", "")}  (links checked: ${links.length}; SITE_URL=${SITE_URL})`);
+console.log(`site built: ${PAGES.length} pages -> ${OUT.replace(ROOT + "/", "")}  (links checked: ${links.length}, local files: ${files}; version ${VERSION}; SITE_URL=${SITE_URL})`);

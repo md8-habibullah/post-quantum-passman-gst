@@ -54,33 +54,31 @@ def padded(src: pathlib.Path, dst_svg: pathlib.Path, scale: float) -> None:
 SOCIAL_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face { font-family: Fraunces; src: url("file://@NM@/@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2"); font-weight: 100 900; }
 @font-face { font-family: "Instrument Sans"; src: url("file://@NM@/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2"); font-weight: 400 700; }
-@font-face { font-family: "IBM Plex Mono"; src: url("file://@NM@/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2"); }
-html,body { margin:0; width:1280px; height:640px; background:#0B0E14; overflow:hidden; }
-body { position:relative; color:#F8FAFC; font-family:"Instrument Sans",sans-serif; }
-.lattice { position:absolute; inset:0; background-image: radial-gradient(circle at 0 0, rgb(155 178 185 / .30) 1.4px, transparent 2px), radial-gradient(circle at 0 0, rgb(155 178 185 / .30) 1.4px, transparent 2px); background-size:36px 62.35px; background-position:0 0,18px 31.18px; -webkit-mask-image: radial-gradient(120% 110% at 18% 10%, #000 0%, rgb(0 0 0/.55) 55%, rgb(0 0 0/.08) 100%); }
-.glow { position:absolute; inset:0; background: radial-gradient(60% 80% at 22% 40%, rgb(129 140 248 / .22), transparent 70%); }
-.icon { position:absolute; left:104px; top:120px; filter: drop-shadow(0 30px 50px rgb(0 0 0 / .55)); }
-.copy { position:absolute; left:560px; top:150px; right:80px; }
-h1 { font-family:Fraunces,serif; font-weight:600; font-size:132px; line-height:1; margin:0; letter-spacing:-.02em; }
-p.tag { font-size:38px; line-height:1.25; margin:26px 0 0; color:#CBD5E1; font-weight:450; }
-.cmd { position:absolute; left:560px; bottom:78px; font-family:"IBM Plex Mono",monospace; font-size:25px; color:#38BDF8; padding:16px 22px; border:1px solid rgb(248 250 252 / .16); border-radius:12px; background: rgb(248 250 252 / .05); }
-.cmd b { color:#818CF8; font-weight:400; }
-</style></head><body><div class="lattice"></div><div class="glow"></div>
-<div class="icon">@LOGO@</div>
-<div class="copy"><h1>Hexis</h1><p class="tag">A post-quantum password vault that syncs to your own S3 storage: one bucket, or several.</p></div>
-<div class="cmd">curl -fsS …/install.sh <b>|</b> sh</div>
+html,body { margin:0; width:1280px; height:640px; overflow:hidden; }
+body { position:relative; color:#f4f3fa; font-family:"Instrument Sans",sans-serif; background: radial-gradient(90% 110% at 82% -10%, #3b2d7d 0%, #16151f 62%); }
+.copy { position:absolute; left:72px; top:84px; width:500px; }
+.copy svg { display:block; }
+h1 { font-family:Fraunces,serif; font-weight:600; font-size:112px; line-height:1; margin:34px 0 0; letter-spacing:-.02em; }
+.tag { font-size:40px; line-height:1.22; margin:22px 0 0; font-weight:550; letter-spacing:-.01em; }
+.sub { font-size:23px; line-height:1.4; margin:22px 0 0; color:#a39ec0; }
+.shot { position:absolute; left:620px; top:112px; width:880px; border-radius:16px; box-shadow:0 0 0 1px #4a4570, 0 40px 90px rgb(0 0 0 / .6); }
+</style></head><body>
+<div class="copy">@LOGO@<h1>Hexis</h1><p class="tag">Your passwords, your cloud, nobody in between.</p>
+<p class="sub">Post-quantum password and 2FA vault for Linux and Android. Syncs to your own S3 or WebDAV.</p></div>
+<img class="shot" src="file://@SHOT@" alt="">
 </body></html>"""
 
 
 def social() -> None:
-    """assets/social-preview.png, rendered by headless Chromium from the logo and the app's own fonts."""
+    """assets/social-preview.png, rendered by headless Chromium from the logo, the app's own fonts and a real screenshot."""
     chrome = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
     if not chrome:
         print("Chromium not found: assets/social-preview.png was left as it is")
         return
-    logo = re.sub(r"<svg[^>]*>", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="400" height="400">',
+    logo = re.sub(r"<svg[^>]*>", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="96" height="96">',
                   (SRC / "logo.svg").read_text(), count=1)
-    html = SOCIAL_HTML.replace("@NM@", str(ROOT / "node_modules")).replace("@LOGO@", logo)
+    html = (SOCIAL_HTML.replace("@NM@", str(ROOT / "node_modules")).replace("@LOGO@", logo)
+            .replace("@SHOT@", str(OUT / "media" / "vault-desktop.png")))
     tmp = ROOT / "assets" / ".tmp-social.html"
     tmp.write_text(html)
     try:
