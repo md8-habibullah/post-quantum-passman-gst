@@ -17,11 +17,14 @@ pub struct ProviderStatus {
     pub supported: bool,
     /// The provider component is switched on. The person must still choose it in the system's passkey settings.
     pub enabled: bool,
+    /// Android says it uses this provider: the person's choice there is in effect.
+    pub chosen: bool,
 }
 
 const NOT_ANDROID: ProviderStatus = ProviderStatus {
     supported: false,
     enabled: false,
+    chosen: false,
 };
 
 #[tauri::command]

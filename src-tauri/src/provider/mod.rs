@@ -34,7 +34,7 @@ use screen::{Boxes, Screen, Target as FillTarget};
 #[cfg(target_os = "android")]
 pub mod jni;
 pub mod screen;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 pub mod shared;
 
 #[cfg(test)]
@@ -44,19 +44,6 @@ mod tests;
 
 /// How a website's list of allowed apps is fetched (`https://<site>/.well-known/assetlinks.json`). Tests pass a fake.
 pub type LinksSource = Box<dyn Fn(&str) -> Result<String, PasskeyError> + Send + Sync>;
-
-/// The app's identifier (`tauri.conf.json`), which is also the name of the folder inside Android's per-app data directory
-/// that the window keeps its data in (`app_data_dir`). The provider finds the same folder from the directory the system gives it.
-pub fn app_identifier() -> &'static str {
-    use std::sync::OnceLock;
-    static ID: OnceLock<String> = OnceLock::new();
-    ID.get_or_init(|| {
-        serde_json::from_str::<Value>(include_str!("../../tauri.conf.json"))
-            .ok()
-            .and_then(|v| v["identifier"].as_str().map(str::to_string))
-            .expect("tauri.conf.json names the app identifier")
-    })
-}
 
 /// The most logins the sheet offers besides the matches (the sheet is small; the app has the full list).
 const MAX_OTHER_LOGINS: usize = 40;
@@ -331,19 +318,25 @@ impl Provider {
     fn state(&self) -> Answer {
         let list = self.core.profile_list()?;
         let status = self.core.status()?;
+        let accounts: Vec<AccountOut> = list
+            .profiles
+            .iter()
+            .filter(|p| !p.demo)
+            .map(|p| AccountOut {
+                id: p.id.clone(),
+                name: p.display_name.clone(),
+            })
+            .collect();
+        // The sample vault's password is public, and the phone's services never use it: while it is the chosen one, nothing
+        // is chosen and nothing is open for them (else a new passkey could be saved into it).
+        let selected = list
+            .selected_id
+            .filter(|id| accounts.iter().any(|a| &a.id == id));
         let out = StateOut {
-            accounts: list
-                .profiles
-                .iter()
-                .filter(|p| !p.demo)
-                .map(|p| AccountOut {
-                    id: p.id.clone(),
-                    name: p.display_name.clone(),
-                })
-                .collect(),
-            selected: list.selected_id,
-            unlocked: status.unlocked && !status.resumable,
+            unlocked: selected.is_some() && status.unlocked && !status.resumable,
             limited: status.limited,
+            accounts,
+            selected,
         };
         Ok(serde_json::to_value(out).expect("state serializes"))
     }

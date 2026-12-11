@@ -72,7 +72,7 @@ function useSummaries(): Record<SettingsPageId, string> {
     list: device?.openInSearch ? "Opens in search" : "Opens at the list",
     applock: gate?.enabled ? "Passcode on" : "Passcode off",
     autofill: !autofill?.enabled ? "Off" : autofill.chosen ? "On" : "Not chosen in Android yet",
-    passkeys: passkeys?.enabled ? "On" : "Off",
+    passkeys: !passkeys?.enabled ? "Off" : passkeys.chosen ? "On" : "Not chosen in Android yet",
     browsers: browsers?.enabled ? "On" : "Off",
     accounts: plural(profiles.length, "account"),
     time: device?.timeZone ? zoneLabel(device.timeZone) : "Not chosen",

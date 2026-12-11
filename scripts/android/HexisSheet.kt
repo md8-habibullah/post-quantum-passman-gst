@@ -83,7 +83,8 @@ abstract class HexisSheet : AppCompatActivity() {
             this.text = text
             setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
             setPadding(0, dp(8), 0, 0)
-            if (error) setTextColor(MaterialColors.getColor(this@HexisSheet, com.google.android.material.R.attr.colorError, 0xFFB3261E.toInt()))
+            // AppCompat's attribute: Material 1.13 no longer has it in its own R, and asking Material crashed the sheet
+            if (error) setTextColor(MaterialColors.getColor(this@HexisSheet, androidx.appcompat.R.attr.colorError, 0xFFB3261E.toInt()))
         }
         content.addView(view)
         return view
@@ -107,7 +108,7 @@ abstract class HexisSheet : AppCompatActivity() {
             imeOptions = EditorInfo.IME_ACTION_DONE
             // the master password is never offered to any autofill service, ours included
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            setSingleLine()
+            // no setSingleLine() here: it swaps out the password dots and shows what is typed. The input type is one line.
         }
         content.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
         return field

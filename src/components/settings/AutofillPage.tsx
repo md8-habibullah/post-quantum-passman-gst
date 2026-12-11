@@ -6,12 +6,12 @@ import { useStore } from "../../state/store";
 import { withMaster } from "../reprompt/Reprompt";
 import { Button } from "../ui/Button";
 import { Switch } from "../ui/Inputs";
-import { Group, Row } from "./parts";
+import { Group, Row, SampleVaultNote } from "./parts";
 
 /** Plain words; each line is something the code keeps, or a limit it has. */
 const RULES = [
   "Tap a sign-in box, then Fill with Hexis. Choose the login and it is filled. Nothing is submitted, and nothing you type is saved from the screen.",
-  "In a browser, only logins saved for that website are offered. In Chrome, also turn on “Autofill using another service” in Chrome's own settings.",
+  "In a browser, only logins saved for that website are offered. In Chrome or Brave, also turn on “Autofill using another service” in the browser's own settings.",
   "In an app, a login is offered only when the app's website says the app is its own. Many websites do not say so.",
   "A locked vault opens with the master password only. While the app lock is closed, Hexis shows nothing.",
   "Some browsers, Brave among them, do not tell Hexis when a box belongs to another site inside the page. Fill only on pages you trust.",
@@ -58,6 +58,7 @@ export function AutofillPage() {
   return (
     <div className="flex flex-col gap-4">
       <Group title="Autofill on this phone" heading={false}>
+        <SampleVaultNote />
         <Row title="Fill logins in apps and browsers" description="Hexis can then put a saved username and password into a sign-in screen, after you choose it. It stays off until you turn it on.">
           <Switch checked={enabled} onChange={(on) => void change(on)} label="Fill logins in apps and browsers" />
         </Row>
