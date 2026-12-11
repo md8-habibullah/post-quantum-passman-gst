@@ -40,6 +40,7 @@ async function adopt(status: BridgeStatus): Promise<BridgeStatus> {
 
 /** The switch. The core opens its private socket first and keeps the setting only if that worked. */
 export const setBridge = async (on: boolean) => adopt(await be().bridgeSet(on));
+export const setBridgeFill = async (on: boolean) => adopt(await be().bridgeSetFill(on));
 export const registerBrowsers = async (ids: string[]) => adopt(await be().bridgeRegister(ids));
 export const unregisterBrowsers = async (ids: string[]) => adopt(await be().bridgeUnregister(ids));
 
@@ -55,6 +56,7 @@ export function listenForRequests(): () => void {
     let after = 0;
     let failures = 0;
     let lastId: string | null = null;
+    let lastKind: BridgeRequest["kind"] | null = null;
     while (!stop) {
       try {
         const w = await be().bridgeWait(after, 25_000);
@@ -64,8 +66,9 @@ export function listenForRequests(): () => void {
         const id = w.front?.id ?? null;
         if (id !== lastId) {
           // a request that ended on its own (the tab closed, it timed out) while the person had not answered it
-          if (lastId && !handled.has(lastId)) pushToast({ kind: "info", text: "The website stopped waiting for a passkey." });
+          if (lastId && !handled.has(lastId)) pushToast({ kind: "info", text: lastKind === "fill" ? "The browser stopped waiting for a login." : "The website stopped waiting for a passkey." });
           lastId = id;
+          lastKind = w.front?.kind ?? null;
         }
         bridge.set((s) => (s.front?.id === id && id !== null ? s : { ...s, front: w.front, arrivedAt: Date.now() }));
       } catch {

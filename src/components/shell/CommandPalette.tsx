@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { CloudUpload, Download, ExternalLink, Eye, Keyboard, Lock, Plus, Search, Settings, Timer, Upload, User, Wand2, type LucideIcon } from "lucide-react";
+import { CloudUpload, Download, ExternalLink, Eye, Keyboard, Lock, Plus, Search, Settings, ShieldAlert, Timer, Upload, User, Wand2, type LucideIcon } from "lucide-react";
 import type { ItemSummary } from "../../backend";
 import { rankItems } from "../../lib/listView";
 import { isMacPlatform, keycaps, shortcutById } from "../../lib/shortcuts";
@@ -11,7 +11,7 @@ import { openNewItem, setPaletteOpen, ui } from "../../state/ui";
 import { mainAction, userAction, viewItem, websiteAction } from "../items/actions";
 import { ItemAvatar } from "../ui/ItemAvatar";
 import { Keycap } from "../ui/Keycap";
-import { runShortcut } from "./shortcuts";
+import { openSettings, runShortcut } from "./shortcuts";
 
 /** One line of the palette: an item, something to do with the best item, or a command. */
 interface Row {
@@ -40,6 +40,7 @@ const COMMANDS: (Row & { words: string })[] = [
   { key: "new-item", title: "New item", icon: Plus, words: "add create note card identity ssh code file", keys: keysOf("new"), run: () => openNewItem(null) },
   { key: "lock", title: "Lock the vault", icon: Lock, words: "sign out close", keys: keysOf("lock"), run: () => runShortcut("lock") },
   { key: "generator", title: "Password generator", icon: Wand2, words: "make random new password", run: () => setFilter("generator") },
+  { key: "report", title: "Password report", icon: ShieldAlert, words: "weak repeated reused same check health audit security", run: () => openSettings("report") },
   { key: "codes", title: "One-time codes", icon: Timer, words: "2fa totp authenticator", run: () => setFilter("codes") },
   { key: "import", title: "Import passwords", icon: Download, words: "bitwarden csv file bring", run: () => setFilter("import") },
   { key: "export", title: "Export the vault", icon: Upload, words: "save copy file", run: () => setFilter("export") },

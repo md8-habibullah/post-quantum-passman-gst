@@ -11,6 +11,7 @@
 //! hooks the third one: the window `CloseRequested` event on desktop, and the mobile
 //! `Suspended` event (Android `onPause`). There are no timers, no tray icon and no notifications.
 
+pub mod autofill;
 pub mod bridge;
 pub mod clipboard;
 pub mod clock;
@@ -23,6 +24,7 @@ pub mod icons;
 pub mod importer;
 pub mod passkey;
 pub mod provider;
+pub mod report;
 pub mod scan;
 pub mod storage;
 

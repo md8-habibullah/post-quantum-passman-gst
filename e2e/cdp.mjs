@@ -17,7 +17,7 @@ export async function launch(opts = {}) {
 // `extension`: a folder to load as an unpacked extension (the one browser a script starts for the Hexis extension); every other
 // script runs with extensions off. `env`: extra environment for the browser (HOME and XDG_RUNTIME_DIR of a throw-away home,
 // so a native messaging host the browser starts reaches the shim and never the real app).
-async function launchOnce({ width = 1440, height = 900, port = 9333, profile, mobile = false, extension, env } = {}) {
+async function launchOnce({ width = 1440, height = 900, port = 9333, profile, mobile = false, extension, env, flags = [] } = {}) {
   mkdirSync(profile, { recursive: true });
   // Chrome 137 and later (the branded builds) ignore --load-extension unless this feature is switched off; Chromium ignores the flag.
   const extensions = extension
@@ -27,7 +27,7 @@ async function launchOnce({ width = 1440, height = 900, port = 9333, profile, mo
   const proc = spawn(process.env.CHROME_BIN || "chromium", [
     "--headless=new", "--disable-gpu", "--no-first-run", ...extensions, "--hide-scrollbars",
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
-    "--force-device-scale-factor=1", "--disable-background-networking", "--no-sandbox", "about:blank",
+    "--force-device-scale-factor=1", "--disable-background-networking", "--no-sandbox", ...flags, "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"], env: env ? { ...process.env, ...env } : process.env });
   let errTail = "", spawnError;
   proc.on("error", (e) => { spawnError = e; }); // for example ENOENT: the browser binary does not exist

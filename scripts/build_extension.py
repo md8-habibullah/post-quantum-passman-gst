@@ -20,13 +20,15 @@ REPO = Path(__file__).resolve().parent.parent
 EXT = REPO / "extension"
 DIST = EXT / "dist"
 RUST = REPO / "src-tauri" / "src" / "bridge" / "extension.rs"
+PERMISSIONS = ["nativeMessaging", "activeTab", "scripting"]  # activeTab: only the tab whose toolbar button was pressed
 STAMP = (2024, 1, 1, 0, 0, 0)  # the earliest date a zip can hold is 1980; any fixed one makes the bytes repeatable
 
 
 def shared_files() -> list[tuple[str, Path]]:
-    """The shared files, named as in the app: src/*.js and icons/*.png."""
+    """The shared files, named as in the app: src/*.js, src/*.html and icons/*.png."""
     return sorted(
-        [(p.name, p) for p in (EXT / "src").glob("*.js")] + [(p.name, p) for p in (EXT / "icons").glob("*.png")]
+        [(p.name, p) for kind in ("*.js", "*.html") for p in (EXT / "src").glob(kind)]
+        + [(p.name, p) for p in (EXT / "icons").glob("*.png")]
     )
 
 
@@ -48,8 +50,13 @@ def problems() -> list[str]:
     for fam, m in manifests.items():
         if m.get("manifest_version") != 3:
             found.append(f"{fam}: manifest_version is not 3")
-        if m.get("permissions") != ["nativeMessaging"]:
-            found.append(f"{fam}: permissions are {m.get('permissions')}, expected only nativeMessaging")
+        if m.get("permissions") != PERMISSIONS:
+            found.append(f"{fam}: permissions are {m.get('permissions')}, expected exactly {PERMISSIONS}")
+        if "host_permissions" in m:
+            found.append(f"{fam}: it asks for access to websites; the toolbar button's activeTab is all it may have")
+        popup = m.get("action", {}).get("default_popup")
+        if popup is not None and popup not in names:
+            found.append(f"{fam}: {popup} is named in the manifest but is not packed")
         for script in [s for c in m.get("content_scripts", []) for s in c.get("js", [])] + ([] if fam == "chromium" else m["background"]["scripts"]):
             if script not in names:
                 found.append(f"{fam}: {script} is named in the manifest but is not packed")

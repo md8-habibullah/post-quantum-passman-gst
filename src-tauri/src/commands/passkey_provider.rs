@@ -97,7 +97,7 @@ pub fn android_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 #[cfg(target_os = "android")]
-mod android {
+pub(super) mod android {
     use super::{AndroidProvider, ProviderStatus};
     use crate::storage::StorageError;
     use tauri::{AppHandle, Manager, Runtime};
@@ -107,7 +107,7 @@ mod android {
     }
 
     /// One command of the Kotlin plugin. Without the plugin (the patch script was not run) the phone is "not supported".
-    fn run_command<R: Runtime>(
+    pub(in super::super) fn run_command<R: Runtime>(
         app: &AppHandle<R>,
         command: &str,
         args: serde_json::Value,

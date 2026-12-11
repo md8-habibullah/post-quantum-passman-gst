@@ -361,3 +361,150 @@ test("background: no host (not registered, or Hexis closed) is a fallback; a pag
   c.dis[0]();
   assert.equal(hosts[1].disconnected, true, "closing the pipe is how the app learns the page went away");
 });
+
+// ---------------------------------------------------------------- autofill: the background's side (the filling itself is
+// tried on real pages by e2e/real-fill.mjs)
+
+const FILL = read("fill.js");
+const EXT_ID = "extension-id";
+const PANEL = `chrome-extension://${EXT_ID}/popup.html`;
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+function runFill({ url = "https://shop.example/login?x=1", inject } = {}) {
+  let onConnect; const hosts = []; const injected = []; const timers = [];
+  const tab = { id: 7, url };
+  const api = {
+    runtime: {
+      id: EXT_ID,
+      getURL: (path) => `chrome-extension://${EXT_ID}/${path}`,
+      onConnect: { addListener: (f) => { onConnect = f; } },
+      connectNative: (name) => { const host = { name, sent: [], disconnected: false, msg: [], dis: [],
+        onMessage: { addListener: (f) => host.msg.push(f) }, onDisconnect: { addListener: (f) => host.dis.push(f) },
+        postMessage: (m) => host.sent.push(m), disconnect: () => { host.disconnected = true; } }; hosts.push(host); return host; },
+    },
+    tabs: { query: async () => [tab] },
+    scripting: { executeScript: async (what) => { injected.push(what); return inject ? inject(what) : [{ result: { ok: true, username: true, password: true } }]; } },
+  };
+  const context = { chrome: api, setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; }, clearTimeout: () => {}, URL, crypto: globalThis.crypto };
+  vm.createContext(context);
+  vm.runInContext(FILL, context);
+  vm.runInContext(BACKGROUND, context);
+  const open = (sender = { id: EXT_ID, url: PANEL }, name = "hexis-fill") => {
+    const port = { name, sender, posted: [], msg: [], dis: [],
+      onMessage: { addListener: (f) => port.msg.push(f) }, onDisconnect: { addListener: (f) => port.dis.push(f) },
+      postMessage: (m) => port.posted.push({ ...m }), disconnect: () => {} };
+    onConnect(port);
+    return port;
+  };
+  return { open, hosts, injected, timers, tab };
+}
+
+test("fill: only the toolbar button's own panel can start it", async () => {
+  const { open, hosts } = runFill();
+  open({ id: EXT_ID, url: "https://shop.example/login", tab: { id: 7 } });
+  open({ id: EXT_ID, url: PANEL, tab: { id: 7 } }); // the panel's page opened in a tab, or something posing as it
+  open({ id: "another-extension", url: PANEL });
+  open({ id: EXT_ID, url: `chrome-extension://${EXT_ID}/other.html` });
+  open({});
+  await settle();
+  assert.equal(hosts.length, 0);
+  const page = open({ url: "https://shop.example/" }, "hexis-passkeys");
+  page.msg[0]({ id: "abcdefgh12", op: "fill", request: "{}" });
+  assert.equal(page.posted[0].reason, "invalid_request", "a page cannot ask for a password");
+  assert.equal(hosts.length, 0);
+});
+
+test("fill: the address is the tab's, and the answer goes into the top page of that tab only", async () => {
+  const { open, hosts, injected } = runFill();
+  const panel = open();
+  await settle();
+  assert.equal(hosts.length, 1);
+  const [sent] = hosts[0].sent;
+  assert.deepEqual([sent.v, sent.op, sent.origin], [1, "fill", "https://shop.example"]);
+  assert.match(sent.id, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.equal("request" in sent, false);
+  assert.equal(panel.posted.at(-1).tone, "wait");
+  assert.equal(panel.posted.at(-1).host, "shop.example");
+
+  await hosts[0].msg[0]({ ok: true, username: "ana", password: "s3cret" });
+  assert.equal(injected.length, 1);
+  assert.deepEqual({ ...injected[0].target }, { tabId: 7 });
+  assert.equal(injected[0].func.name, "hexisFill");
+  assert.deepEqual([...injected[0].args], ["https://shop.example", "ana", "s3cret"]);
+  assert.deepEqual([panel.posted.at(-1).tone, panel.posted.at(-1).text], ["ok", "Filled."]);
+  assert.equal(hosts[0].disconnected, true);
+  assert.equal(JSON.stringify(panel.posted).includes("s3cret"), false, "the panel never sees the password");
+});
+
+test("fill: a page that is not https is refused before anything is asked", async () => {
+  for (const url of ["http://shop.example/", "chrome://settings", "about:blank", "file:///home/a.html", undefined]) {
+    const { open, hosts } = runFill({ url: url ?? "" });
+    const panel = open();
+    await settle();
+    assert.equal(hosts.length, 0, String(url));
+    assert.equal(panel.posted.at(-1).tone, "bad", String(url));
+  }
+});
+
+test("fill: every refusal is said in words and nothing is put into the page", async () => {
+  for (const [answer, words] of [
+    [{ ok: false, code: "fallback", reason: "fill_off" }, /Filling is off/],
+    [{ ok: false, code: "fallback", reason: "not_running" }, /not open/],
+    [{ ok: false, code: "cancelled" }, /Nothing was filled/],
+    [{ ok: false, code: "timeout" }, /Nobody answered/],
+    [{ ok: false, code: "error", message: "That is not saved here." }, /not saved here/],
+    [null, /did not work/],
+  ]) {
+    const { open, hosts, injected } = runFill();
+    const panel = open();
+    await settle();
+    await hosts[0].msg[0](answer);
+    assert.match(panel.posted.at(-1).text, words);
+    assert.equal(panel.posted.at(-1).again, true);
+    assert.equal(injected.length, 0);
+  }
+});
+
+test("fill: a tab that moved away or was closed gets nothing, and the person is told", async () => {
+  for (const inject of [() => { throw new Error("Cannot access contents of the page"); }, () => [{ result: { ok: false, reason: "moved" } }], () => []]) {
+    const { open, hosts } = runFill({ inject });
+    const panel = open();
+    await settle();
+    await hosts[0].msg[0]({ ok: true, username: "ana", password: "s3cret" });
+    assert.match(panel.posted.at(-1).text, /page changed/);
+  }
+});
+
+test("fill: asking twice makes one request; a failure nobody saw is shown on the next press", async () => {
+  const { open, hosts } = runFill();
+  const first = open();
+  await settle();
+  const second = open();
+  await settle();
+  assert.equal(hosts.length, 1, "one request, however often the button is pressed");
+  assert.equal(second.posted.at(-1).tone, "wait");
+  first.dis[0](); second.dis[0](); // the Hexis window came forward and the panel closed
+  await hosts[0].msg[0]({ ok: false, code: "timeout" });
+
+  const later = open();
+  await settle();
+  assert.match(later.posted.at(-1).text, /Nobody answered/);
+  assert.equal(hosts.length, 1, "shown, not asked again");
+  later.msg[0]({ again: true });
+  await settle();
+  assert.equal(hosts.length, 2);
+});
+
+test("fill: no host registered is said, and the function that fills refuses another origin by itself", async () => {
+  const { open, hosts } = runFill();
+  const panel = open();
+  await settle();
+  hosts[0].dis[0]();
+  await settle();
+  assert.match(panel.posted.at(-1).text, /not connected/);
+
+  const context = { window: { location: { origin: "https://evil.example" } } };
+  vm.createContext(context);
+  vm.runInContext(FILL, context);
+  assert.deepEqual({ ...context.hexisFill("https://shop.example", "ana", "s3cret") }, { ok: false, reason: "moved" });
+});

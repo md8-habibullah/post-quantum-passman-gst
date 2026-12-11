@@ -114,6 +114,9 @@ pub struct DeviceSettings {
     /// Linux desktop: browsers may ask Hexis for passkeys through the Hexis browser extension (off until switched on).
     #[serde(default)]
     pub browser_bridge: bool,
+    /// Linux desktop: the browser button may fill saved passwords (`ai-docs/AUTOFILL.md`). Off until switched on.
+    #[serde(default)]
+    pub browser_fill: bool,
 }
 
 fn yes() -> bool {
@@ -138,6 +141,7 @@ impl Default for DeviceSettings {
             sidebar_open: None,
             passkey_app_check: true,
             browser_bridge: false,
+            browser_fill: false,
         }
     }
 }
@@ -335,6 +339,7 @@ mod tests {
             sidebar_open: Some(false),
             passkey_app_check: false,
             browser_bridge: true,
+            browser_fill: true,
         };
         store(dir.path(), &s).unwrap();
         assert_eq!(load(dir.path()), s);

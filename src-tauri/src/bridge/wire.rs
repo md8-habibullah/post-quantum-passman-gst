@@ -11,6 +11,9 @@
 //!           hands the call to the browser's own passkey flow), `"code":"cancelled"`, `"code":"timeout"`, or
 //!           `"code":"error","errorCode":…,"message":…`. A `status` request is answered
 //!           `{"v":1,"id":…,"ok":true,"enabled":true}`.
+//!
+//! Autofill (`ai-docs/AUTOFILL.md`) uses the same envelope: `"op":"fill"` with an `origin` and no `request`, answered
+//! `{"v":1,"id":…,"ok":true,"username":…,"password":…}` (either may be absent) or one of the refusals above.
 
 use serde::Deserialize;
 use serde_json::json;
@@ -27,6 +30,8 @@ pub const MAX_TIMEOUT_MS: u64 = 120_000;
 pub enum Kind {
     Get,
     Create,
+    /// Autofill: a username and password for the page.
+    Fill,
 }
 
 impl Kind {
@@ -34,6 +39,7 @@ impl Kind {
         match self {
             Kind::Get => "get",
             Kind::Create => "create",
+            Kind::Fill => "fill",
         }
     }
 }
@@ -135,12 +141,17 @@ pub fn check(line: &str) -> Result<Checked, Rejected> {
     }
     match raw.op.as_deref() {
         Some("status") => Ok(Checked::Status { id }),
-        Some(op @ ("get" | "create")) => {
+        Some(op @ ("get" | "create" | "fill")) => {
             let Some(origin) = raw.origin.as_deref().and_then(clean_origin) else {
                 return Err(reject(Some(id), "That page address is not valid."));
             };
-            let request = raw.request.unwrap_or_default();
-            if request.is_empty() || request.len() > MAX_REQUEST_BYTES {
+            // a fill carries the page's address and nothing else
+            let request = if op == "fill" {
+                String::new()
+            } else {
+                raw.request.unwrap_or_default()
+            };
+            if op != "fill" && (request.is_empty() || request.len() > MAX_REQUEST_BYTES) {
                 return Err(reject(
                     Some(id),
                     "That passkey request is empty or too long.",
@@ -152,7 +163,11 @@ pub fn check(line: &str) -> Result<Checked, Rejected> {
                 .clamp(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
             Ok(Checked::Ask {
                 id,
-                kind: if op == "get" { Kind::Get } else { Kind::Create },
+                kind: match op {
+                    "get" => Kind::Get,
+                    "create" => Kind::Create,
+                    _ => Kind::Fill,
+                },
                 origin,
                 request,
                 timeout_ms,
@@ -177,6 +192,18 @@ fn finish(mut v: serde_json::Value, extra: serde_json::Value) -> String {
 
 pub fn answer_ok(id: &str, response_json: &str) -> String {
     finish(base(id), json!({"ok": true, "responseJson": response_json}))
+}
+
+/// The username and password for a page. Either may be absent.
+pub fn answer_filled(id: &str, username: Option<&str>, password: Option<&str>) -> String {
+    let mut extra = json!({"ok": true});
+    if let Some(u) = username {
+        extra["username"] = json!(u);
+    }
+    if let Some(p) = password {
+        extra["password"] = json!(p);
+    }
+    finish(base(id), extra)
 }
 
 /// Any web page can ask this, so it says no more than that the switch is on (not whether the vault is locked).
@@ -324,6 +351,37 @@ mod tests {
         assert!(check(&huge).is_err());
         assert!(check(&"x".repeat(MAX_LINE_BYTES + 1)).is_err());
         assert!(check(r#"{"v":1,"id":"abcdefgh12!","op":"status"}"#).is_err());
+    }
+
+    #[test]
+    fn a_fill_needs_a_real_page_address_and_carries_nothing_else() {
+        let ok = check(
+            r#"{"v":1,"id":"abcdefgh12","op":"fill","origin":"https://Example.com","request":"x"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            ok,
+            Checked::Ask {
+                id: "abcdefgh12".into(),
+                kind: Kind::Fill,
+                origin: "https://example.com".into(),
+                request: String::new(),
+                timeout_ms: DEFAULT_TIMEOUT_MS,
+            }
+        );
+        for bad in [
+            r#"{"v":1,"id":"abcdefgh12","op":"fill"}"#,
+            r#"{"v":1,"id":"abcdefgh12","op":"fill","origin":"http://example.com"}"#,
+            r#"{"v":1,"id":"abcdefgh12","op":"fill","origin":"https://example.com/login"}"#,
+        ] {
+            assert!(check(bad).is_err(), "{bad}");
+        }
+        let both: serde_json::Value =
+            serde_json::from_str(&answer_filled("abcdefgh12", Some("a\nb"), None)).unwrap();
+        assert_eq!(both["ok"], true);
+        assert_eq!(both["username"], "a\nb");
+        assert!(both.get("password").is_none());
+        assert!(!answer_filled("abcdefgh12", Some("a\nb"), Some("c\nd")).contains('\n'));
     }
 
     #[test]

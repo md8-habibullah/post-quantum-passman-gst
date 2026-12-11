@@ -10,9 +10,8 @@
 //                a fresh fingerprint or screen lock, then the core makes and stores the passkey BEFORE the answer is returned.
 //   app locked   the app lock is closed: say so; nothing about the vault is shown.
 //
-// Rules kept here (the core enforces the rest): the screen cannot be captured (FLAG_SECURE), touches while another window
-// covers it are ignored, the master password is wiped from its field as soon as it is sent, a locked vault is opened with
-// the master password only, and every sign-in or new passkey on an open vault needs a fresh biometric or screen-lock check
+// Rules kept here (the core enforces the rest): everything HexisSheet.kt does for both sheets (no capture, no covered touches,
+// master password only), and every sign-in or new passkey on an open vault needs a fresh biometric or screen-lock check
 // unless the master password was typed in this very sheet.
 
 package __PROVIDER_PACKAGE__
@@ -20,17 +19,6 @@ package __PROVIDER_PACKAGE__
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -44,14 +32,11 @@ import androidx.credentials.exceptions.CreateCredentialUnknownException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.provider.PendingIntentHandler
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.color.MaterialColors
 import __PACKAGE__.R
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.Executors
 
-class PasskeyActivity : AppCompatActivity() {
+class PasskeyActivity : HexisSheet() {
     companion object {
         const val EXTRA_MODE = "hexis.mode"
         const val EXTRA_ITEM_ID = "hexis.itemId"
@@ -64,85 +49,19 @@ class PasskeyActivity : AppCompatActivity() {
         const val MODE_APP_LOCKED = "appLocked"
     }
 
-    private val worker = Executors.newSingleThreadExecutor()
-    private lateinit var content: LinearLayout
     private var mode = ""
-    /** The master password was typed in this sheet: that is the user's verification for this request. */
-    private var viaPassword = false
-    private var finished = false
+    override val failedTitle = R.string.hexis_passkey_failed
+    override val unlockText = R.string.hexis_passkey_unlock_text
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // No screenshots, no screen recording, no preview in the recent apps; and a window drawn over this one swallows touches.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        setFinishOnTouchOutside(false)
         mode = intent.getStringExtra(EXTRA_MODE) ?: ""
-        val scroll = ScrollView(this)
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(22), dp(24), dp(20))
-            filterTouchesWhenObscured = true
-        }
-        scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        scroll.filterTouchesWhenObscured = true
-        setContentView(scroll)
         if (mode == MODE_APP_LOCKED) showAppLocked() else begin()
-    }
-
-    override fun onDestroy() {
-        worker.shutdown()
-        super.onDestroy()
-    }
-
-    @Deprecated("Back cancels the request")
-    override fun onBackPressed() {
-        cancel()
-    }
-
-    // ------------------------------------------------------------------ small view helpers
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-    private fun title(text: String) {
-        content.addView(TextView(this).apply {
-            this.text = text
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge)
-        })
-    }
-
-    private fun body(text: String, error: Boolean = false): TextView {
-        val view = TextView(this).apply {
-            this.text = text
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-            setPadding(0, dp(8), 0, 0)
-            if (error) setTextColor(MaterialColors.getColor(this@PasskeyActivity, com.google.android.material.R.attr.colorError, 0xFFB3261E.toInt()))
-        }
-        content.addView(view)
-        return view
-    }
-
-    private fun button(text: String, outlined: Boolean = false, onClick: () -> Unit): MaterialButton {
-        val b = if (outlined) MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle) else MaterialButton(this)
-        b.text = text
-        b.isAllCaps = false
-        b.setOnClickListener { onClick() }
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.topMargin = dp(10)
-        content.addView(b, lp)
-        return b
-    }
-
-    private fun reset() {
-        content.removeAllViews()
-    }
-
-    private fun onMain(block: () -> Unit) {
-        if (!isDestroyed) runOnUiThread(block)
     }
 
     // ------------------------------------------------------------------ results
 
-    private fun cancel() {
+    override fun cancel() {
         if (finished) return
         finished = true
         val result = Intent()
@@ -155,88 +74,8 @@ class PasskeyActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun fail(message: String) {
-        onMain {
-            reset()
-            title(getString(R.string.hexis_passkey_failed))
-            body(message)
-            button(getString(R.string.hexis_passkey_close)) { cancel() }
-        }
-    }
-
-    // ------------------------------------------------------------------ flow
-
-    private fun begin() {
-        worker.execute {
-            val state = Bridge.state(this)
-            when {
-                state.appLocked -> onMain { showAppLocked() }
-                !state.hasAccounts -> fail(getString(R.string.hexis_passkey_no_vault))
-                !state.unlocked -> onMain { showUnlock(state) }
-                else -> proceed()
-            }
-        }
-    }
-
-    private fun showAppLocked() {
-        reset()
-        title(getString(R.string.hexis_passkey_app_locked_title))
-        body(getString(R.string.hexis_passkey_app_locked_text))
-        button(getString(R.string.hexis_passkey_open_app_button)) {
-            val launch = packageManager.getLaunchIntentForPackage(packageName)
-            if (launch != null) startActivity(launch)
-            cancel()
-        }
-        button(getString(R.string.hexis_passkey_close), outlined = true) { cancel() }
-    }
-
-    /** Ask for the master password. `onDone` runs on a worker thread once the vault is open. */
-    private fun showUnlock(state: VaultState, note: String? = null) {
-        reset()
-        title(getString(R.string.hexis_passkey_unlock_title))
-        body(getString(R.string.hexis_passkey_unlock_text))
-        val account = state.selected ?: state.accounts.firstOrNull()?.first
-        if (state.accounts.size > 1) {
-            // Which account's vault to open: the one chosen now is filled in, the others are outlined.
-            state.accounts.forEach { (id, name) ->
-                button(name, outlined = id != account) { showUnlock(VaultState(false, state.accounts, id, false)) }
-            }
-        }
-        val field = EditText(this).apply {
-            hint = getString(R.string.hexis_passkey_master_password)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            setSingleLine()
-        }
-        content.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
-        val error = body(note ?: "", error = true)
-        error.visibility = if (note == null) View.GONE else View.VISIBLE
-        lateinit var unlockButton: MaterialButton
-        val submit = {
-            val password = field.text.toString()
-            field.setText("") // gone from the field the moment it is sent
-            unlockButton.isEnabled = false
-            worker.execute {
-                val reply = Bridge.call(this, "unlock", JSONObject().put("accountId", account).put("password", password))
-                if (reply.ok) {
-                    viaPassword = true
-                    proceed()
-                } else {
-                    onMain { showUnlock(state, reply.message) }
-                }
-            }
-        }
-        field.setOnEditorActionListener { _, id, _ ->
-            if (id == EditorInfo.IME_ACTION_DONE) { submit(); true } else false
-        }
-        unlockButton = button(getString(R.string.hexis_passkey_unlock_button)) { submit() }
-        button(getString(R.string.hexis_passkey_close), outlined = true) { cancel() }
-        field.requestFocus()
-    }
-
     /** The vault is open: do what the mode asks. Runs on a worker thread. */
-    private fun proceed() {
+    override fun proceed() {
         when (mode) {
             MODE_UNLOCK -> answerUnlock()
             MODE_GET -> startGet()
@@ -374,7 +213,7 @@ class PasskeyActivity : AppCompatActivity() {
             val reply = Bridge.call(this, op, args)
             when {
                 reply.ok -> onMain { done(reply.data) }
-                reply.code == "password_required" || reply.code == "wrong_password" -> onMain { askPassword(op, args, site, user, if (reply.code == "wrong_password") reply.message else null, done) }
+                reply.code == "password_required" || reply.code == "wrong_password" -> onMain { askForPassword(op, args, site, user, if (reply.code == "wrong_password") reply.message else null, done) }
                 else -> fail(reply.message)
             }
         }
@@ -385,30 +224,15 @@ class PasskeyActivity : AppCompatActivity() {
      * is asked for this request, exactly as for a login that asks for it, and counts as the verification.
      */
     private fun askWithoutLock(op: String, args: JSONObject, site: String, user: String, done: (JSONObject) -> Unit) {
-        onMain { askPassword(op, args, site, user, getString(R.string.hexis_passkey_no_lock), done) }
+        onMain { askForPassword(op, args, site, user, getString(R.string.hexis_passkey_no_lock), done) }
     }
 
-    private fun askPassword(op: String, args: JSONObject, site: String, user: String, note: String?, done: (JSONObject) -> Unit) {
-        reset()
-        title(getString(R.string.hexis_passkey_password_title))
-        body(getString(R.string.hexis_passkey_password_text))
-        val field = EditText(this).apply {
-            hint = getString(R.string.hexis_passkey_master_password)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            setSingleLine()
-        }
-        content.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
-        if (note != null) body(note, error = true)
-        button(getString(R.string.hexis_passkey_continue)) {
-            val password = field.text.toString()
-            field.setText("")
+    private fun askForPassword(op: String, args: JSONObject, site: String, user: String, note: String?, done: (JSONObject) -> Unit) {
+        askPassword(note) { password ->
             // the password counts as the user's verification for this request, so a request that requires it is not refused for lack of a fingerprint
             args.put("password", password).put("userVerified", true)
             callWithPassword(op, args, site, user, done)
         }
-        button(getString(R.string.hexis_passkey_close), outlined = true) { cancel() }
-        field.requestFocus()
     }
 
     /**

@@ -77,15 +77,16 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   },
 );
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-10 shrink-0 rounded-full border transition-colors pointer-coarse:h-7 pointer-coarse:w-12 ${checked ? "border-accent-ink bg-accent/25" : "border-edge bg-raised"}`}
+      className={`relative h-6 w-10 shrink-0 rounded-full border transition-colors disabled:opacity-40 pointer-coarse:h-7 pointer-coarse:w-12 ${checked ? "border-accent-ink bg-accent/25" : "border-edge bg-raised"}`}
     >
       <span
         className={`absolute top-1/2 left-0.5 size-4.5 -translate-y-1/2 rounded-full shadow-e2 transition-[translate,background-color] duration-100 ease-out pointer-coarse:size-5.5 ${checked ? "translate-x-4.5 bg-accent-ink pointer-coarse:translate-x-5.5" : "translate-x-0 bg-mist"}`}

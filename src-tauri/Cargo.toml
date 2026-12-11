@@ -61,6 +61,8 @@ keepass = "0.17.0"
 # Passkeys (ES256): P-256 keys and ECDSA, pure Rust like the rest of the core. The WebAuthn byte layouts around it (CBOR, authenticator data) are written in src/passkey/.
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
 psl = "2.1.263"
+# How easy a saved password is to guess (the password report). Offline; no build script.
+zxcvbn = { version = "3.1.2", default-features = false }
 # Website icons and account pictures: decode untrusted images in the core and write them out again as small PNGs
 # (pure Rust; only the raster formats a favicon comes in, never SVG).
 image = { version = "0.25.10", default-features = false, features = ["png", "ico", "jpeg", "gif", "webp", "bmp"] }
@@ -93,6 +95,9 @@ tauri = { version = "2.12.7", features = ["test"] }
 
 # Optimize only the crypto crates in dev/test builds, so Argon2id (64 MiB) and ML-KEM
 # are not painfully slow without making the whole Tauri tree heavy to compile.
+[profile.dev.package.zxcvbn]
+opt-level = 3
+
 [profile.dev.package.argon2]
 opt-level = 3
 

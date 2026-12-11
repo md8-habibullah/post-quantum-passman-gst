@@ -6,11 +6,13 @@ icon, no background daemon, no foreground service. Sync runs on four triggers on
 committed change, app exit or backgrounding, the device coming back online), so none of the following may ever appear:
 
   * Android: any AndroidManifest.xml under src-tauri/gen/android/ that declares POST_NOTIFICATIONS,
-    any FOREGROUND_SERVICE* permission, or a <service> element. The one exception is the passkey
-    provider (ai-docs/PASSKEYS.md): Android's Credential Manager binds it for a few seconds while
-    a sign-in sheet is open; it never runs by itself, shows nothing and is not a foreground
-    service. It is allowed only in exactly that shape (see `is_credential_provider` below);
-    any other <service>, or this one with a foreground type or another entry point, still fails.
+    any FOREGROUND_SERVICE* permission, or a <service> element. The two exceptions are services
+    that only Android itself can start, on demand, while a person is signing in: the passkey
+    provider (ai-docs/PASSKEYS.md, bound by the Credential Manager) and the autofill service
+    (ai-docs/AUTOFILL.md, bound by the autofill framework). Neither runs by itself, neither is a
+    foreground service, and both ship switched off. Each is allowed only in exactly that shape
+    (see `why_not_allowed` below); any other <service>, or one of these with a foreground type or
+    another entry point, still fails.
   * Rust: a dependency on tauri-plugin-notification, a tray crate (tray-icon, tauri-plugin-tray,
     ksni, systray, trayicon ...), or the tauri "tray-icon" feature, in Cargo.toml, or such a crate
     in the dependency graph that Cargo.lock describes and Cargo would really compile (Cargo.lock
@@ -35,10 +37,20 @@ from pathlib import Path
 
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
-# The only <service> Hexis may declare: the passkey provider the system binds on demand.
-PROVIDER_SERVICE = "dev.habibullah.hexis.provider.HexisCredentialProviderService"
-PROVIDER_PERMISSION = "android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"
-PROVIDER_ACTION = "android.service.credentials.CredentialProviderService"
+# The only <service> elements Hexis may declare: class -> (what it is, the platform-only permission that guards it, the one
+# action it answers to).
+ALLOWED_SERVICES = {
+    "dev.habibullah.hexis.provider.HexisCredentialProviderService": (
+        "credential provider",
+        "android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE",
+        "android.service.credentials.CredentialProviderService",
+    ),
+    "dev.habibullah.hexis.provider.HexisAutofillService": (
+        "autofill",
+        "android.permission.BIND_AUTOFILL_SERVICE",
+        "android.service.autofill.AutofillService",
+    ),
+}
 
 # Crates and features that put something in a tray or send a notification. Matched against the
 # `name = "..."` lines of Cargo.lock and the dependency/feature text of Cargo.toml.
@@ -70,24 +82,25 @@ def rel(path: Path, root: Path) -> str:
         return str(path)
 
 
-def is_credential_provider(service: ET.Element) -> list[str]:
-    """Why `service` is NOT the plain passkey provider; an empty list means it is exactly that.
+def why_not_allowed(service: ET.Element) -> list[str]:
+    """Why `service` is NOT one of the two allowed services; an empty list means it is exactly that.
 
-    It must be the Hexis provider class, guarded by the platform-only bind permission (so no other
-    app can start it), have no foreground type, and answer to nothing but the Credential Manager's
-    own action (no boot receiver style trigger, no custom action another app could send).
+    It must be one of the Hexis classes above, guarded by its platform-only bind permission (so no
+    other app can start it), have no foreground type, and answer to nothing but its own system
+    action (no boot receiver style trigger, no custom action another app could send).
     """
-    why: list[str] = []
     name = service.attrib.get(f"{ANDROID_NS}name", "")
-    if name != PROVIDER_SERVICE:
-        why.append(f"it is not the Hexis credential provider service ({PROVIDER_SERVICE})")
-    if service.attrib.get(f"{ANDROID_NS}permission") != PROVIDER_PERMISSION:
-        why.append(f"it is not guarded by {PROVIDER_PERMISSION}")
+    if name not in ALLOWED_SERVICES:
+        return ["it is not the Hexis credential provider or autofill service"]
+    _, permission, action = ALLOWED_SERVICES[name]
+    why: list[str] = []
+    if service.attrib.get(f"{ANDROID_NS}permission") != permission:
+        why.append(f"it is not guarded by {permission}")
     if service.attrib.get(f"{ANDROID_NS}foregroundServiceType") is not None:
         why.append("it declares a foregroundServiceType")
     actions = [a.attrib.get(f"{ANDROID_NS}name", "") for f in service.findall("intent-filter") for a in f.findall("action")]
-    if actions != [PROVIDER_ACTION]:
-        why.append(f"its intent filter must answer to {PROVIDER_ACTION} only (found {actions or 'none'})")
+    if actions != [action]:
+        why.append(f"its intent filter must answer to {action} only (found {actions or 'none'})")
     return why
 
 
@@ -107,14 +120,15 @@ def check_android(root: Path, problems: list[str]) -> None:
         except ET.ParseError as exc:
             problems.append(f"{where}: cannot be parsed as XML ({exc}); fix it so it can be checked")
             continue
-        providers = [e for e in tree.getroot().iter("service") if e.attrib.get(f"{ANDROID_NS}name") == PROVIDER_SERVICE]
-        if len(providers) > 1:
-            problems.append(f"{where}: declares the credential provider <service> {len(providers)} times (once is allowed)")
+        for allowed, (what, _, _) in ALLOWED_SERVICES.items():
+            copies = [e for e in tree.getroot().iter("service") if e.attrib.get(f"{ANDROID_NS}name") == allowed]
+            if len(copies) > 1:
+                problems.append(f"{where}: declares the {what} <service> {len(copies)} times (once is allowed)")
         for el in tree.getroot().iter():
             tag = el.tag
             name = el.attrib.get(f"{ANDROID_NS}name", "")
             if tag == "service":
-                why = is_credential_provider(el)
+                why = why_not_allowed(el)
                 if why:
                     problems.append(f"{where}: declares a <service> ({name or 'unnamed'}): {'; '.join(why)}")
             if tag in ("uses-permission", "uses-permission-sdk-23", "permission"):

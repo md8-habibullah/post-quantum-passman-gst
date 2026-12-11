@@ -64,6 +64,40 @@ fn a_vault_opened_with_the_pin_may_not_change_what_the_system_can_ask() {
 }
 
 #[test]
+fn the_autofill_service_exists_only_on_android_and_needs_the_master_password() {
+    let h = harness();
+    assert_eq!(
+        h.ok("autofill_service_status", json!({})),
+        json!({"supported": false, "enabled": false, "chosen": false})
+    );
+    assert_eq!(
+        h.ok("autofill_service_open_settings", json!({})),
+        json!(null)
+    );
+    assert_eq!(
+        h.err_code("autofill_service_set", json!({"on": true})),
+        "locked"
+    );
+    h.ok(
+        "profile_create",
+        json!({"displayName": "Ana", "password": PW}),
+    );
+    let e = h
+        .call("autofill_service_set", json!({"on": true}))
+        .unwrap_err();
+    assert!(e["message"].as_str().unwrap().contains("Android"), "{e}");
+    h.ok("account_pin_set", json!({"password": PW, "pin": PIN}));
+    h.ok("vault_lock", json!({}));
+    h.ok("vault_unlock_pin", json!({"pin": PIN}));
+    for on in [true, false] {
+        assert_eq!(
+            h.err_code("autofill_service_set", json!({"on": on})),
+            "master_required"
+        );
+    }
+}
+
+#[test]
 fn the_website_check_switch_is_a_device_setting_the_core_keeps() {
     let h = harness();
     // needs no vault: it is about this install, like the theme
@@ -77,4 +111,29 @@ fn the_website_check_switch_is_a_device_setting_the_core_keeps() {
         h.ok("device_set_passkey_app_check", json!({"on": true}))["passkeyAppCheck"],
         true
     );
+}
+
+#[test]
+fn only_the_master_password_may_change_whether_browsers_fill_passwords() {
+    let h = harness();
+    assert_eq!(h.err_code("bridge_set_fill", json!({"on": true})), "locked");
+    h.ok(
+        "profile_create",
+        json!({"displayName": "Ana", "password": PW}),
+    );
+    assert_eq!(h.ok("bridge_status", json!({}))["fill"], false);
+    // it hangs below the browsers' switch, which is off
+    assert_eq!(
+        h.err_code("bridge_set_fill", json!({"on": true})),
+        "invalid_input"
+    );
+    h.ok("account_pin_set", json!({"password": PW, "pin": PIN}));
+    h.ok("vault_lock", json!({}));
+    h.ok("vault_unlock_pin", json!({"pin": PIN}));
+    for on in [true, false] {
+        assert_eq!(
+            h.err_code("bridge_set_fill", json!({"on": on})),
+            "master_required"
+        );
+    }
 }

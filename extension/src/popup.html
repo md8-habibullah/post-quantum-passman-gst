@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hexis</title>
+<style>
+  :root { color-scheme: light dark; --card: #ffffff; --fg: #111827; --mute: #4b5563; --accent: #175ddc; --on-accent: #ffffff; --ok: #0b6b3a; --bad: #b42318; }
+  @media (prefers-color-scheme: dark) { :root { --card: #1c1f26; --fg: #f3f4f6; --mute: #9ca3af; --accent: #4c8dff; --on-accent: #0b1220; --ok: #4ade80; --bad: #f87171; } }
+  body { width: 288px; margin: 0; padding: 16px; background: var(--card); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+  p { margin: 0; color: var(--mute); }
+  p.ok { color: var(--ok); }
+  p.bad { color: var(--bad); }
+  button { margin-top: 12px; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<h1 id="title">Hexis</h1>
+<p id="text" role="status">Asking Hexis</p>
+<button id="again" type="button" hidden>Try again</button>
+<script src="popup.js"></script>

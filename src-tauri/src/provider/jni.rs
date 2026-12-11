@@ -4,7 +4,8 @@
 //! * `call(op, args)` runs one operation and returns the JSON answer.
 //!
 //! Both are static methods of the app's own class, so only the app's own code can reach them. A panic or a JNI error never
-//! crosses into Java as anything but an exception message; the JSON answer of an operation never carries a secret.
+//! crosses into Java as anything but an exception message. No private key ever crosses; the only secret an answer can carry
+//! is the username and password `autofillFill` hands over for the boxes the person chose to fill.
 
 use super::{shared, Provider};
 use jni::objects::{JClass, JString};

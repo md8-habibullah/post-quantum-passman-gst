@@ -54,7 +54,7 @@ class BuildExtension(unittest.TestCase):
                 be.EXT = original
         text = "\n".join(found)
         self.assertIn("different versions", text)
-        self.assertIn("expected only nativeMessaging", text)
+        self.assertIn("expected exactly", text)
         self.assertIn("missing.js", text)
 
 

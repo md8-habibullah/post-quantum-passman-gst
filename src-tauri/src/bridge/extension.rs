@@ -14,7 +14,7 @@ struct Part {
     bytes: &'static [u8],
 }
 
-const SHARED: [Part; 6] = [
+const SHARED: [Part; 9] = [
     Part {
         name: "page.js",
         bytes: include_bytes!("../../../extension/src/page.js"),
@@ -26,6 +26,18 @@ const SHARED: [Part; 6] = [
     Part {
         name: "background.js",
         bytes: include_bytes!("../../../extension/src/background.js"),
+    },
+    Part {
+        name: "fill.js",
+        bytes: include_bytes!("../../../extension/src/fill.js"),
+    },
+    Part {
+        name: "popup.html",
+        bytes: include_bytes!("../../../extension/src/popup.html"),
+    },
+    Part {
+        name: "popup.js",
+        bytes: include_bytes!("../../../extension/src/popup.js"),
     },
     Part {
         name: "icon-32.png",

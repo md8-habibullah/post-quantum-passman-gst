@@ -29,10 +29,14 @@ static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 pub mod import;
 // Folders (make, rename, remove, move items) and the search inside items. Child modules too: they use the private
 // index and the sealing helpers.
+#[path = "vault_autofill.rs"]
+pub mod autofill;
 #[path = "vault_folders.rs"]
 pub mod folders;
 #[path = "vault_passkey.rs"]
 pub mod passkeys;
+#[path = "vault_report.rs"]
+mod report;
 #[path = "vault_search.rs"]
 pub mod search;
 
