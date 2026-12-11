@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ItemSummary } from "../backend";
-import { activeFilterCount, applyFilters, compareItems, groupItems, LIST_SORTS, NO_FILTERS, SORT_LABEL, summaryMatches, tagsIn } from "./listView";
+import { activeFilterCount, applyFilters, compareItems, groupItems, LIST_SORTS, NO_FILTERS, rankItems, SORT_LABEL, summaryMatches, tagsIn } from "./listView";
 
 const NOW = new Date("2026-06-15T12:00:00").getTime();
 const DAY = 86_400_000;
@@ -124,5 +124,25 @@ describe("headings", () => {
     const g = groupItems(list, "versions-desc", label, NOW);
     expect(g).toHaveLength(1);
     expect(g[0]!.name).toBe("");
+  });
+});
+
+describe("ranking for the command palette", () => {
+  const hub = item({ title: "GitHub", subtitle: "marlowe-dev", updatedAt: NOW - 5 * DAY });
+  const lab = item({ title: "My git server", updatedAt: NOW - DAY });
+  const mail = item({ title: "Fastmail", subtitle: "git@example.com", updatedAt: NOW });
+  const old = item({ title: "GitLab", archived: true });
+  const bank = item({ title: "Bank", site: "northline.example", updatedAt: NOW - 2 * DAY });
+  const all = [mail, lab, hub, old, bank];
+
+  it("puts a title that starts with the words first, then a title that holds them, then the rest", () => {
+    expect(rankItems(all, "git", 10).map((i) => i.title)).toEqual(["GitHub", "My git server", "Fastmail"]);
+  });
+  it("finds an item by its website, and leaves archived items out", () => {
+    expect(rankItems(all, "northline", 10).map((i) => i.title)).toEqual(["Bank"]);
+    expect(rankItems(all, "gitlab", 10)).toEqual([]);
+  });
+  it("with nothing typed it is the newest first, cut to the number asked for", () => {
+    expect(rankItems(all, "", 2).map((i) => i.title)).toEqual(["Fastmail", "My git server"]);
   });
 });

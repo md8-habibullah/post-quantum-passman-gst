@@ -54,6 +54,8 @@ interface VaultStatus {
                                       // at every unlock. The page re-reads its lists when it differs from the last
                                       // value it saw (poll vault_status while unlocked; no event is emitted).
   reconciling: boolean;               // additive (R3a): a pull is queued or running ("Checking your backup...")
+  remoteOld?: number;                 // the backup showed older data than before: items missing or older (0 when only
+                                      // its list was). Absent otherwise. See §6.2
   remoteDamaged: number;              // additive (R3a, beyond the brief): objects in the backup that failed
                                       // authentication during the last pull; skipped, never applied; 0 normally
 }
@@ -69,6 +71,7 @@ interface ItemSummary {               // list rows; no secrets
   createdAt: number; updatedAt: number; version: number;   // createdAt: 0.4.0, for "Newest first"
   archived: boolean;                  // §5.2; item_list returns active AND archived items, never trashed ones
   site?: string;                      // host of the first address when an icon can be asked from it (a public name); else absent
+  icon?: string;                      // the icon the person chose, as a "data:" PNG; wins over the website's
 }
 
 type FieldKind = "text" | "url" | "password" | "note" | "totp" | "paragraph";  // paragraph = non-secret multi-line text
@@ -87,12 +90,14 @@ interface ItemView {                  // item_get: everything except secret valu
   createdAt: number; updatedAt: number; version: number;
   changedElsewhere: boolean;          // additive (R3a): another device changed this item in a way that could not be
                                       // fast-forwarded and its copy is in the history, not yet reviewed (§6.2)
+  icon?: string;                      // as in ItemSummary
 }
 
 interface ItemDraft {                 // full decrypted, editable content (secrets included)
   type: ItemType; title: string; favorite: boolean;
   tags: string[]; folder: string | null;
-  fields: Record<string, string>;     // key -> value, see field schemas below
+  fields: Record<string, string>;     // key -> value, see field schemas below. Any type may also hold "icon": an image
+                                      // as base64, remade by the core as a PNG of at most 96 px (else invalid_input)
   customFields: { name: string; value: string; hidden: boolean }[];
 }
 
@@ -263,7 +268,7 @@ The development shim (`src-tauri/examples/e2e_server.rs`) opens nothing: it reco
 
 ## 6. Backup targets and the master backup (Phase 4a)
 
-A **backup target** is an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Wasabi, Storj and others). Targets, their credentials and their queues live **inside that profile's vault file**, sealed with the vault's `meta` sub-key (credentials never touch disk in plaintext, never reach the bucket in plaintext, and never return to the UI except through a password-gated reveal).
+A **backup target** is an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Wasabi, Storj and others), a WebDAV folder (Nextcloud, ownCloud, many NAS boxes) or, not on Android, a folder of this computer (D66). Targets, their credentials and their queues live **inside that profile's vault file**, sealed with the vault's `meta` sub-key (credentials never touch disk in plaintext, never reach the bucket in plaintext, and never return to the UI except through a password-gated reveal).
 
 * **What is replicated:** the already-encrypted objects of `STORAGE_AND_SYNC.md` §2 (key bundle, latest item states, immutable version snapshots, tombstones). The bucket sees only ciphertext and the metadata listed in §8 there.
 * **Master backup:** at most one target is the *master*. Every change is replicated to the master first and then to the other enabled targets. Each target also has the checkbox **"Save in master backup"** (`shareInMaster`, default on): when set, that target's connection details travel inside the vault snapshot, so on a fresh device you only have to enter the **master** target once and unlock with your master password to get all shared targets back; when unset the details stay on this device only (they are stripped from exported files and from what is uploaded).
@@ -271,7 +276,10 @@ A **backup target** is an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze
 * Capability probe at setup (conditional writes) as in `STORAGE_AND_SYNC.md` §6.
 
 ```ts
+type TargetKind = "s3" | "webdav" | "folder";
 interface BackupTargetInput {
+  kind?: TargetKind;                   // "s3" when absent. webdav: endpoint = folder address, accessKeyId = user, secretAccessKey = password,
+                                       // prefix = folder inside it. folder: endpoint = a path from backup_pick_folder; the rest empty or absent
   name: string;                        // label shown in the UI, unique per vault
   endpoint: string | null;             // null / empty = AWS; https URL for other providers (http only for localhost)
   region: string; bucket: string; prefix: string;
@@ -285,7 +293,7 @@ interface TargetHealth {
   lastError: string | null; conditionalWrites: "strong" | "weak" | "unknown";
 }
 interface BackupTargetView {           // never contains the secret key
-  id: string; name: string; endpoint: string | null; region: string; bucket: string; prefix: string;
+  id: string; kind: TargetKind; name: string; endpoint: string | null; region: string; bucket: string; prefix: string;
   accessKeyId: string; hasSecret: boolean; pathStyle: boolean;
   enabled: boolean; master: boolean; shareInMaster: boolean; health: TargetHealth;
 }
@@ -294,12 +302,14 @@ interface BackupTargetView {           // never contains the secret key
 | Command | Args | Returns | Notes |
 |---------|------|---------|-------|
 | `backup_list` | – | `BackupTargetView[]` | master first |
+| `backup_pick_folder` | – | `string \| null` | the system's folder dialog (desktop; `null` when cancelled, and on Android). A `folder` target is accepted only with a path this returned since the app started, or one the open vault already has; the app's own data folder is `invalid_input` |
 | `backup_test` | `input` | `{ ok: boolean; message: string; conditionalWrites: "strong" \| "weak" \| "unknown" }` | does not save: writes, reads and deletes a probe object, lists the prefix; `network` / `remote` errors carry a human message |
 | `backup_add` | `input` | `BackupTargetView` | saves sealed; enqueues a full first upload when enabled; a new master demotes the old one |
 | `backup_update` | `id`, `input` (secret optional) | `BackupTargetView` | an empty `secretAccessKey` keeps the stored one |
 | `backup_remove` | `id` | `void` | removes the target and its queue only; nothing is deleted in the bucket |
 | `backup_set_master` | `id` | `void` | |
 | `backup_run` | `id \| null` | `BackupTargetView[]` | "Back up now": pull and reconcile from the source target (§6.2), then drain the queue for one target or all; returns the fresh health |
+| `backup_accept_current` | – | `BackupTargetView[]` | "That's expected": take the source target as it is now (remove its list of items, forget what was remembered about its items), then sync. Needs the full session (`password_required` after a PIN). §6.2 |
 | `backup_reveal_secret` | `id`, `password` | `string` | password-gated (spec: exporting S3 configs) |
 | `sync_flush` | – | `{ complete: boolean }` | R3a, trigger 3 for phones: sends what is queued for at most 8 seconds in total, then answers; `complete` is true when nothing is left queued (also with the vault locked or no targets: a no-op). Call it from `visibilitychange` (hidden). Never an error for network problems |
 | `profile_restore_from_backup` | `displayName`, `input` | `ProfileInfo` | fresh-device flow: connects to the target, downloads the key bundle, items and versions into a new profile folder (authenticated only after unlock, since the bundle is public by design), selects it (locked). `shareInMaster` targets reappear after the user unlocks |
@@ -332,6 +342,7 @@ Algorithm and storage: `STORAGE_AND_SYNC.md` §6 and §10. What the page sees:
 * **When it pulls.** On the worker right after `vault_unlock` (which never waits for it) and at the start of `backup_run`. The source is the master target, or the first enabled one when there is no master; other targets are written to and never read. While a pull is queued or running `VaultStatus.reconciling` is `true`.
 * **`VaultStatus.syncRevision`.** Increases by one for every pull that changed something stored. After an unlock the page should poll `vault_status` (for example every 2 seconds while `reconciling`, and on each focus) and re-read `item_list` / `trash_list` / an open item's `item_get` and `history_list` when `syncRevision` changed. An item the pull deletes (another device purged it) disappears from the next `item_list`; an open item then answers `not_found`.
 * **`VaultStatus.remoteDamaged`.** Objects the last pull could not authenticate (a bucket that was tampered with, or damaged storage). Nothing of them is used. Show a quiet warning when it is above 0.
+* **`VaultStatus.remoteOld`.** Present when the last pull found the source showing older data than before (`STORAGE_AND_SYNC.md` §6, "A backup that shows old data"). Nothing local changed and what this device holds is queued again. Warn once, keep a notice on the Backup page with `backup_accept_current`.
 * **`ItemView.changedElsewhere` and `VersionEntry.otherDevice`.** When another device and this one changed the same item and neither line contains the other, the local state stays the head, and the other device's state is added to the history as an entry with `otherDevice: true` (its `version` is a local number above all own entries, so history numbers can have gaps and an other-device entry can be above the head; the latest own state is the first entry with `otherDevice: false`). The item shows `changedElsewhere: true` until the person acts. Viewing such an entry needs `history_get` (password re-prompt) like any other. **Restore this version** on it (`history_restore`) makes the merged state the new head, a descendant of both lines, which the other device then fast-forwards to; `item_review_other_device(id)` just dismisses the flag.
 * **Nothing is merged field by field and nothing is overwritten.** Both lines stay in the history on both devices.
 * **Errors.** A pull's problems are never errors of a command: they appear in the source target's `health` (a fixed sentence in `lastError`, never an endpoint, bucket or key name) and, for objects that failed authentication, in `remoteDamaged`.
@@ -472,6 +483,8 @@ interface ImportOutcome { added: number; appended: number; skipped: number; fail
 ```
 
 * **`merge` (0.4.0, the default of the page).** The same account arriving from two apps becomes **one** item, with every note kept. An entry matches an item you already have when they share a one-time-code secret, or have the same account (case-insensitive) and alike names (equal, or one contains the other when the shorter is at least 4 characters; a website's name counts as a name). A match is merged into the existing item as a **new version** (nothing is overwritten): a value that differs goes into a custom field `<Label> (imported)` (a field of the same name and value is not added twice), notes are joined (one under the other with a blank line between; a note that already holds the other is simply the longer one; nothing is dropped), websites, tags and custom fields are united, and a second title becomes `Also named`. A Totp-only item (Ente Auth) and a Login of the same account (Bitwarden) become one **Login** in place (same id; the type changes; every earlier version stays as it was; Ente's note, which arrives as a custom field `Notes`, joins the login's notes). `import_preview` counts matches in `duplicates`; `ImportOutcome.appended` counts items merged. Importing the same file twice changes nothing the second time. `skip_duplicates`, `append_version` and `import_all` never match across kinds, as before.
+* **A file dropped on the window (desktop).** The core emits `import-dropped` to that window with `{ pick: ImportPick | null, error: string | null }`. There is no command for it: the path comes from the operating system's drag-and-drop event and stays in the core, so no page can name a file. It is opened like a file chosen in `import_pick` (same size limit, content sniffing and handle). Only the first of several files is taken. While the app lock is closed or the vault is locked, nothing is emitted.
+* **Old passwords (Bitwarden JSON).** `passwordHistory` is read. A **new** item is saved with one version for each earlier state, dated by the file (`creationDate`, then each `lastUsedDate`) and ending with the current one dated now, so `history_list` shows them and `history_restore` brings one back. A history entry written as `<hidden field name>: <value>` (Bitwarden's way of keeping a changed hidden field) changes that field, not the password. An item that was **already in the vault** (`append_version`, `merge`) keeps its own history and `warnings` says so. Other formats' histories are not read.
 * **Wire format:** camelCase arguments exactly as `src/backend/tauri.ts` already sends them (`invoke("import_preview", { options })`). `ImportFormat` and `ImportMode` are the strings above (`mode` is snake_case). `ImportOptions.password` is the file's password (KeePass, never the vault password). The ids were checked against `src/backend/types.ts` by a test.
 * **Handles.** 128 random bits as 32 hex characters. A handle lives 30 minutes after it was picked (not after last use), is wiped by **every lock, every account switch and quit** (the table sits inside the unlocked session), and by `import_cancel`. At most 16 picked files and 2 parsed previews are kept (the oldest goes first). A handle from `import_pick_keyfile` is only accepted as `keyfileHandle`, and a file handle never as one (a test pins the mix-up).
 * **Preview, then commit.** `import_preview` reads the file (no lock held, so a KeePass key derivation or a 200 MB file does not stall other commands), parses it and keeps the entries in core memory under the handle, zeroized on drop. `import_commit` imports **exactly what the preview showed**: a stored preview is reused only when handle, format, mapping, key file **and file password** are identical (any change re-parses). A commit works without a preview (it parses first). A commit consumes the stored entries; the file handle stays valid, so a second commit re-parses (and with `skip_duplicates` adds nothing).
@@ -509,6 +522,8 @@ Shapes are exactly those of `src/backend/types.ts` / `tauri.ts` (camelCase argum
 | `demo_spawn` | none | `ProfileInfo` | Makes the vault "Hexis123" (15 to 25 items) **only when the app holds no vault** (`invalid_input` otherwise); selects and unlocks it. `demo: true` in the result. |
 | `demo_open` | none | `void` | Selects and unlocks the demo vault without a typed password. `not_found` when there is no demo vault. Never works for another vault. |
 
+**Clipboard (D63).** `clipboard_copy` `{ text: string, secret: boolean }` → `void`. Puts `text` on the system clipboard from the core. With `secret` it is marked for clipboard history and cleared after `clipboardClear` seconds, when the app closes and when the device is erased, if the clipboard still holds it. `storage` when the clipboard cannot be used or the text is over 1 MiB. Closed while the gate is closed. There is no command that reads the clipboard.
+
 `device_set_time_zone`, `device_finish_setup`, `device_set_time_check`, `device_set_theme`, `device_set_clipboard_clear`, `device_set_open_in_search`, `device_set_list_sort`, `device_set_sidebar_open`, `device_set_list_headings`, `device_set_pane_widths`, `demo_spawn` and `demo_open` are **closed** while the gate is closed (deny by default, D19). Only `device_get` is open: the lock screens read the theme from it.
 
 Changes to earlier shapes:
@@ -528,7 +543,9 @@ Stored sealed in the vault, copied to every backup target and picked up by the p
 | Command | Arguments | Result | Notes |
 |---|---|---|---|
 | `prefs_get` | none | `PrefsView` | `{generator: GeneratorPrefs \| null, folders: string[]}` (`folders`: 0.4.0, §13). `null` until something was saved (the page then offers its defaults: 20 characters, every type on, look-alikes avoided). A stored setting this build cannot use is shown as `null`. |
-| `prefs_set_generator` | `{ generator: GeneratorPrefs }` | `PrefsView` | `GeneratorPrefs` is `{length, lower, upper, digits, symbols, avoidAmbiguous}`. `invalid_input` (fixed sentences, no input echoed) when `length` is not 4 to 128 ("The password length must be between 4 and 128.") or no character type is on ("Select at least one character type."); nothing changes then. Saving the settings that are already saved writes and sends nothing. Otherwise the change is saved and queued for every enabled target. |
+| `prefs_set_generator` | `{ generator: GeneratorPrefs }` | `PrefsView` | `GeneratorPrefs` is `{length, lower, upper, digits, symbols, avoidAmbiguous, passphrase?}` with `passphrase` = `{on, words: 3..12, separator: "-" \| "." \| "_" \| " ", capitalize, number}`. With `passphrase.on` no character type is needed. A save without `passphrase` leaves the stored choices; they are kept in the document under their own key `passphrase`, which an older build carries through. `invalid_input` (fixed sentences, no input echoed) when `length` is not 4 to 128 ("The password length must be between 4 and 128.") or no character type is on ("Select at least one character type."); nothing changes then. Saving the settings that are already saved writes and sends nothing. Otherwise the change is saved and queued for every enabled target. |
+
+Passphrases are made in the page like passwords (`lib/password.ts`, `crypto.getRandomValues`, the EFF long list without its four hyphenated words, `lib/words.NOTICE.md`); the strength meter rates three or more listed words by their number, not their length.
 
 Front end: the slider offers 8 to 64; a saved length outside it is shown at the nearest end. The Generator page and the item editor share one set of settings (`app.generator` in `state/app.ts`): a change shows in both at once, is saved about 0.6 s after the last change (and when the generator closes or the vault locks), and is re-read after every unlock and whenever a pull from the backup changed something (`syncRevision`). With every character type switched off the page says so and saves nothing. A failed read or save never blocks the vault: the settings on screen stay and the next change saves again.
 
@@ -609,6 +626,8 @@ Callers are `{"kind":"browser","origin","clientDataHash"}` or `{"kind":"app","pa
 | `bridge_wait` | `after`, `ms` | `BridgeWaited` | a long poll (at most 30 s): answers when something changed since `after`, or when `ms` is over. `{version, front: {id, kind: "get"\|"create", origin, remainingMs} \| null, locked}`; `locked` means show the lock screen with a note. The window calls it in a loop while the switch is on |
 | `bridge_options` | `id` | `BridgeOptions` | what the sheet shows for a waiting request: `get` → `{origin, rpId, verification, matches: [{itemId, key, title, subtitle, userName, …PasskeyInfo, reprompt}]}`; `create` → `{origin, rpId, rpName, userName, displayName, verification, suggestions: LoginSuggestion[], others: {id, title, subtitle, reprompt}[]}`. `not_found` when the request ended |
 | `bridge_answer` | `id`, `action` | `void` | `action` is `{kind:"use", itemId, key, password?}`, `{kind:"create", target: {existing: id} \| {new: {title}}, password?}`, `{kind:"decline"}` (the browser's own flow) or `{kind:"cancel"}`. Errors: `wrong_password`, `password_required`, `master_required`, `not_found`, `locked`, `invalid_input` |
+
+`DeviceInfo.folderBackups` is true where a backup can be kept in a folder (everywhere but Android); the screen hides that choice otherwise.
 
 `DeviceInfo.browserBridge` (default false) is the switch's stored value, read-only for the screen (`bridge_set` changes it). The dev shim serves all of this through `POST /ipc`; with `--bridge-home <folder>` it also starts the bridge, and `GET /e2e/bridge` answers `{listening, socket, home, waiting}` (`e2e/README.md`).
 

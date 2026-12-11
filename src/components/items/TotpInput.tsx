@@ -98,7 +98,7 @@ export function TotpInput({ label, value, onChange, canSplit, onIdentified, auto
     <Field
       label={label}
       error={parse.kind === "error" ? parse.message : note?.tone === "error" ? note.text : null}
-      trailing={onRemove ? <button type="button" onClick={onRemove} className="pressable rounded-sm px-1.5 py-1 text-[0.86em] font-medium text-mist hover:text-ember pointer-coarse:min-h-10">Remove</button> : undefined}
+      trailing={onRemove ? <button type="button" onClick={onRemove} className="pressable rounded-sm px-1.5 py-1 text-small font-medium text-mist hover:text-ember pointer-coarse:min-h-10">Remove</button> : undefined}
     >
       {({ id, describedBy, invalid }) => (
         <div className="flex flex-col gap-2.5">
@@ -121,11 +121,11 @@ export function TotpInput({ label, value, onChange, canSplit, onIdentified, auto
             <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
               {value && (
                 <IconButton label="Clear this code" size="sm" onClick={() => { setNote(null); onChange(""); setShown(false); }}>
-                  <X className="size-[17px]" />
+                  <X className="size-4" />
                 </IconButton>
               )}
               <IconButton label={shown ? "Hide the setup key" : "Show the setup key"} size="sm" onClick={() => setShown((v) => !v)}>
-                {shown ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
+                {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </IconButton>
             </div>
           </div>
@@ -157,7 +157,7 @@ export function TotpInput({ label, value, onChange, canSplit, onIdentified, auto
           </div>
 
           {parse.kind === "ok" && (
-            <p className="flex items-start gap-2 text-[0.93em] text-verdigris" role="status">
+            <p className="flex items-start gap-2 text-verdigris" role="status">
               <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 Recognised: {describeOtp(parse.account)}.
@@ -166,7 +166,7 @@ export function TotpInput({ label, value, onChange, canSplit, onIdentified, auto
             </p>
           )}
           {parse.kind === "export" && (
-            <p className="flex items-start gap-2 text-[0.93em] text-brass-ink-hi" role="status">
+            <p className="flex items-start gap-2 text-accent-ink-hi" role="status">
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 This export holds {parse.accounts.length} accounts{parse.skipped ? ` (${parse.skipped} unsupported ${parse.skipped === 1 ? "entry is" : "entries are"} left out)` : ""}.{" "}
@@ -175,8 +175,8 @@ export function TotpInput({ label, value, onChange, canSplit, onIdentified, auto
             </p>
           )}
           {parse.kind === "empty" && !note && (
-            <p className="flex items-start gap-2 text-[0.86em] text-fog">
-              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <p className="flex items-start gap-2 text-small text-fog">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>A setup key, an otpauth:// link, a Google Authenticator export or a picture of the QR code all work.</span>
             </p>
           )}

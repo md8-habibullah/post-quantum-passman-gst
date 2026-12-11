@@ -43,6 +43,29 @@ pub struct ImportedAttachment {
     pub bytes: Vec<u8>,
 }
 
+/// How many old values of one record are read. Bitwarden keeps five.
+const MAX_PAST_SECRETS: usize = 24;
+
+/// A secret the record held before, as the source remembers it (Bitwarden's password history). It becomes an earlier
+/// version of the item.
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
+pub struct PastSecret {
+    /// The hidden custom field it was in; `None` is the login's password.
+    pub field: Option<String>,
+    pub value: String,
+    /// When it was replaced (Unix milliseconds).
+    #[zeroize(skip)]
+    pub until: Option<u64>,
+}
+
+impl std::fmt::Debug for PastSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PastSecret")
+            .field("until", &self.until)
+            .finish_non_exhaustive()
+    }
+}
+
 /// One record read from an import file.
 #[derive(Zeroize, ZeroizeOnDrop, Default)]
 pub struct ImportedEntry {
@@ -62,6 +85,8 @@ pub struct ImportedEntry {
     /// Passkeys as the stored records (`crate::passkey::PasskeyRecord`, JSON), already checked by the reader.
     pub passkeys: Vec<String>,
     pub custom_fields: Vec<ImportedField>,
+    /// Earlier passwords and hidden values, in the order the source lists them.
+    pub history: Vec<PastSecret>,
     /// Values for cards, identities, SSH keys and codes, keyed by the Hexis field key
     /// (`number`, `firstName`, `privateKey`, `issuer`, ...). A card may also carry a pseudo key
     /// `expiry` ("09/2029") that is split into month and year.
@@ -89,6 +114,7 @@ impl std::fmt::Debug for ImportedEntry {
             .field("totp", &self.totp.len())
             .field("passkeys", &self.passkeys.len())
             .field("custom_fields", &self.custom_fields.len())
+            .field("history", &self.history.len())
             .field("typed", &self.typed.len())
             .field("attachments", &self.attachments.len())
             .finish_non_exhaustive()
@@ -115,6 +141,8 @@ impl std::fmt::Debug for ImportedAttachment {
 pub struct Converted {
     pub draft: ItemDraft,
     pub created: Option<u64>,
+    /// Earlier values, for the item's version history.
+    pub history: Vec<PastSecret>,
     pub warnings: Vec<String>,
 }
 
@@ -145,6 +173,17 @@ impl ImportedEntry {
                 name: cap_chars(name.trim(), MAX_CUSTOM_NAME_CHARS),
                 value: super::limits::own_capped(value),
                 hidden,
+            });
+        }
+    }
+
+    /// Add a value the record held before (ignored when empty).
+    pub fn add_past(&mut self, field: Option<&str>, value: &str, until: Option<u64>) {
+        if !value.is_empty() && self.history.len() < MAX_PAST_SECRETS {
+            self.history.push(PastSecret {
+                field: field.map(|name| cap_chars(name.trim(), MAX_CUSTOM_NAME_CHARS)),
+                value: super::limits::own_capped(value),
+                until,
             });
         }
     }
@@ -469,6 +508,7 @@ impl ImportedEntry {
                 custom_fields,
             },
             created: self.created,
+            history: self.history.clone(),
             warnings,
         }
     }

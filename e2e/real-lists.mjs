@@ -1,6 +1,6 @@
-// The item list against the REAL core: folders first, search through notes and old versions, filters and order, several
+// The item list against the REAL core: one flat list with folders in the sidebar, search through notes and old versions, filters and order, several
 // web addresses, "open in search", and the list's folder dialogs. Items are made over IPC; everything else is the real UI.
-import { Core, SP, check, finish, freshDir, launch, sleep, text, has, waitText, waitGone, createAccount, firstStart, noDialog, runSteps, unlockUi } from "./lib.mjs";
+import { Core, SP, check, finish, freshDir, launch, sleep, text, has, waitText, createAccount, firstStart, noDialog, runSteps, unlockUi } from "./lib.mjs";
 const BIN = process.env.E2E_BIN; const only = process.argv[2];
 const DATA = freshDir("l-data");
 const core = new Core({ bin: BIN, data: DATA, port: 1449 });
@@ -19,7 +19,12 @@ async function reload(p) {
   await p.waitFor(`!!document.querySelector('[data-item-row],[data-folder-row],[aria-label="Items"]')`, { timeout: 15000, label: "the item list" });
 }
 const rows = (p) => p.eval(`[...document.querySelectorAll('[data-item-row]')].map((r) => r.querySelector('span.block.truncate.font-semibold')?.textContent ?? '')`);
-const folderRows = (p) => p.eval(`[...document.querySelectorAll('[data-folder-row]')].map((r) => r.querySelector('span.block.truncate.font-semibold')?.textContent ?? '')`);
+const folderRows = (p) => p.eval(`[...document.querySelectorAll('[data-folder-row]')].map((r) => r.querySelector('span.truncate')?.textContent ?? '')`);
+const sorted = async (p) => (await rows(p)).sort().join();
+/** The folder path a row prints under its item, "" for an item that is filed nowhere. */
+const pathOf = (p, title) => p.eval(`[...([...document.querySelectorAll('[data-item-row]')].find((r) => r.querySelector('span.block.truncate.font-semibold')?.textContent === ${JSON.stringify(title)})?.querySelectorAll('[data-folder-path] span') ?? [])].map((s) => s.textContent).join('/')`);
+const listIs = (p, titles) => p.waitFor(`[...document.querySelectorAll('[data-item-row] span.block.truncate.font-semibold')].map((s) => s.textContent).sort().join() === ${JSON.stringify(titles)}`, { label: `the list to hold ${titles}` });
+const EVERY = "Bank,Broker,Cabin,Letters,Mail";
 const search = async (p, q) => { await p.typeAria("Search items", q); await sleep(500); };
 const clearSearch = async (p) => { await p.typeAria("Search items", ""); await sleep(300); };
 const setOrder = (p, value) => p.eval(`(()=>{const l=[...document.querySelectorAll('label')].find((x)=>x.textContent.trim()==='Order'); const el=l&&document.getElementById(l.htmlFor); if(!el) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('change',{bubbles:true})); return true;})()`);
@@ -41,29 +46,40 @@ step("account, then items made through the core", async (p) => {
   check("a login keeps several web addresses, a line each", view.fields.find((f) => f.key === "url").value === "https://cabin.example\nhttps://alt.cabin.example", JSON.stringify(view.fields.find((f) => f.key === "url")));
 });
 
-step("folders come first, then the items with no folder", async (p) => {
-  await waitText(p, "Folders");
-  check("the folder list is shown above the items", (await folderRows(p)).join() === "Money", (await folderRows(p)).join());
-  const r = await rows(p);
-  check("only items with no folder are listed at the top level", r.includes("Cabin") && r.includes("Mail") && r.includes("Letters") && !r.includes("Bank") && !r.includes("Broker"), r.join());
-  check("the folder says what is inside it", (await text(p)).includes("2 items, 1 folder"));
+step("a vault with no backup says so above its list, and the note can be put away", async (p) => {
+  const note = '[role=note][aria-label="Backup reminder"]';
+  await p.waitFor(`!!document.querySelector('${note}')`, { label: "the backup reminder" });
+  check("the reminder offers to set one up", await has(p, "Set up a backup"));
+  await p.click('button[aria-label="Hide this reminder"]');
+  await p.waitFor(`!document.querySelector('${note}')`, { label: "the reminder to go" });
+  check("it can be put away", true);
+});
+
+step("every item is in one list, and the folders are a tree beside it", async (p) => {
+  await listIs(p, EVERY);
+  check("filed or not, all five items are listed", true);
+  check("the tree shows the top folder, with its inner one still shut", (await folderRows(p)).join() === "Money", (await folderRows(p)).join());
+  const paths = [await pathOf(p, "Bank"), await pathOf(p, "Broker"), await pathOf(p, "Cabin")];
+  check("each row says where its item is filed", paths.join("|") === "Money|Money/Savings|", paths.join("|"));
   await p.shot(`${SP}/shots2/real-lists-top.png`);
 });
 
-step("open a folder, go deeper, come back by the path", async (p) => {
+step("choose a folder, open it, go deeper, come back by the path", async (p) => {
   await p.click("[data-folder-row]", "Money");
-  await waitText(p, "Savings");
-  check("a folder shows its subfolders and its own items", (await folderRows(p)).join() === "Savings" && (await rows(p)).join() === "Bank", `${await folderRows(p)} / ${await rows(p)}`);
+  await listIs(p, "Bank,Broker");
+  check("a folder shows what is in it and below it", true);
+  await p.click('button[aria-label="Open Money"]');
+  await p.waitFor(`[...document.querySelectorAll('[data-folder-row]')].length === 2`, { label: "the inner folder" });
+  check("the arrow shows the folders inside", (await folderRows(p)).join() === "Money,Savings", (await folderRows(p)).join());
   await p.click("[data-folder-row]", "Savings");
-  await waitGone(p, "Bank");
-  check("the deepest folder holds its own item", (await rows(p)).join() === "Broker", (await rows(p)).join());
+  await listIs(p, "Broker");
+  check("the deepest folder holds its own item", true);
   check("a path shows where you are", await p.eval(`!!document.querySelector('nav[aria-label="Folder path"] [aria-current="page"]')`));
   await p.click('nav[aria-label="Folder path"] button', "Money");
-  // The list is what changes: Broker is a favorite, so the overview beside the list keeps naming it.
-  await p.waitFor(`![...document.querySelectorAll('[data-item-row]')].some((r) => r.textContent.includes('Broker'))`, { label: "Broker to leave the list" });
+  await listIs(p, "Bank,Broker");
   await p.click('nav[aria-label="Folder path"] button', "All items");
-  await waitText(p, "Cabin");
-  check("the path leads back to the top", (await folderRows(p)).join() === "Money");
+  await listIs(p, EVERY);
+  check("the path leads back to every item", true);
 });
 
 step("search looks through notes, and says where it found the words", async (p) => {
@@ -71,8 +87,8 @@ step("search looks through notes, and says where it found the words", async (p) 
   await waitText(p, "Found in Notes");
   check("a note is found, from any folder", (await rows(p)).join() === "Cabin", (await rows(p)).join());
   await clearSearch(p); await search(p, "bank");
-  await waitText(p, "Money");
-  check("an item in a folder is found by its title, with its folder shown", (await rows(p)).join() === "Bank");
+  await listIs(p, "Bank");
+  check("an item in a folder is found by its title, with its folder shown", (await pathOf(p, "Bank")) === "Money", await pathOf(p, "Bank"));
   await clearSearch(p); await search(p, "pw-Cabin");
   await waitText(p, "Nothing matches");
   check("a password is never searched", true);
@@ -107,11 +123,18 @@ step("filters and order", async (p) => {
   await p.click("button", "Clear filters");
   check("the order can be set", await setOrder(p, "title-desc"));
   await sleep(300);
-  check("the list follows the chosen order", (await rows(p)).join() === "Mail,Letters,Cabin", (await rows(p)).join());
+  check("the list follows the chosen order", (await rows(p)).join() === "Mail,Letters,Cabin,Broker,Bank", (await rows(p)).join());
   check("the core keeps the order", (await ok("device_get")).listSort === "title-desc");
   await setOrder(p, "title-asc"); await sleep(300);
-  check("the other way round", (await rows(p)).join() === "Cabin,Letters,Mail", (await rows(p)).join());
+  check("the other way round", (await rows(p)).join() === "Bank,Broker,Cabin,Letters,Mail", (await rows(p)).join());
   await p.click("button", "Done");
+  await p.click('button[aria-label^="Sort:"]');
+  await p.click("[role=menuitemcheckbox]", "Show headings");
+  await p.waitFor(`[...document.querySelectorAll('.list-heading')].map((h) => h.textContent).join() === 'B,C,L,M'`, { label: "letter headings" });
+  check("headings are the person's choice, and the core keeps it", (await ok("device_get")).listHeadings === true);
+  await p.click('button[aria-label^="Sort:"]');
+  await p.click("[role=menuitemcheckbox]", "Show headings");
+  await p.waitFor(`!document.querySelector('.list-heading')`, { label: "no headings" });
 });
 
 step("make a folder, move an item into it, remove the folder", async (p) => {
@@ -127,17 +150,17 @@ step("make a folder, move an item into it, remove the folder", async (p) => {
   await waitText(p, "Move “Mail”");
   await p.click("[role=dialog] button", "Clients");
   await noDialog(p);
-  await p.waitFor(`![...document.querySelectorAll('[data-item-row]')].some((r) => r.textContent.includes('Mail'))`, { label: "Mail to leave the top level" });
-  check("the item left the top level", !(await rows(p)).includes("Mail"));
+  await p.waitFor(`[...document.querySelectorAll('[data-item-row]')].some((r) => r.textContent.includes('Mail') && r.querySelector('[data-folder-path]'))`, { label: "Mail to show its folder" });
+  check("the item stays in the list and names its new folder", (await pathOf(p, "Mail")) === "Clients" && (await sorted(p)) === EVERY, await sorted(p));
   check("the core has it in the folder", (await items()).find((i) => i.title === "Mail").folder === "Clients");
   await p.click("[data-folder-row]", "Clients");
-  await waitText(p, "Mail");
+  await listIs(p, "Mail");
   await p.click('button[aria-label="Remove this folder"]');
   await waitText(p, "Remove folder");
   check("removing a folder says nothing is deleted", await has(p, "Nothing is deleted"));
   await p.click("[role=dialog] button", "Remove folder");
   await noDialog(p);
-  await waitText(p, "Mail");
+  await listIs(p, EVERY);
   check("what was inside moved up and the folder is gone", (await items()).find((i) => i.title === "Mail").folder === null && !(await ok("prefs_get")).folders.includes("Clients"));
 });
 

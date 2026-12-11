@@ -20,7 +20,8 @@ export interface Shortcut {
 
 export const SHORTCUTS: Shortcut[] = [
   { id: "help", group: "General", label: "Show keyboard shortcuts", combos: ["?", "mod+/", "F1"] },
-  { id: "search", group: "General", label: "Search items", combos: ["/", "mod+k"] },
+  { id: "palette", group: "General", label: "Find anything: items and commands", combos: ["mod+k"] },
+  { id: "search", group: "General", label: "Search items (Enter copies the password)", combos: ["/"] },
   { id: "new", group: "General", label: "New item", combos: ["n", "mod+n"] },
   { id: "scan", group: "General", label: "Scan a code or passkey", combos: ["s", "mod+shift+s"] },
   { id: "settings", group: "General", label: "Open settings", combos: ["mod+,", "g s"] },

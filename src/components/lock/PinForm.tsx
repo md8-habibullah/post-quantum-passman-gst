@@ -51,7 +51,7 @@ export function PinForm({ busyExternal, onUnlocked, onGone }: { busyExternal: bo
             <div className="relative">
               <TextInput id={id} ref={input} data-autofocus type={reveal ? "text" : "password"} autoComplete="off" value={pin} disabled={busy || busyExternal} invalid={invalid} aria-describedby={describedBy} onChange={(e) => setPin(e.target.value)} className="pr-11" mono={reveal} />
               <IconButton label={reveal ? "Hide PIN" : "Show PIN"} size="sm" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setReveal((r) => !r)}>
-                {reveal ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
+                {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </IconButton>
             </div>
           )}
@@ -59,7 +59,7 @@ export function PinForm({ busyExternal, onUnlocked, onGone }: { busyExternal: bo
         <Button type="submit" variant="key" block busy={busy} disabled={busy || busyExternal || !pin} className="mt-1 min-h-11">
           {busy ? "Checking" : "Open with PIN"}
         </Button>
-        <p className="-mt-1 text-center text-[0.86em] text-fog">Secrets and settings will still ask for your master password.</p>
+        <p className="-mt-1 text-center text-small text-fog">Secrets and settings will still ask for your master password.</p>
       </form>
     </div>
   );

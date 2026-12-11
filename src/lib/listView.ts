@@ -137,3 +137,25 @@ export function groupItems(items: readonly ItemSummary[], sort: ListSort, typeLa
   // The items arrive already sorted, so equal keys are next to each other and the headings come out in the sort's order.
   return out;
 }
+
+/**
+ * The items a few typed words point at, best first: those whose title starts with them, then those whose title holds them,
+ * then those found by anything else shown about them. The newest comes first inside each. Archived items are left out.
+ */
+export function rankItems(items: readonly ItemSummary[], query: string, limit: number): ItemSummary[] {
+  const q = query.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const rank = (i: ItemSummary) => {
+    const title = i.title.toLowerCase();
+    if (title.startsWith(q)) return 0;
+    return words.every((w) => title.includes(w)) ? 1 : 2;
+  };
+  return items
+    .filter((i) => {
+      if (i.archived) return false;
+      const hay = [i.title, i.subtitle ?? "", i.site ?? "", i.folder ?? "", ...i.tags].join("\n").toLowerCase();
+      return words.every((w) => hay.includes(w));
+    })
+    .sort((a, b) => (words.length ? rank(a) - rank(b) : 0) || b.updatedAt - a.updatedAt)
+    .slice(0, limit);
+}

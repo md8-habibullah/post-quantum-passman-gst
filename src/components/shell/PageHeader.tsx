@@ -18,8 +18,8 @@ export function PageHeader({ title, subtitle, back, actions }: { title: string; 
         </IconButton>
       )}
       <div className={`min-w-0 flex-1 ${compact ? "basis-40" : "basis-60"}`}>
-        <h2 className="font-display text-[1.45rem] leading-[1.2] font-semibold tracking-[-0.005em]">{title}</h2>
-        {subtitle && <p className="mt-1.5 max-w-[34rem] text-[0.93em] text-mist">{subtitle}</p>}
+        <h2 className="font-display text-title leading-[1.2] font-semibold tracking-[-0.005em]">{title}</h2>
+        {subtitle && <p className="mt-1.5 max-w-[34rem] text-mist">{subtitle}</p>}
       </div>
       <AccountBar className="-mr-1" />
       {actions}

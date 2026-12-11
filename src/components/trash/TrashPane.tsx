@@ -25,16 +25,16 @@ export function TrashList() {
     <section aria-label="Trash" className="flex min-h-0 flex-1 flex-col">
       <div className="px-4 pt-[calc(1rem+var(--safe-top))] pb-3 min-[720px]:pt-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-[1.45rem] leading-none font-semibold">Trash</h2>
+          <h2 className="font-display text-title leading-none font-semibold">Trash</h2>
           <AccountBar />
         </div>
-        <p className="mt-2 text-[0.93em] text-mist">Deleted items wait here until you restore them or delete them forever. Nothing is removed automatically.</p>
+        <p className="mt-2 text-mist">Deleted items wait here until you restore them or delete them forever. Nothing is removed automatically.</p>
         {(layout === "compact" || !sidebarOpen) && <div className="mt-3"><FilterChips /></div>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-28 min-[720px]:fade-bottom min-[720px]:pb-6">
         {trash.length === 0 ? (
           <div className="px-8 pt-14 text-center">
-            <p className="font-display text-xl">The trash is empty</p>
+            <p className="font-display text-heading">The trash is empty</p>
             <p className="mt-2 text-mist">Items you delete from your vault will appear here.</p>
           </div>
         ) : (
@@ -44,11 +44,11 @@ export function TrashList() {
               return (
                 <li key={t.id} role="presentation">
                   <button type="button" role="option" aria-selected={on} data-item-row data-item-id={t.id} onClick={() => select(t.id)} className={`pressable relative flex min-h-[3.75rem] w-full items-center gap-3 rounded-lg px-3 text-left pointer-coarse:min-h-[4.5rem] ${on ? "bg-raised shadow-e2" : "hover:bg-raised/60"}`}>
-                    {on && <motion.span layoutId="row-edge" aria-hidden className="absolute top-3 bottom-3 left-0 w-[3px] rounded-full bg-brass-ink" />}
+                    {on && <motion.span layoutId="row-edge" aria-hidden className="absolute top-3 bottom-3 left-0 w-[3px] rounded-full bg-accent-ink" />}
                     <Avatar title={t.title} size={38} dim />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-mist">{t.title}</span>
-                      <span className="block truncate text-[0.93em] text-fog">Deleted {relativeTime(t.deletedAt)}</span>
+                      <span className="block truncate text-fog">Deleted {relativeTime(t.deletedAt)}</span>
                     </span>
                   </button>
                 </li>
@@ -93,8 +93,8 @@ export function TrashDetail({ id, onBack }: { id: string; onBack?: () => void })
         )}
         <Avatar title={entry.title} size={56} dim />
         <div className="min-w-0">
-          <h2 className="font-display text-[1.65rem] leading-[1.15] font-semibold break-words text-mist">{entry.title}</h2>
-          <p className="mt-1 text-[0.93em] text-fog" title={exactTime(entry.deletedAt)}>Deleted {exactTime(entry.deletedAt)}</p>
+          <h2 className="font-display text-title leading-[1.15] font-semibold break-words text-mist">{entry.title}</h2>
+          <p className="mt-1 text-fog" title={exactTime(entry.deletedAt)}>Deleted {exactTime(entry.deletedAt)}</p>
         </div>
       </header>
 
@@ -202,15 +202,15 @@ function PurgeFlow({ id, title, open, onClose, onDone }: { id: string; title: st
         <div className="flex flex-col gap-4 pt-1">
           <p className="text-mist">This permanently erases the item, every earlier version and any attachments from this device. It cannot be undone, and nothing is kept in a hidden backup.</p>
           {planError ? (
-            <p role="alert" className="text-[0.93em] text-ember">{planError}</p>
+            <p role="alert" className="text-ember">{planError}</p>
           ) : plan ? (
-            <p className="rounded-lg bg-pane/70 px-4 py-3 text-[0.93em] shadow-e1">
+            <p className="rounded-lg bg-pane/70 px-4 py-3 shadow-e1">
               {plan.recent
                 ? <>Deleted {exactTime(plan.deletedAt)}, less than six months ago. To erase it you need your master password <strong className="font-semibold">and</strong> the answer to a sum. From {exactTime(plan.olderAt)} the master password alone is enough.</>
                 : <>Deleted {exactTime(plan.deletedAt)}, over six months ago. Your master password is all it takes.</>}
             </p>
           ) : (
-            <p className="text-[0.93em] text-fog" aria-busy>Checking how long it has been in the trash…</p>
+            <p className="text-fog" aria-busy>Checking how long it has been in the trash…</p>
           )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={close}>Cancel</Button>
@@ -227,7 +227,7 @@ function PurgeFlow({ id, title, open, onClose, onDone }: { id: string; title: st
               <p
                 aria-live="polite"
                 aria-label={plan?.sum ? `What is ${prettyEquation(plan.sum)}?` : "Making a sum"}
-                className="rounded-lg bg-pane/70 px-4 py-4 text-center font-display text-[1.35rem] leading-snug font-semibold tabular-nums text-balance break-words shadow-e1"
+                className="rounded-lg bg-pane/70 px-4 py-4 text-center font-display text-heading leading-snug font-semibold tabular-nums text-balance break-words shadow-e1"
               >
                 {plan?.sum ? <>{prettyEquation(plan.sum)} <span className="text-fog">= ?</span></> : <span className="text-fog">…</span>}
               </p>
@@ -238,7 +238,7 @@ function PurgeFlow({ id, title, open, onClose, onDone }: { id: string; title: st
               </Field>
             </div>
           )}
-          {planError && <p role="alert" className="text-[0.93em] text-ember">{planError}</p>}
+          {planError && <p role="alert" className="text-ember">{planError}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" onClick={() => setStep(1)} disabled={busy}>Back</Button>
             <Button type="submit" variant="danger" busy={busy} disabled={!plan || !password || (recent && !answer.trim())}>Delete forever</Button>

@@ -1,4 +1,4 @@
-import type { EditSession, ItemType } from "../backend";
+import type { DroppedFile, EditSession, ItemType } from "../backend";
 import { createStore } from "./store";
 
 /** What the item editor is currently doing. `new` starts with the type picker unless a type is given. */
@@ -37,15 +37,27 @@ export interface UiState {
   openFolders: string[];
   /** The whole folder section of the sidebar is folded away. */
   foldersHidden: boolean;
+  /** The accounts whose "not backed up yet" reminder was put away, until the app is next started. */
+  backupReminderOff: string[];
+  /** A file dropped on the window, waiting for the import screen to take it. */
+  droppedFile: DroppedFile | null;
+  /** The command palette (Ctrl+K). */
+  paletteOpen: boolean;
+  /** The group of item types in the sidebar is open. Folded at first, so the folders stay on screen. */
+  typesOpen: boolean;
 }
 
-export const ui = createStore<UiState>({ editor: null, scanner: null, folderDialog: null, lockIntent: null, shortcutsOpen: false, settingsPage: null, openFolders: [], foldersHidden: false });
+export const ui = createStore<UiState>({ editor: null, scanner: null, folderDialog: null, lockIntent: null, shortcutsOpen: false, settingsPage: null, openFolders: [], foldersHidden: false, typesOpen: false, paletteOpen: false, droppedFile: null, backupReminderOff: [] });
 
 export const openFolderDialog = (folderDialog: FolderDialog) => ui.set((s) => ({ ...s, folderDialog }));
 export const closeFolderDialog = () => ui.set((s) => ({ ...s, folderDialog: null }));
 
 export const setFolderOpen = (path: string, open: boolean) => ui.set((s) => ({ ...s, openFolders: open ? [...new Set([...s.openFolders, path])] : s.openFolders.filter((p) => p !== path) }));
 export const setFoldersHidden = (foldersHidden: boolean) => ui.set((s) => ({ ...s, foldersHidden }));
+export const setDroppedFile = (droppedFile: DroppedFile | null) => ui.set((s) => ({ ...s, droppedFile }));
+export const hideBackupReminder = (profileId: string) => ui.set((s) => ({ ...s, backupReminderOff: [...s.backupReminderOff, profileId] }));
+export const setTypesOpen = (typesOpen: boolean) => ui.set((s) => ({ ...s, typesOpen }));
+export const setPaletteOpen = (paletteOpen: boolean) => { if (ui.get().paletteOpen !== paletteOpen) ui.set((s) => ({ ...s, paletteOpen })); };
 
 export const setShortcutsOpen = (shortcutsOpen: boolean) => ui.set((s) => ({ ...s, shortcutsOpen }));
 export const setSettingsPage = (settingsPage: SettingsPageId | null) => ui.set((s) => ({ ...s, settingsPage }));

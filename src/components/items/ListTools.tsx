@@ -13,8 +13,8 @@ import { TYPE_META, TYPE_ORDER } from "./typeMeta";
 export function OldVersionsTick() {
   const on = useStore(app, (s) => s.includeOld);
   return (
-    <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-[0.93em] text-mist pointer-coarse:min-h-11">
-      <input type="checkbox" checked={on} onChange={(e) => setIncludeOld(e.target.checked)} className="size-4.5 shrink-0 accent-[var(--color-brass-ink)] pointer-coarse:size-5.5" />
+    <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-mist pointer-coarse:min-h-11">
+      <input type="checkbox" checked={on} onChange={(e) => setIncludeOld(e.target.checked)} className="size-4.5 shrink-0 accent-[var(--color-accent-ink)] pointer-coarse:size-5.5" />
       Include earlier versions
     </label>
   );
@@ -31,10 +31,10 @@ export function SortButton() {
   ];
   return (
     <>
-      <button type="button" aria-haspopup="menu" aria-label={`Sort: ${SORT_LABEL[sort]}`} onClick={(e) => setMenu(menuAnchor(e.currentTarget))} className="pressable -mr-1.5 inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-[0.86em] font-medium text-mist hover:bg-raised/60 hover:text-frost pointer-coarse:min-h-11">
-        <ArrowDownUp className="size-3.5" aria-hidden />
+      <button type="button" aria-haspopup="menu" aria-label={`Sort: ${SORT_LABEL[sort]}`} onClick={(e) => setMenu(menuAnchor(e.currentTarget))} className="pressable -mr-1.5 inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-small font-medium text-mist hover:bg-raised/60 hover:text-frost pointer-coarse:min-h-11">
+        <ArrowDownUp className="size-4" aria-hidden />
         {SORT_LABEL[sort]}
-        <ChevronDown className="size-3.5" aria-hidden />
+        <ChevronDown className="size-4" aria-hidden />
       </button>
       {menu && <ActionMenu anchor={menu} title="Sort the list" label="Sort the list" entries={entries} onClose={() => setMenu(null)} />}
     </>
@@ -53,8 +53,8 @@ function ToggleRow({ label, hint, on, onChange }: { label: string; hint?: string
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
-        <p className="text-[0.95em]">{label}</p>
-        {hint && <p className="text-[0.86em] text-fog">{hint}</p>}
+        <p >{label}</p>
+        {hint && <p className="text-small text-fog">{hint}</p>}
       </div>
       <Switch checked={on} onChange={onChange} label={label} />
     </div>
@@ -86,14 +86,14 @@ export function ListTools({ onClose }: { onClose: () => void }) {
       </Field>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-[0.86em] font-medium text-mist">Type</legend>
+        <legend className="mb-1.5 text-small font-medium text-mist">Type</legend>
         <div className="flex flex-wrap gap-2">
           {TYPE_ORDER.map((t) => {
             const on = filters.types.includes(t);
             const Icon = TYPE_META[t].icon;
             return (
-              <button key={t} type="button" aria-pressed={on} onClick={() => toggleType(t)} className={`pressable inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-[0.93em] font-medium pointer-coarse:min-h-11 ${on ? "border-brass-ink/60 bg-brass/15 text-brass-ink-hi" : "border-hairline bg-raised text-mist"}`}>
-                <Icon className="size-3.5" aria-hidden />
+              <button key={t} type="button" aria-pressed={on} onClick={() => toggleType(t)} className={`pressable inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 font-medium pointer-coarse:min-h-11 ${on ? "border-accent-ink/60 bg-accent/15 text-accent-ink-hi" : "border-hairline bg-raised text-mist"}`}>
+                <Icon className="size-4" aria-hidden />
                 {TYPE_LABEL[t]}
               </button>
             );
@@ -126,7 +126,7 @@ export function ListTools({ onClose }: { onClose: () => void }) {
       </div>
 
       <fieldset>
-        <legend className="mb-1.5 text-[0.86em] font-medium text-mist">Number of versions</legend>
+        <legend className="mb-1.5 text-small font-medium text-mist">Number of versions</legend>
         <div className="grid grid-cols-2 gap-3">
           <Field label="At least">
             {({ id, describedBy, invalid }) => (
@@ -139,7 +139,7 @@ export function ListTools({ onClose }: { onClose: () => void }) {
             )}
           </Field>
         </div>
-        {badRange && <p role="alert" className="mt-1.5 text-[0.86em] text-ember">“At least” is higher than “At most”, so nothing can match.</p>}
+        {badRange && <p role="alert" className="mt-1.5 text-small text-ember">“At least” is higher than “At most”, so nothing can match.</p>}
       </fieldset>
 
       <div className="flex items-center justify-between gap-3 border-t border-hairline pt-3">

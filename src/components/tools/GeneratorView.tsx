@@ -7,13 +7,13 @@ import { PageBody, PageHeader } from "../shell/PageHeader";
 export function GeneratorView() {
   return (
     <PageBody>
-      <PageHeader title="Generator" subtitle="Random passwords made on this device from your system's secure random source. A password is never saved. Your last settings are, inside your encrypted vault, and follow it to every device you sync." />
+      <PageHeader title="Generator" subtitle="Passwords and passphrases are made on this device and never saved. Your last settings travel inside your encrypted vault to every device you sync." />
       <PasswordGenerator
         actionLabel="Copy password"
         onUse={async (pw) => {
           const clear = app.get().clipboardClear;
           try {
-            await copyText(pw, clear);
+            await copyText(pw, true);
             pushToast({ kind: "success", text: `Password copied. The clipboard clears in ${clear} seconds.` });
           } catch {
             pushToast({ kind: "error", text: "Copying was blocked. Select the password and copy it by hand." });

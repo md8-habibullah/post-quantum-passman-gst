@@ -5,7 +5,7 @@
 use super::*;
 use crate::crypto::{envelope, now_millis, KeyPurpose};
 use crate::storage::backup::dbops;
-use crate::storage::backup::prefs::{GeneratorPrefs, Prefs, PREFS_ID};
+use crate::storage::backup::prefs::{GeneratorPrefs, PassphrasePrefs, Prefs, PREFS_ID};
 use crate::storage::backup::PREFS_META;
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -18,6 +18,7 @@ fn gen(length: u32) -> GeneratorPrefs {
         digits: true,
         symbols: false,
         avoid_ambiguous: true,
+        passphrase: None,
     }
 }
 
@@ -118,6 +119,59 @@ fn a_setting_the_generator_cannot_use_is_refused_and_changes_nothing() {
     // the limits themselves are fine
     fx.app.prefs_set_generator(gen(4)).unwrap();
     fx.app.prefs_set_generator(gen(128)).unwrap();
+}
+
+fn words(on: bool, count: u32) -> PassphrasePrefs {
+    PassphrasePrefs {
+        on,
+        words: count,
+        separator: "-".into(),
+        capitalize: true,
+        number: false,
+    }
+}
+
+#[test]
+fn passphrase_choices_are_kept_beside_the_generator_settings() {
+    let fx = Fx::with_target(manual());
+    let with = |p| GeneratorPrefs {
+        passphrase: Some(p),
+        ..gen(20)
+    };
+    fx.app.prefs_set_generator(with(words(true, 6))).unwrap();
+    assert_eq!(saved(&fx), Some(with(words(true, 6))));
+    // A key of their own: a build that knows only the generator's settings carries it through.
+    let stored = fx.app.test_session().test_vault(|v| v.prefs());
+    assert_eq!(stored.generator, Some(gen(20)));
+    assert_eq!(stored.passphrase, Some(words(true, 6)));
+    // A save that says nothing about passphrases leaves them as they are.
+    fx.app.prefs_set_generator(gen(24)).unwrap();
+    assert_eq!(saved(&fx).unwrap().passphrase, Some(words(true, 6)));
+
+    let before = local_b64(&fx);
+    let spaced = PassphrasePrefs {
+        separator: "+".into(),
+        ..words(true, 5)
+    };
+    for bad in [with(words(true, 2)), with(words(true, 13)), with(spaced)] {
+        assert_eq!(code(fx.app.prefs_set_generator(bad)), "invalid_input");
+    }
+    assert_eq!(local_b64(&fx), before);
+
+    // In passphrase mode no character type is needed.
+    let none = GeneratorPrefs {
+        lower: false,
+        upper: false,
+        digits: false,
+        ..with(words(true, 4))
+    };
+    fx.app.prefs_set_generator(none.clone()).unwrap();
+    assert_eq!(saved(&fx), Some(none.clone()));
+    let off = GeneratorPrefs {
+        passphrase: Some(words(false, 4)),
+        ..none
+    };
+    assert_eq!(code(fx.app.prefs_set_generator(off)), "invalid_input");
 }
 
 #[test]
@@ -343,7 +397,8 @@ fn settings_written_by_a_newer_app_are_left_alone_and_their_extra_fields_survive
             upper: true,
             digits: true,
             symbols: true,
-            avoid_ambiguous: false
+            avoid_ambiguous: false,
+            passphrase: None
         })
     );
     assert_eq!(version_of_blob(&local_bytes(&fx)), version);

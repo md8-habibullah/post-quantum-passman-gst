@@ -11,14 +11,14 @@ export function RemovedScreen() {
     <main className="grid min-h-dvh place-items-center px-6 py-10">
       <div className="surface-float flex max-w-md flex-col gap-4 rounded-xl p-7">
         <CircleCheck className="size-8 text-verdigris" aria-hidden />
-        <h1 className="font-display text-2xl leading-tight font-semibold">Everything is removed</h1>
+        <h1 className="font-display text-title leading-tight font-semibold">Everything is removed</h1>
         <p role="status" className="text-mist">
-          Every vault, setting and cache that Hexis kept on this {phone ? "phone" : "device"} is gone. Nothing is left to clean up. Backups in your S3 buckets were not touched.
+          Every vault, setting and cache that Hexis kept on this {phone ? "phone" : "device"} is gone. Nothing is left to clean up. Your backups were not touched.
         </p>
         {phone ? (
           <p>Now uninstall Hexis: press and hold its icon, choose App info, then Uninstall. If you open it again first, it starts like a fresh install and makes new files.</p>
         ) : (
-          <p>Hexis is closing. Now uninstall it the way you installed it: with your package manager, or with the installer and <span className="font-mono text-[0.92em] whitespace-nowrap">--uninstall</span>. Starting it again before that begins like a fresh install and makes new files.</p>
+          <p>Hexis is closing. Now uninstall it the way you installed it: with your package manager, or with the installer and <span className="font-mono whitespace-nowrap">--uninstall</span>. Starting it again before that begins like a fresh install and makes new files.</p>
         )}
       </div>
     </main>

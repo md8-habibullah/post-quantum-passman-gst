@@ -120,6 +120,8 @@ PROVIDER_PACKAGE = "dev.habibullah.hexis.provider"
 PROVIDER_SERVICE = PROVIDER_PACKAGE + ".HexisCredentialProviderService"
 PROVIDER_ACTIVITY = PROVIDER_PACKAGE + ".PasskeyActivity"
 PROVIDER_KOTLIN = ("ProviderNative.kt", "HexisCredentialProviderService.kt", "PasskeyActivity.kt", "ProviderPlugin.kt")
+# Copying with the "sensitive" mark; src-tauri/src/clipboard.rs registers the plugin by this package and class name.
+CLIPBOARD_PACKAGE = "dev.habibullah.hexis.clipboard"
 PROVIDER_XML_NAME = "hexis_credential_provider"
 PROVIDER_THEME = "Theme.Hexis.PasskeySheet"
 PROVIDER_ALLOWLIST_RES = "hexis_privileged_apps"  # res/raw/<name>.json, read by HexisCredentialProviderService.kt
@@ -954,6 +956,9 @@ def build_plan(project: Path, repo: Path, presets_file: Path, assets: Path, pack
     kt_dir = sources[0].parent if sources else layout.java_root.joinpath(*ns.split("."))
     aliases = ["AliasOriginal"] + [alias_name(p.id) for p in presets]
     plan_text_file(plan, project, kt_dir / "DisguisePlugin.kt", kotlin_source(ns, aliases), "the Kotlin plugin DisguisePlugin")
+
+    clipboard_dir = layout.java_root.joinpath(*CLIPBOARD_PACKAGE.split("."))
+    plan_text_file(plan, project, clipboard_dir / "ClipboardPlugin.kt", android_file(repo, "ClipboardPlugin.kt"), "the clipboard plugin")
 
     # The activity (Back goes to the background, the page shrinks for the keyboard) and the R8 keep rules (without them
     # the release APK crashes the app on the first camera frame). See the two files for the reasons.

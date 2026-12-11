@@ -1,4 +1,4 @@
-import { Archive, CloudUpload, Files, Fingerprint, Image, KeyRound, CreditCard, Settings, StickyNote, Star, Terminal, Timer, Trash2, Vault, Wand2, type LucideIcon } from "lucide-react";
+import { Archive, Files, Fingerprint, Image, KeyRound, CreditCard, Settings, StickyNote, Star, Terminal, Timer, Trash2, Vault, Wand2, type LucideIcon } from "lucide-react";
 import type { ItemType } from "../../backend";
 import type { Filter } from "../../state/app";
 
@@ -8,48 +8,40 @@ export interface NavEntry {
   icon: LucideIcon;
 }
 
-/** Sidebar groups, top to bottom. A hairline separates the groups. */
-export const NAV_GROUPS: NavEntry[][] = [
-  [
-    { filter: "all", label: "All items", icon: Vault },
-    { filter: "logins", label: "Logins", icon: KeyRound },
-    { filter: "notes", label: "Notes", icon: StickyNote },
-    { filter: "identities", label: "Identities", icon: Fingerprint },
-    { filter: "cards", label: "Cards", icon: CreditCard },
-    { filter: "ssh", label: "SSH keys", icon: Terminal },
-    { filter: "media", label: "Media", icon: Image },
-    { filter: "files", label: "Files", icon: Files },
-  ],
-  [
-    { filter: "codes", label: "Codes", icon: Timer },
-    { filter: "favorites", label: "Favorites", icon: Star },
-    { filter: "archive", label: "Archive", icon: Archive },
-    { filter: "trash", label: "Trash", icon: Trash2 },
-  ],
-  [
-    { filter: "generator", label: "Generator", icon: Wand2 },
-    { filter: "backup", label: "Backup", icon: CloudUpload },
-  ],
-  [{ filter: "settings", label: "Settings", icon: Settings }],
+/** The sidebar, top to bottom: everything, then the kinds of item folded into one group, so the folders stay on screen. */
+export const ALL_ITEMS: NavEntry = { filter: "all", label: "All items", icon: Vault };
+
+export const TYPE_NAV: NavEntry[] = [
+  { filter: "logins", label: "Logins", icon: KeyRound },
+  { filter: "notes", label: "Notes", icon: StickyNote },
+  { filter: "identities", label: "Identities", icon: Fingerprint },
+  { filter: "cards", label: "Cards", icon: CreditCard },
+  { filter: "ssh", label: "SSH keys", icon: Terminal },
+  { filter: "media", label: "Media", icon: Image },
+  { filter: "files", label: "Files", icon: Files },
+];
+
+export const LIST_NAV: NavEntry[] = [
+  { filter: "codes", label: "Codes", icon: Timer },
+  { filter: "favorites", label: "Favorites", icon: Star },
+  { filter: "archive", label: "Archive", icon: Archive },
+  { filter: "trash", label: "Trash", icon: Trash2 },
+];
+
+/** Under the folders. Backup is not here: it is reached from Settings, and from the status card at the foot of the sidebar. */
+export const TOOL_NAV: NavEntry[] = [
+  { filter: "generator", label: "Generator", icon: Wand2 },
+  { filter: "settings", label: "Settings", icon: Settings },
 ];
 
 /** The icon rail (medium layout) shows the places people go most; the rest sit in the list pane's type chips. */
 export const RAIL: NavEntry[][] = [
-  [
-    { filter: "all", label: "All items", icon: Vault },
-    { filter: "codes", label: "Codes", icon: Timer },
-    { filter: "archive", label: "Archive", icon: Archive },
-    { filter: "trash", label: "Trash", icon: Trash2 },
-  ],
-  [
-    { filter: "generator", label: "Generator", icon: Wand2 },
-    { filter: "backup", label: "Backup", icon: CloudUpload },
-  ],
-  [{ filter: "settings", label: "Settings", icon: Settings }],
+  [ALL_ITEMS, ...LIST_NAV.filter((n) => n.filter !== "favorites")],
+  TOOL_NAV,
 ];
 
-/** Import and Export are reached through Settings, so in the sidebar and the rail "Settings" is the place that is lit. */
-export const navPlace = (f: Filter): Filter => (f === "import" || f === "export" ? "settings" : f);
+/** Import, Export and Backup are reached through Settings, so in the sidebar and the rail "Settings" is the place that is lit. */
+export const navPlace = (f: Filter): Filter => (f === "import" || f === "export" || f === "backup" ? "settings" : f);
 
 export const TITLE: Record<Filter, string> = {
   all: "All items",

@@ -1,12 +1,10 @@
 // The keyboard handler. It reads lib/shortcuts.ts for what a key means and does the matching thing here.
 // Installed once by the Shell while a vault is open.
-import { copyText } from "../../lib/clipboard";
 import { CHORD_MS, isMacPlatform, matchKey } from "../../lib/shortcuts";
-import { app, be, lockApp, lockVault, pushToast, select, setFilter, visibleList, type Filter } from "../../state/app";
+import { app, lockApp, lockVault, pushToast, select, setFilter, visibleList, type Filter } from "../../state/app";
 import { handleBack } from "../../state/back";
-import { openNewItem, openScanner, setSettingsPage, setShortcutsOpen, ui } from "../../state/ui";
-import { cloneItem, copyQuick, editItem, launch, QUICK_COPY, setArchived, trashItem, type Target } from "../items/actions";
-import { withItemPassword } from "../reprompt/Reprompt";
+import { openNewItem, openScanner, setPaletteOpen, setSettingsPage, setShortcutsOpen, ui } from "../../state/ui";
+import { cloneItem, copyCode, copyQuick, editItem, launch, QUICK_COPY, setArchived, trashItem, type Target } from "../items/actions";
 import { FILTER_TYPE, ITEM_FILTERS } from "./nav";
 
 const GO: Record<string, Filter> = {
@@ -47,18 +45,6 @@ export function openSettings(page: Parameters<typeof setSettingsPage>[0] = null)
   setFilter("settings");
 }
 
-async function copyCode(t: Target) {
-  if (!app.get().items.find((i) => i.id === t.id)?.hasTotp) return void pushToast({ kind: "info", text: `“${t.title}” has no one-time code.` });
-  try {
-    const now = await withItemPassword({ reason: `Copy the one-time code for “${t.title}”.`, confirmLabel: "Copy", run: (pw) => be().totpNow(t.id, pw) });
-    if (!now) return;
-    await copyText(now.code);
-    pushToast({ kind: "success", text: `Code for ${t.title} copied.` });
-  } catch {
-    pushToast({ kind: "error", text: "Could not copy the code." });
-  }
-}
-
 function step(dir: 1 | -1) {
   const { filter, trash, selectedId } = app.get();
   if (document.querySelector("[data-compact-detail]")) return;
@@ -70,8 +56,15 @@ function step(dir: 1 | -1) {
   window.requestAnimationFrame(() => document.querySelector(`[data-item-row][data-item-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" }));
 }
 
-function run(id: string) {
+/** Does what one shortcut does. The command palette uses it too, so both always mean the same thing. */
+export function runShortcut(id: string) {
   const { filter, profile, gate } = app.get();
+  if (id === "palette") {
+    // never on top of a dialog: a command could throw away what is being typed in it
+    if (ui.get().paletteOpen) return setPaletteOpen(false);
+    return modalOpen() ? undefined : setPaletteOpen(true);
+  }
+  setPaletteOpen(false);
   if (id in GO) return setFilter(GO[id]!);
   switch (id) {
     case "help": return setShortcutsOpen(!ui.get().shortcutsOpen);
@@ -143,7 +136,7 @@ export function installShortcuts(): () => void {
     if (e.repeat && hit.id !== "next" && hit.id !== "prev") return;
     e.preventDefault();
     clear();
-    run(hit.id);
+    runShortcut(hit.id);
   };
   window.addEventListener("keydown", onKey);
   return () => { window.removeEventListener("keydown", onKey); clear(); };

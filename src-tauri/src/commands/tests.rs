@@ -1344,6 +1344,48 @@ fn edit_password_over_ipc(h: &Harness, id: &str, password: &str) {
         }),
     );
 }
+#[test]
+fn the_backup_kinds_and_the_folder_dialog_over_real_ipc() {
+    let h = harness();
+    signed_in(&h);
+
+    // a folder: only what the dialog answered with; the page sends back what it was given
+    assert_eq!(h.ok("backup_pick_folder", json!({})), Value::Null);
+    let disk = tempfile::tempdir().unwrap();
+    let typed = disk.path().to_str().unwrap();
+    let folder = |path: &str| json!({"input": {"kind": "folder", "name": "Disk", "endpoint": path, "master": true}});
+    assert_eq!(h.err_code("backup_add", folder(typed)), "invalid_input");
+    h.picker.queue_folder(disk.path().to_path_buf());
+    let path = h.ok("backup_pick_folder", json!({}));
+    let added = h.ok("backup_add", folder(path.as_str().unwrap()));
+    assert_eq!(added["kind"], "folder", "{added}");
+    assert_eq!(added["hasSecret"], false);
+    assert_eq!(added["shareInMaster"], false);
+    assert_eq!(added["endpoint"], path);
+
+    // WebDAV sends no bucket, region or path style (the in-memory factory stands in for the server)
+    let dav = h.ok(
+        "backup_add",
+        json!({"input": {
+            "kind": "webdav", "name": "Cloud", "endpoint": "https://dav.example.com/files/me",
+            "accessKeyId": "me", "secretAccessKey": SECRET, "prefix": "hexis/"
+        }}),
+    );
+    assert_eq!(dav["kind"], "webdav", "{dav}");
+    assert_eq!(dav["accessKeyId"], "me");
+    assert!(!dav.to_string().contains(SECRET), "{dav}");
+
+    // a target without a kind is S3, as an older page would send it
+    let plain = h.ok("backup_add", json!({"input": target_args("Plain", "bkt")}));
+    assert_eq!(plain["kind"], "s3");
+    assert!(h
+        .call(
+            "backup_add",
+            json!({"input": {"kind": "ftp", "name": "No"}})
+        )
+        .is_err());
+}
+
 mod device_ipc;
 mod folder_ipc;
 mod gate_ipc;

@@ -36,7 +36,7 @@ if [ "$mode" = "--e2e" ] || [ "$mode" = "--e2e-only" ]; then
   # and E2E_BIN pointing at the shim built with `cargo build --example e2e_server` (target/debug/examples/e2e_server).
   export SP="${SP:-/tmp/hexis-e2e}"; mkdir -p "$SP/shots2"
   export E2E_BIN="${E2E_BIN:-$ROOT/src-tauri/target/debug/examples/e2e_server}"
-  for t in run theme-ui editor-ui account-pin scan-ui provider-ui bridge-ui real-scan real-bridge real-gate real-uninstall real-drive real-import real-lists real-pin real-disguise real-backup real-sync; do
+  for t in run theme-ui editor-ui account-pin scan-ui provider-ui bridge-ui real-scan real-bridge real-gate real-uninstall real-drive real-import real-lists real-pin real-disguise real-backup real-kinds real-sync; do
     [ -f "e2e/$t.mjs" ] && step "e2e: $t" node "e2e/$t.mjs"
   done
   # Firefox, with the extension as a temporary add-on. Needs a firefox that can start the native host (not a snap). CI does not run it

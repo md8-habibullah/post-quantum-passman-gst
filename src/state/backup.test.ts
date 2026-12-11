@@ -6,7 +6,7 @@ const health = (state: HealthState, queued = 0, over: Partial<TargetHealth> = {}
   state, queued, lastSuccessAt: state === "untested" ? null : 1000, lastCheckedAt: state === "untested" ? null : 1000, lastError: null, conditionalWrites: "strong", ...over,
 });
 const target = (h: TargetHealth, over: Partial<BackupTargetView> = {}): BackupTargetView => ({
-  id: "t1", name: "Bucket", endpoint: null, region: "auto", bucket: "b", prefix: "", accessKeyId: "k", hasSecret: true, pathStyle: false, enabled: true, master: true, shareInMaster: true, health: h, ...over,
+  id: "t1", kind: "s3", name: "Bucket", endpoint: null, region: "auto", bucket: "b", prefix: "", accessKeyId: "k", hasSecret: true, pathStyle: false, enabled: true, master: true, shareInMaster: true, health: h, ...over,
 });
 
 describe("what a backup row says", () => {

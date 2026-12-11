@@ -108,7 +108,7 @@ export function formatBytes(n: number): string {
 }
 
 const NAMES: Record<string, string> = {
-  title: "Title", favorite: "Favorite", reprompt: "Ask for master password", folder: "Folder", tags: "Tags", customFields: "Custom fields",
+  title: "Title", favorite: "Favorite", reprompt: "Ask for master password", folder: "Folder", icon: "Icon", tags: "Tags", customFields: "Custom fields",
 };
 for (const specs of Object.values(FIELD_SCHEMA)) for (const s of specs) NAMES[s.key] = s.label;
 

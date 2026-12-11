@@ -87,6 +87,8 @@ export interface AppState {
   generator: GenOptions;
   /** Last value of the core's pull counter. When it moves, a pull from the backup changed local data and the lists reload. */
   syncRevision: number;
+  /** The backup showed older data than before: the items concerned (`VaultStatus.remoteOld`), or `null` when it did not. */
+  backupOld: number | null;
   /** The open vault was opened with the account PIN: secrets and settings ask for the master password (`elevate` lifts it). */
   limited: boolean;
 }
@@ -113,6 +115,7 @@ export const app = createStore<AppState>({
   searchOnOpen: false,
   toasts: [],
   syncRevision: 0,
+  backupOld: null,
   generator: { ...DEFAULT_GEN },
   clipboardClear: 30,
   limited: false,
@@ -141,7 +144,7 @@ export function be(): Backend {
 
 const EMPTY_VAULT: Partial<AppState> = {
   items: [], trash: [], folders: [], folder: null, selectedId: null, query: "", filters: NO_FILTERS, includeOld: false, deep: null, filter: "all",
-  toasts: [], justUnlocked: false, searchOnOpen: false, generator: { ...DEFAULT_GEN }, limited: false,
+  toasts: [], justUnlocked: false, searchOnOpen: false, generator: { ...DEFAULT_GEN }, backupOld: null, limited: false,
 };
 
 /** Re-reads the account list and decides which lock-screen view to start from. No vault at all: make the built-in one. */
@@ -568,6 +571,17 @@ export async function syncAfterCoreLock(): Promise<boolean> {
     });
   }
   remoteDamagedShown = bad;
+  // A backup that went back in time: nothing local changes, but the person should know. Said once; the Backup page keeps it.
+  const old = status.remoteOld ?? null;
+  if (old !== null && app.get().backupOld === null) {
+    pushToast({
+      kind: "error",
+      ttlMs: 15_000,
+      text: "Your backup is showing older data than before. Nothing on this device was changed.",
+      action: { label: "See", run: () => setFilter("backup") },
+    });
+  }
+  if (old !== app.get().backupOld) patch({ backupOld: old });
   return status.reconciling === true;
 }
 

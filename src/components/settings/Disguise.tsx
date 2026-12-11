@@ -39,17 +39,17 @@ export function DisguiseGroup({ heading = true }: { heading?: boolean }) {
     <section aria-label="App icon and name" className="flex flex-col gap-2">
       {heading && <h3 className="px-1 font-semibold">App icon and name</h3>}
       <div className="surface flex flex-col gap-5 rounded-lg p-4">
-        <p className="text-[0.93em] text-mist">Change how the app looks in your launcher and on its own screens, so it does not announce what it is. The name is shown as <span className="font-medium text-frost">{view.appliedName}</span>.</p>
+        <p className="text-mist">Change how the app looks in your launcher and on its own screens, so it does not announce what it is. The name is shown as <span className="font-medium text-frost">{view.appliedName}</span>.</p>
 
         <div role="radiogroup" aria-label="Icon" className="flex flex-wrap gap-2">
-          <button type="button" role="radio" aria-checked={view.presetId === null} disabled={busy} onClick={() => void save({ ...input, presetId: null })} className={`${tile} ${view.presetId === null ? "bg-raised ring-2 ring-brass-ink" : "hover:bg-raised/60"}`}>
+          <button type="button" role="radio" aria-checked={view.presetId === null} disabled={busy} onClick={() => void save({ ...input, presetId: null })} className={`${tile} ${view.presetId === null ? "bg-raised ring-2 ring-accent-ink" : "hover:bg-raised/60"}`}>
             <span className="grid size-14 place-items-center rounded-[22%] bg-pane"><VaultMark size={34} /></span>
-            <span className="text-[0.86em]">{label(ORIGINAL_NAME)}</span>
+            <span className="text-small">{label(ORIGINAL_NAME)}</span>
           </button>
           {DISGUISES.map((d) => (
-            <button key={d.id} type="button" role="radio" aria-checked={view.presetId === d.id} disabled={busy} onClick={() => void save({ ...input, presetId: d.id })} title={d.description} className={`${tile} ${view.presetId === d.id ? "bg-raised ring-2 ring-brass-ink" : "hover:bg-raised/60"}`}>
+            <button key={d.id} type="button" role="radio" aria-checked={view.presetId === d.id} disabled={busy} onClick={() => void save({ ...input, presetId: d.id })} title={d.description} className={`${tile} ${view.presetId === d.id ? "bg-raised ring-2 ring-accent-ink" : "hover:bg-raised/60"}`}>
               <img src={disguiseTile(d.id)} alt="" width={56} height={56} className="size-14" draggable={false} />
-              <span className="text-[0.86em]">{label(d.name)}</span>
+              <span className="text-small">{label(d.name)}</span>
             </button>
           ))}
         </div>
@@ -57,7 +57,7 @@ export function DisguiseGroup({ heading = true }: { heading?: boolean }) {
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="font-medium">Show names in lower case</p>
-            <p className="text-[0.93em] text-mist">{label("Kerf")}, {label("Kovren")}: the same name, written quietly.</p>
+            <p className="text-mist">{label("Kerf")}, {label("Kovren")}: the same name, written quietly.</p>
           </div>
           <Switch label="Lower-case names" checked={view.lowercase} onChange={(v) => void save({ ...input, lowercase: v })} />
         </div>
@@ -71,7 +71,7 @@ export function DisguiseGroup({ heading = true }: { heading?: boolean }) {
             <Button type="submit" variant="key" busy={busy} disabled={!customDirty}>Apply name</Button>
           </div>
         </form>
-        {view.note && <p className="text-[0.86em] text-fog">{view.note}</p>}
+        {view.note && <p className="text-small text-fog">{view.note}</p>}
       </div>
     </section>
   );

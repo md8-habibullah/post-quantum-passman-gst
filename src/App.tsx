@@ -54,9 +54,9 @@ function Failed({ message }: { message: string | null }) {
   return (
     <main className="grid min-h-dvh place-items-center px-6">
       <div className="surface-float max-w-md rounded-xl p-7 text-center">
-        <h1 className="font-display text-2xl font-semibold">{name} could not start</h1>
+        <h1 className="font-display text-title font-semibold">{name} could not start</h1>
         <p className="mt-3 text-mist">{message ?? "The secure core did not respond."}</p>
-        <p className="mt-2 text-[0.93em] text-fog">Your vault files were not touched. Close and reopen the app; if this keeps happening, check the logs.</p>
+        <p className="mt-2 text-fog">Your vault files were not touched. Close and reopen the app; if this keeps happening, check the logs.</p>
       </div>
     </main>
   );

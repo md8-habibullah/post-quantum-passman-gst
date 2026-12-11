@@ -13,6 +13,12 @@ use zeroize::Zeroize;
 
 pub const SCHEMA: u32 = 1;
 
+/// The icon a person chose for an item, in place of its website's: a small PNG as base64. It is kept among the fields,
+/// not as a key of its own, so that an older build can still open the item (it refuses a payload with a key it does not
+/// know, but only looks up the fields its schema names). It is not part of any type's schema: never shown as a field,
+/// searched or exported.
+pub const ICON_KEY: &str = "icon";
+
 pub const MAX_TITLE_CHARS: usize = 256;
 pub const MAX_FIELD_BYTES: usize = 64 * 1024;
 pub const MAX_TAGS: usize = 32;
@@ -345,7 +351,7 @@ impl ItemDraft {
 
         let mut total = self.title.len();
         for (key, value) in &self.fields {
-            if self.item_type.spec(key).is_none() {
+            if key != ICON_KEY && self.item_type.spec(key).is_none() {
                 return Err(StorageError::invalid(format!(
                     "Unknown field \"{}\" for this item type.",
                     echo(key)
@@ -359,6 +365,15 @@ impl ItemDraft {
             total += key.len() + value.len();
         }
         self.fields.retain(|_, v| !v.is_empty());
+
+        // whatever the screen sent, what is kept is a picture made here
+        if let Some(v) = self.fields.get_mut(ICON_KEY) {
+            *v = crate::icons::item_icon(v).ok_or_else(|| {
+                StorageError::invalid(
+                    "That file is not a picture Hexis can read. Use a PNG or JPEG.",
+                )
+            })?;
+        }
 
         // several web addresses live in the one `url` field, a line each: tidy them like tags
         if let Some(v) = self.fields.get("url") {
@@ -577,7 +592,7 @@ impl ItemDraft {
 }
 
 /// Names of what differs between two drafts of the same type, never values.
-/// Order: title, favorite, reprompt, tags, folder, field keys in schema order, customFields.
+/// Order: title, favorite, reprompt, tags, folder, icon, field keys in schema order, customFields.
 pub fn changed_fields(old: &ItemDraft, new: &ItemDraft) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if old.title != new.title {
@@ -594,6 +609,9 @@ pub fn changed_fields(old: &ItemDraft, new: &ItemDraft) -> Vec<String> {
     }
     if old.folder != new.folder {
         out.push("folder".into());
+    }
+    if old.fields.get(ICON_KEY) != new.fields.get(ICON_KEY) {
+        out.push(ICON_KEY.into());
     }
     for s in new.item_type.schema() {
         // `username`, then `username#2` …: the stored keys of both sides, lowest number first
@@ -818,6 +836,7 @@ impl ItemPayload {
                 .fields
                 .get("url")
                 .and_then(|u| crate::icons::site_of(u)),
+            icon: self.icon_url(),
         }
     }
 
@@ -879,7 +898,12 @@ impl ItemPayload {
             updated_at: self.updated_at,
             version,
             changed_elsewhere: false,
+            icon: self.icon_url(),
         }
+    }
+
+    fn icon_url(&self) -> Option<String> {
+        self.fields.get(ICON_KEY).map(|v| crate::icons::data_url(v))
     }
 }
 
@@ -991,6 +1015,9 @@ pub struct ItemSummary {
     /// The website of its first address, when an icon can be asked from it (`crate::icons::site_of`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
+    /// The icon its owner chose, as a `data:` address. It wins over the website's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1043,6 +1070,9 @@ pub struct ItemView {
     /// another device") waiting to be looked at. Cleared by `item_review_other_device` or by
     /// restoring such a copy.
     pub changed_elsewhere: bool,
+    /// The icon its owner chose, as a `data:` address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// The trash listing exposes exactly these three values (spec: "ONLY title and timestamp").
@@ -1099,6 +1129,10 @@ pub struct VaultStatus {
     pub reconciling: bool,
     /// Objects in the backup that failed authentication during the last pull (never applied).
     pub remote_damaged: usize,
+    /// The backup showed old data at the last pull: how many items were missing or older than before (0 when only
+    /// its list was). Absent when it did not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_old: Option<usize>,
     /// Locked, but still open in memory: the account PIN shows it again. Absent when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resumable: bool,
@@ -1431,6 +1465,7 @@ mod tests {
             sync_revision: 7,
             reconciling: true,
             remote_damaged: 2,
+            remote_old: None,
             resumable: false,
             limited: false,
         })
@@ -1447,6 +1482,7 @@ mod tests {
             sync_revision: 0,
             reconciling: false,
             remote_damaged: 0,
+            remote_old: None,
             resumable: true,
             limited: true,
         })
@@ -1480,6 +1516,33 @@ mod tests {
         assert!(serde_json::from_value::<ItemDraft>(bad).is_err());
         let ok = json!({"type":"login","title":"x"});
         assert!(serde_json::from_value::<ItemDraft>(ok).is_ok());
+    }
+
+    #[test]
+    fn own_icon_is_remade_listed_and_never_shown_as_a_field() {
+        let chosen = crate::icons::to_base64(&crate::icons::tests::png(300, 200));
+        let plain = login("Router");
+        let mut d = login("Router");
+        d.fields.insert(ICON_KEY.into(), chosen.clone());
+        d.normalize().unwrap();
+        let kept = d.fields[ICON_KEY].clone();
+        assert_ne!(kept, chosen, "the screen's file is never stored as it came");
+        // saving the item again must not count as a new icon
+        let mut again = d.clone();
+        again.normalize().unwrap();
+        assert_eq!(again.fields[ICON_KEY], kept);
+        assert_eq!(changed_fields(&plain, &d), [ICON_KEY]);
+
+        let p = ItemPayload::new("id".into(), &d, 1);
+        let shown = crate::icons::data_url(&kept);
+        assert_eq!(p.summary(1).icon.as_deref(), Some(shown.as_str()));
+        let view = p.view(1);
+        assert_eq!(view.icon.as_deref(), Some(shown.as_str()));
+        assert!(view.fields.iter().all(|f| f.key != ICON_KEY));
+
+        d.fields
+            .insert(ICON_KEY.into(), "bm90IGEgcGljdHVyZQ==".into());
+        assert!(d.normalize().is_err());
     }
 
     #[test]

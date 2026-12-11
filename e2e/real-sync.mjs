@@ -49,8 +49,8 @@ async function settled(core, label, ms = 20000) {
   check(`${label}: all changes reached the bucket`, false, JSON.stringify(await ok(core, "backup_list")).slice(0, 300)); return false;
 }
 async function pullNow(p) {
-  // The row's own button (the sidebar status button can quote "Back up now" inside an error sentence).
-  await nav(p, "Backup"); await p.click('ul[aria-label="Backup targets"] button', "Back up now");
+  // The first target's own menu (the sidebar status button can quote "Back up now" inside an error sentence).
+  await nav(p, "Backup"); await p.click('ul[aria-label="Backup targets"] button[aria-label^="More actions for"]'); await p.click("[role=menuitem]", "Back up now");
   await sleep(1500); await nav(p, "All items");   // the run is done by now; the list must follow by itself
 }
 const bucketItemFiles = () => walkFiles(S3_DATA).filter((f) => /vault\/items\/.+\.enc$/.test(keyOf(f)));
@@ -204,9 +204,13 @@ step("generator: the item editor opens with the same settings, and so does the n
   await p.waitFor(`!!document.querySelector('#gen-length')`, { timeout: 5000, label: "the editor's generator" });
   check("the editor's slider starts at 30, not 20", (await genLength(p)) === "30", await genLength(p));
   check("and symbols are still off", (await genSwitch(p, "Symbols")) === "false" && (await genSwitch(p, "Lowercase letters")) === "true");
-  const sample = await p.eval(`document.querySelector('[role=dialog] [aria-live=polite]')?.innerText ?? ''`);
+  const sample = await p.eval(`document.querySelector('[role=dialog] button[aria-label="Generate another"]')?.previousElementSibling?.innerText ?? ''`);
   check("the sample password is 30 characters with no symbol", sample.replace(/\s/g, "").length === 30 && /^[A-Za-z0-9]+$/.test(sample.replace(/\s/g, "")), JSON.stringify(sample));
-  await p.press("Escape"); await p.waitFor(`!document.querySelector('[role=dialog]')`, { timeout: 8000, label: "editor closed" }).catch(() => undefined);
+  const boxed = await p.eval(`document.querySelector('[role=dialog] input[autocomplete="new-password"]')?.value ?? ''`);
+  check("one press put that password in the empty box", boxed === sample.replace(/\s/g, ""), `${boxed.length} characters`);
+  // the box holds an unsaved password now, so closing asks first
+  await p.press("Escape"); await waitText(p, "Discard your changes?"); await p.click("[role=alertdialog] button", "Discard");
+  await p.waitFor(`!document.querySelector('[role=dialog]')`, { timeout: 8000, label: "editor closed" });
 
   await ok(B, "vault_lock");
   await waitText(p, "Master password", 20000);

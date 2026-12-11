@@ -32,7 +32,7 @@ use crate::storage::session::import::{FileRef, ImportKey};
 use crate::storage::session::Session;
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 #[cfg(test)]
@@ -90,6 +90,21 @@ impl AppCore {
         let Some(path) = self.picker().open_import_file()? else {
             return Ok(None);
         };
+        Self::import_open(&session, path).map(Some)
+    }
+
+    /// A file dropped on the window: opened exactly like one chosen in the dialog. No page can
+    /// call this (the path comes from the operating system), so it does not pass the command
+    /// guard by itself and asks the same two questions here: the app lock, then an open vault.
+    pub fn import_dropped(&self, path: PathBuf) -> Result<ImportPick> {
+        self.before_command("import_pick")?;
+        let session = self.session()?;
+        session.require_unlocked()?;
+        Self::import_open(&session, path)
+    }
+
+    /// Look at a file and remember it under a handle.
+    fn import_open(session: &Session, path: PathBuf) -> Result<ImportPick> {
         let (name, size) = describe(&path, MAX_FILE_BYTES, MSG_TOO_LARGE)?;
         let bytes = read_limited(&path, MAX_FILE_BYTES, MSG_TOO_LARGE)?;
         // A parser inside a library must not be able to take the app down.
@@ -103,14 +118,14 @@ impl AppCore {
             },
             false,
         )?;
-        Ok(Some(ImportPick {
+        Ok(ImportPick {
             handle,
             file_name: name,
             size,
             format: format.map_or("unknown", ImportFormat::id).to_string(),
             needs_password: format.is_some_and(ImportFormat::needs_password),
             needs_keyfile: format.is_some_and(ImportFormat::needs_keyfile),
-        }))
+        })
     }
 
     /// Ask for a KeePass key file. `None` when the dialog is cancelled.

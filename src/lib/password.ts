@@ -1,5 +1,6 @@
-// Password generation and strength estimation. Randomness comes from crypto.getRandomValues with
+// Password and passphrase generation, and strength estimation. Randomness comes from crypto.getRandomValues with
 // rejection sampling (no modulo bias). The strength meter is guidance only; the core enforces the minimum.
+import wordFile from "./words.txt?raw"; // the EFF long wordlist, see words.NOTICE.md
 
 export interface GenOptions {
   length: number;
@@ -8,7 +9,26 @@ export interface GenOptions {
   digits: boolean;
   symbols: boolean;
   avoidAmbiguous: boolean;
+  /** Word passphrases. Absent until the person has chosen one. */
+  passphrase?: PhraseOptions;
 }
+
+export const SEPARATORS = ["-", ".", "_", " "] as const;
+export interface PhraseOptions {
+  /** The generator makes passphrases, not passwords. */
+  on: boolean;
+  words: number;
+  separator: (typeof SEPARATORS)[number];
+  capitalize: boolean;
+  number: boolean;
+}
+export const DEFAULT_PHRASE: PhraseOptions = { on: false, words: 5, separator: "-", capitalize: false, number: false };
+/** The range the word slider offers. The core accepts 3 to 12. */
+export const PHRASE_MIN = 3;
+export const PHRASE_MAX = 10;
+
+export const WORDS: readonly string[] = wordFile.split(/\s+/).filter(Boolean);
+const WORD_SET: ReadonlySet<string> = new Set(WORDS);
 
 export const DEFAULT_GEN: GenOptions = { length: 20, lower: true, upper: true, digits: true, symbols: true, avoidAmbiguous: true };
 
@@ -16,8 +36,10 @@ export const DEFAULT_GEN: GenOptions = { length: 20, lower: true, upper: true, d
 export const GEN_LENGTH_MIN = 8;
 export const GEN_LENGTH_MAX = 64;
 
-/** At least one character type is on, which is what both the generator and the vault need before they accept the settings. */
-export const canGenerate = (o: Pick<GenOptions, "lower" | "upper" | "digits" | "symbols">): boolean => o.lower || o.upper || o.digits || o.symbols;
+/** At least one character type is on, which is what both the generator and the vault need before they accept the settings. Passphrases need none. */
+export const canGenerate = (o: Pick<GenOptions, "lower" | "upper" | "digits" | "symbols" | "passphrase">): boolean => o.passphrase?.on === true || o.lower || o.upper || o.digits || o.symbols;
+
+const within = (n: number, min: number, max: number, otherwise: number): number => (Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : otherwise);
 
 /**
  * The settings to show for what the vault remembered. Nothing saved, or something this app cannot use, means the defaults;
@@ -25,8 +47,19 @@ export const canGenerate = (o: Pick<GenOptions, "lower" | "upper" | "digits" | "
  */
 export function savedOrDefault(saved: GenOptions | null | undefined): GenOptions {
   if (!saved || !canGenerate(saved)) return { ...DEFAULT_GEN };
-  const length = Number.isFinite(saved.length) ? Math.min(GEN_LENGTH_MAX, Math.max(GEN_LENGTH_MIN, Math.round(saved.length))) : DEFAULT_GEN.length;
-  return { length, lower: saved.lower, upper: saved.upper, digits: saved.digits, symbols: saved.symbols, avoidAmbiguous: saved.avoidAmbiguous };
+  const length = within(saved.length, GEN_LENGTH_MIN, GEN_LENGTH_MAX, DEFAULT_GEN.length);
+  const out: GenOptions = { length, lower: saved.lower, upper: saved.upper, digits: saved.digits, symbols: saved.symbols, avoidAmbiguous: saved.avoidAmbiguous };
+  const p = saved.passphrase;
+  if (p) {
+    out.passphrase = {
+      on: p.on,
+      words: within(p.words, PHRASE_MIN, PHRASE_MAX, DEFAULT_PHRASE.words),
+      separator: SEPARATORS.includes(p.separator) ? p.separator : DEFAULT_PHRASE.separator,
+      capitalize: p.capitalize,
+      number: p.number,
+    };
+  }
+  return out;
 }
 
 const SETS = {
@@ -50,7 +83,17 @@ export function randomBelow(max: number, rng: Rng = (a) => crypto.getRandomValue
   }
 }
 
+/** Words picked evenly from the list; the number, if asked for, goes after one of them. */
+export function generatePassphrase(opts: Omit<PhraseOptions, "on">, rng?: Rng): string {
+  const count = within(opts.words, PHRASE_MIN, 12, DEFAULT_PHRASE.words);
+  const words = Array.from({ length: count }, () => WORDS[randomBelow(WORDS.length, rng)]!);
+  const parts = opts.capitalize ? words.map((w) => w[0]!.toUpperCase() + w.slice(1)) : words;
+  if (opts.number) parts[randomBelow(parts.length, rng)] += String(randomBelow(10, rng));
+  return parts.join(opts.separator);
+}
+
 export function generatePassword(opts: GenOptions, rng?: Rng): string {
+  if (opts.passphrase?.on) return generatePassphrase(opts.passphrase, rng);
   const classes = (Object.keys(SETS) as (keyof typeof SETS)[])
     .filter((k) => opts[k])
     .map((k) => (opts.avoidAmbiguous ? SETS[k].replace(AMBIGUOUS, "") : SETS[k]));
@@ -79,7 +122,24 @@ export interface Strength {
   label: "Too short" | "Weak" | "Fair" | "Strong" | "Excellent";
 }
 
-/** Rough entropy estimate: pool size from character classes, discounted for repeats and runs. */
+/**
+ * Three or more listed words with one separator are only as strong as the choice of words, however long they look to a
+ * character count. `null` when `pw` is something else.
+ */
+function phraseBits(pw: string): number | null {
+  const separator = pw.match(/[-._ ]/)?.[0];
+  const parts = separator ? pw.split(separator) : [];
+  if (parts.length < 3) return null;
+  let digits = 0;
+  for (const part of parts) {
+    const found = part.match(/^([A-Za-z]+)(\d*)$/);
+    if (!found || !WORD_SET.has(found[1]!.toLowerCase())) return null;
+    digits += found[2]!.length;
+  }
+  return Math.round(parts.length * Math.log2(WORDS.length) + digits * Math.log2(10));
+}
+
+/** Rough entropy estimate: pool size from character classes, discounted for repeats and runs; word passphrases by their words. */
 export function estimateStrength(pw: string): Strength {
   if (pw.length === 0) return { bits: 0, score: 0, label: "Too short" };
   const chars = [...pw];
@@ -98,7 +158,7 @@ export function estimateStrength(pw: string): Strength {
     const run = prev !== undefined && (c.codePointAt(0)! - prev.codePointAt(0)! === 1 || c === prev);
     effective += n > 1 ? 0.35 : run ? 0.4 : 1;
   }
-  const bits = Math.round(effective * Math.log2(Math.max(pool, 2)));
+  const bits = phraseBits(pw) ?? Math.round(effective * Math.log2(Math.max(pool, 2)));
   if (chars.length < 8) return { bits, score: 0, label: "Too short" };
   if (bits < 40) return { bits, score: 1, label: "Weak" };
   if (bits < 60) return { bits, score: 2, label: "Fair" };

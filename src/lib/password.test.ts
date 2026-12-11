@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canGenerate, charClass, DEFAULT_GEN, estimateStrength, GEN_LENGTH_MAX, GEN_LENGTH_MIN, generatePassword, randomBelow, savedOrDefault, type Rng } from "./password";
+import { canGenerate, charClass, DEFAULT_GEN, DEFAULT_PHRASE, estimateStrength, GEN_LENGTH_MAX, GEN_LENGTH_MIN, generatePassphrase, generatePassword, PHRASE_MAX, randomBelow, savedOrDefault, WORDS, type Rng } from "./password";
 
 /** Deterministic rng that replays a fixed list of 32-bit values. */
 function replay(values: number[]) {
@@ -52,6 +52,45 @@ describe("generatePassword", () => {
   });
   it("produces different passwords", () => {
     expect(new Set(Array.from({ length: 50 }, () => generatePassword(DEFAULT_GEN))).size).toBe(50);
+  });
+});
+
+describe("passphrases", () => {
+  it("has the full word list, each word once and plain", () => {
+    expect(WORDS).toHaveLength(7772);
+    expect(new Set(WORDS).size).toBe(WORDS.length);
+    expect(WORDS.every((w) => /^[a-z]+$/.test(w))).toBe(true);
+  });
+  it("joins the asked number of listed words with the separator", () => {
+    for (let n = 0; n < 100; n++) {
+      const words = generatePassphrase({ ...DEFAULT_PHRASE, words: 6, separator: "." }).split(".");
+      expect(words).toHaveLength(6);
+      expect(words.every((w) => WORDS.includes(w))).toBe(true);
+    }
+  });
+  it("capitalizes and adds one digit when asked", () => {
+    const phrase = generatePassphrase({ words: 4, separator: " ", capitalize: true, number: true });
+    expect(phrase.split(" ").every((w) => /^[A-Z][a-z]+\d?$/.test(w))).toBe(true);
+    expect(phrase.match(/\d/g)).toHaveLength(1);
+  });
+  it("is what generatePassword makes in passphrase mode, with no character type needed", () => {
+    const opts = { ...DEFAULT_GEN, lower: false, upper: false, digits: false, symbols: false, passphrase: { ...DEFAULT_PHRASE, on: true } };
+    expect(canGenerate(opts)).toBe(true);
+    expect(generatePassword(opts).split("-")).toHaveLength(5);
+    expect(generatePassword({ ...DEFAULT_GEN, passphrase: DEFAULT_PHRASE })).toHaveLength(DEFAULT_GEN.length);
+  });
+  it("keeps saved choices and pulls the word count into the slider", () => {
+    const saved = { ...DEFAULT_GEN, passphrase: { ...DEFAULT_PHRASE, on: true, words: 12 } };
+    expect(savedOrDefault(saved).passphrase).toEqual({ ...saved.passphrase, words: PHRASE_MAX });
+    expect(savedOrDefault(DEFAULT_GEN).passphrase).toBeUndefined();
+  });
+  it("is rated by its words, not its length", () => {
+    // 4 words of 7772 are about 52 bits, however many letters they have
+    const four = [WORDS[10], WORDS[2000], WORDS[4000], WORDS[7000]].join("-");
+    expect(estimateStrength(four).bits).toBe(52);
+    expect(estimateStrength(four).label).toBe("Fair");
+    expect(estimateStrength(`${four}-${WORDS[500]}`).label).toBe("Strong");
+    expect(estimateStrength("zzzq-wvvk-xxjq-ppqz").bits).toBeGreaterThan(52);
   });
 });
 

@@ -40,7 +40,7 @@ if (/@(REPO|SITE)@/.test(installScript)) fail("scripts/install.sh still contains
 // slug "" is the home page. `src` is a repo file rendered as Markdown; `kind` marks the hand-written pages.
 const PAGES = [
   { slug: "", kind: "home", title: "Hexis", nav: "Home", group: "start",
-    desc: "A zero-knowledge, post-quantum password manager for Linux and Android that syncs to your own S3-compatible storage, one bucket or several at once. No account, no server of ours, no telemetry." },
+    desc: "A zero-knowledge, post-quantum password manager for Linux and Android that syncs to storage you own: S3, WebDAV or a folder, one or several at once. No account, no server of ours, no telemetry." },
   { slug: "overview", src: "README.md", title: "Overview", group: "start",
     desc: "What Hexis is, what it protects against, how to run it, import and export, and where everything is documented." },
   { slug: "download", kind: "download", title: "Download", group: "start",
@@ -243,7 +243,7 @@ function homeBody() {
 <section class="hero">
   <div class="hero-copy">
     <h1>Sealed on your device, before anything is saved or synced.</h1>
-    <p class="lede">Hexis keeps passwords, one-time codes, notes and files in a vault only you can open, and syncs it to your own S3-compatible storage: one bucket, or several at once. There is no account and no server of ours: what reaches your storage is ciphertext.</p>
+    <p class="lede">Hexis keeps passwords, one-time codes, notes and files in a vault only you can open, and syncs it to storage you own: S3, WebDAV or a folder, one or several at once. There is no account and no server of ours: what reaches your storage is ciphertext.</p>
     <p class="actions"><a class="btn primary" href="${dl}">Download Hexis</a><a class="btn" href="${arch}">How it is built</a></p>
     <p class="cmd-label">Linux, any distribution: one command detects your system and installs.</p>
     <pre class="cmd"><code>${esc(INSTALL_CMD)}</code></pre>
@@ -251,7 +251,7 @@ function homeBody() {
   </div>
   <figure class="seen" aria-labelledby="seen-cap">
     <figcaption id="seen-cap">What your storage provider sees</figcaption>
-<pre class="seen-box"><span class="dim">bucket/hexis/</span>
+<pre class="seen-box"><span class="dim">your-storage/hexis/</span>
   items/3f9a1c07-5be2-4d10-a7c3-0b6e91d2f4a8   4,212 B
   items/b61e44d2-90ca-47f1-8e2d-71a35c0e9b16   1,980 B
   _keyring                                     1,376 B
@@ -274,8 +274,8 @@ function homeBody() {
     <p>Your master password goes through Argon2id. A random vault key is wrapped with ML-KEM-1024 and X25519 together, so a future quantum computer is not enough on its own. Items use XChaCha20-Poly1305. <a href="${crypto}">Read the specification.</a></p>
   </div>
   <div>
-    <h2>Your own storage, one bucket or several</h2>
-    <p>Add S3-compatible buckets: a master that your other devices sync from, and any number of mirrors that receive every change. The app talks to them directly from your device, only when you unlock, save a change or leave the app. No timers, no background service, no notifications. Everything also works with no network at all. The one other request is a small time check that keeps lock waits honest; you can switch it off.</p>
+    <h2>Your own storage, one place or several</h2>
+    <p>Add S3-compatible buckets, a WebDAV folder such as Nextcloud, or a folder on your computer: a master that your other devices sync from, and any number of mirrors that receive every change. The app talks to them directly from your device, only when you unlock, save a change, leave the app or come back online. No timers, no background service, no notifications. Everything also works with no network at all. The one other request is a small time check that keeps lock waits honest; you can switch it off.</p>
   </div>
   <div>
     <h2>Honest about its limits</h2>
@@ -286,7 +286,7 @@ function homeBody() {
 <section class="list">
   <h2>What is inside</h2>
   <dl>
-    <div><dt>Multi-S3 sync and backup</dt><dd>Several S3-compatible targets at once: a master, mirrors, a health indicator for each, promotion of a mirror, and restore into a new vault.</dd></div>
+    <div><dt>Sync and backup</dt><dd>Several targets at once (S3, WebDAV or a folder): a master, mirrors, a health indicator for each, and restore into a new vault.</dd></div>
     <div><dt>Items</dt><dd>Logins, cards, identities, SSH keys, notes and media, with one-time codes, folders, tags and favourites.</dd></div>
     <div><dt>History and trash</dt><dd>Every edit is kept as an immutable version. Deleted items wait in a trash with a two-step permanent delete.</dd></div>
     <div><dt>Several accounts</dt><dd>Independent vaults on one device, each with its own master password and backup targets.</dd></div>

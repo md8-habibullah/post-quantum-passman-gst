@@ -108,7 +108,7 @@ function MoveSheet({ dialog }: { dialog: Extract<FolderDialog, { kind: "move" }>
             <button type="button" className={row(dialog.current === null)} disabled={busy} onClick={() => void go(null)}>
               <Folder className="size-4 shrink-0 text-fog" aria-hidden />
               <span className="min-w-0 flex-1 truncate">No folder</span>
-              {dialog.current === null && <Check className="size-4 text-brass-ink" aria-label="Current folder" />}
+              {dialog.current === null && <Check className="size-4 text-accent-ink" aria-label="Current folder" />}
             </button>
           </li>
           {folders.map((f) => {
@@ -116,9 +116,9 @@ function MoveSheet({ dialog }: { dialog: Extract<FolderDialog, { kind: "move" }>
             return (
               <li key={f}>
                 <button type="button" className={row(dialog.current === f)} style={{ paddingLeft: `${0.75 + depth * 1.25}rem` }} disabled={busy} onClick={() => void go(f)}>
-                  <Folder className="size-4 shrink-0 text-brass-ink" aria-hidden />
+                  <Folder className="size-4 shrink-0 text-accent-ink" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{folderName(f)}</span>
-                  {dialog.current === f && <Check className="size-4 text-brass-ink" aria-label="Current folder" />}
+                  {dialog.current === f && <Check className="size-4 text-accent-ink" aria-label="Current folder" />}
                 </button>
               </li>
             );
@@ -137,7 +137,7 @@ function MoveSheet({ dialog }: { dialog: Extract<FolderDialog, { kind: "move" }>
         ) : (
           <div className="border-t border-hairline pt-3">
             <Button variant="quiet" icon={<FolderPlus className="size-4" />} onClick={() => setNaming(true)} disabled={busy}>New folder</Button>
-            {error && <p role="alert" className="mt-2 text-[0.93em] text-ember">{error}</p>}
+            {error && <p role="alert" className="mt-2 text-ember">{error}</p>}
           </div>
         )}
       </div>
@@ -222,7 +222,7 @@ function RemoveSheet({ dialog }: { dialog: Extract<FolderDialog, { kind: "remove
             ? "It is empty."
             : `${inside > 0 ? plural(inside, "item") : ""}${inside > 0 && subs > 0 ? " and " : ""}${subs > 0 ? plural(subs, "folder") : ""} inside move${inside + subs === 1 ? "s" : ""} ${up ? `into ${folderName(up)}` : "to the top level"}. Nothing is deleted.`}
         </p>
-        {error && <p role="alert" className="text-[0.93em] text-ember">{error}</p>}
+        {error && <p role="alert" className="text-ember">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={closeFolderDialog} disabled={busy}>Cancel</Button>
           <Button variant="danger" busy={busy} onClick={() => void go()}>Remove folder</Button>

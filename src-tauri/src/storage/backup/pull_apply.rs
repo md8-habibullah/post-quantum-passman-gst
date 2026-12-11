@@ -772,4 +772,13 @@ impl Vault {
     pub fn remote_damaged(&self) -> usize {
         self.remote_damaged
     }
+
+    /// Record whether the last pull found old data in the backup, and how many items it concerns.
+    pub fn set_remote_old(&mut self, items: Option<usize>) {
+        self.remote_old = items;
+    }
+
+    pub fn remote_old(&self) -> Option<usize> {
+        self.remote_old
+    }
 }

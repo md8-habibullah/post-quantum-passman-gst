@@ -66,7 +66,16 @@ export const has = async (p, s) => (await text(p)).includes(s);
 export const waitText = (p, s, timeout = 10000) => p.waitFor(`document.body.innerText.includes(${JSON.stringify(s)})`, { timeout, label: `text “${s}”` });
 export const waitGone = (p, s, timeout = 10000) => p.waitFor(`!document.body.innerText.includes(${JSON.stringify(s)})`, { timeout, label: `text gone “${s}”` });
 export const btn = (p, t) => p.click("button,[role=menuitem],[role=tab],[role=option]", t);
-export const nav = (p, label) => p.click('nav[aria-label="Main"] button:not([aria-label^="Account:"])', label);
+/** The item types are one folded group in the side bar. */
+const TYPE_PLACES = ["Logins", "Notes", "Identities", "Cards", "SSH keys", "Media", "Files"];
+const openTypes = (p) => p.eval(`(()=>{[...document.querySelectorAll('nav[aria-label="Main"] button[aria-expanded="false"]')].find(b=>b.textContent.trim()==='Types')?.click(); return true;})()`);
+export const nav = async (p, label) => {
+  if (label === "Backup") return dataPage(p, "Backup"); // not in the side bar: it is reached from Settings and the status card
+  if (TYPE_PLACES.includes(label)) await openTypes(p);
+  return p.click('nav[aria-label="Main"] button:not([aria-label^="Account:"])', label);
+};
+/** A row's ••• menu: opens the one for `name`, then presses the entry. */
+export const rowMenu = async (p, name, entry) => { await p.click(`button[aria-label=${JSON.stringify(`More actions for ${name}`)}]`); await p.click("[role=menuitem]", entry); };
 /** Chooses an option of a native <select> by its aria-label and fires the change React listens for. */
 export const setSelect = (p, label, value) => p.eval(`(()=>{const el=document.querySelector('select[aria-label=${JSON.stringify(label)}]'); if(!el) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el, ${JSON.stringify(String(value))}); el.dispatchEvent(new Event('change',{bubbles:true})); return true;})()`);
 export const noDialog = (p, timeout = 12000) => p.waitFor(`!document.querySelector('[role=dialog]')`, { timeout, label: "dialog closed" });
@@ -102,7 +111,7 @@ export async function removeDemo(p) {
   await p.goto(await p.eval(`location.href`));
   await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 8000, label: "app shell after removing the demo" });
 }
-export async function createAccount(p, name, password, { skipBackup = true } = {}) {
+export async function createAccount(p, name, password) {
   if (await has(p, "You are in a demo vault")) await btn(p, "Create my own vault");
   else {
     if (await p.eval(`!!document.querySelector('nav[aria-label="Main"]')`)) { await p.click('button[aria-label^="Account:"]'); await btn(p, "Add account"); }
@@ -114,10 +123,7 @@ export async function createAccount(p, name, password, { skipBackup = true } = {
   await p.typeLabel("Confirm master password", password);
   await p.click("input[type=checkbox]");
   await btn(p, "Create vault");
-  await waitText(p, "Back up this vault?", 15000);
-  if (!skipBackup) return;
-  await btn(p, "Skip for now");
-  await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 8000, label: "app shell" });
+  await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 15000, label: "app shell" });
   await removeDemo(p); // the demo vault from a first start (or an erase) is still listed
 }
 export async function unlockUi(p, password) { await p.typeLabel("Master password", password); await p.press("Enter"); }

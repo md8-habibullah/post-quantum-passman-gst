@@ -141,12 +141,12 @@ export function RepromptHost() {
       size="sm"
       level={2}
       dismissible={!busy}
-      titleIcon={tone === "danger" ? <ShieldAlert className="size-5 text-ember" aria-hidden /> : <KeyRound className="size-5 text-brass-ink" aria-hidden />}
+      titleIcon={tone === "danger" ? <ShieldAlert className="size-5 text-ember" aria-hidden /> : <KeyRound className="size-5 text-accent-ink" aria-hidden />}
     >
       <form onSubmit={submit} className="flex flex-col gap-4 pt-1">
         <div className="flex flex-col gap-1.5">
           <p className="text-mist">{pending?.opts.reason}</p>
-          {pending?.opts.because && <p className="text-[0.86em] text-fog">{pending.opts.because}</p>}
+          {pending?.opts.because && <p className="text-small text-fog">{pending.opts.because}</p>}
         </div>
         <div key={shake} className={shake > 0 ? "animate-shake" : ""}>
           <Field label="Master password" error={error}>
@@ -166,7 +166,7 @@ export function RepromptHost() {
             )}
           </Field>
         </div>
-        <p className="text-[0.86em] text-fog">
+        <p className="text-small text-fog">
           {busy ? "Checking with Argon2id. This takes a moment on purpose." : "Your password is checked on this device and is not stored."}
         </p>
         <div className="flex justify-end gap-2 pt-1">

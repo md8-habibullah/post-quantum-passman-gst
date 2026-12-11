@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod old_data_tests;
 mod prefs_tests;
 mod pull_tests;
 
@@ -163,6 +164,7 @@ impl Fx {
 
 pub(super) fn inp(name: &str, bucket: &str) -> BackupTargetInput {
     BackupTargetInput {
+        kind: Default::default(),
         name: name.into(),
         endpoint: None,
         region: "us-east-1".into(),

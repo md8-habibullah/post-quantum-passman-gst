@@ -63,7 +63,7 @@ export function PasskeysPage() {
         </Row>
       </Group>
       <Group title="What stays the same">
-        <ul className="flex list-disc flex-col gap-2.5 py-3.5 pr-4 pl-9 text-[0.93em] text-mist marker:text-fog">
+        <ul className="flex list-disc flex-col gap-2.5 py-3.5 pr-4 pl-9 text-mist marker:text-fog">
           {RULES.map((rule) => <li key={rule}>{rule}</li>)}
         </ul>
       </Group>

@@ -24,6 +24,22 @@ export function openable(url: string): string {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? u : `https://${u}`;
 }
 
+/**
+ * A name for a login, taken from its web address: "https://accounts.google.com/signin" is "Google". Empty while what is
+ * typed is not yet an address.
+ */
+export function titleFromUrl(url: string): string {
+  const host = (url.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[/?#]/)[0] ?? "").split("@").pop()!.replace(/:\d*$/, "").replace(/^www\./i, "").toLowerCase();
+  if (/\s/.test(host)) return "";
+  if (/^[\d.]+$/.test(host)) return /^(\d{1,3}\.){3}\d{1,3}$/.test(host) ? host : "";
+  const parts = host.split(".");
+  if (parts.length < 2 || parts.some((p) => !p) || parts[parts.length - 1]!.length < 2) return "";
+  // "bbc.co.uk": the name stands before an ending of two parts
+  const long = parts.length > 2 && parts[parts.length - 1]!.length === 2 && /^(ac|co|com|edu|gov|net|org)$/.test(parts[parts.length - 2]!);
+  const name = parts[parts.length - (long ? 3 : 2)]!;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** How an address is shown in a list of them: no scheme, no `www.`, no trailing slash. */
 export function shortUrl(url: string): string {
   return url.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");

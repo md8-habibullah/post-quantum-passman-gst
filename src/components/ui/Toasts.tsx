@@ -37,13 +37,13 @@ function ToastItem({ toast }: { toast: Toast }) {
       transition={{ type: "spring", stiffness: 480, damping: 36 }}
       className="surface-float pointer-events-auto flex max-w-[min(30rem,calc(100vw-2rem))] cursor-grab items-center gap-3 rounded-lg py-2.5 pr-1.5 pl-3.5 active:cursor-grabbing"
     >
-      <Icon className={`size-[18px] shrink-0 ${tone}`} aria-hidden />
-      <p className="min-w-0 flex-1 text-[0.95em] leading-5">{toast.text}</p>
+      <Icon className={`size-4 shrink-0 ${tone}`} aria-hidden />
+      <p className="min-w-0 flex-1 leading-5">{toast.text}</p>
       {toast.action && (
         <button
           type="button"
           onClick={() => { toast.action?.run(); dismissToast(toast.id); }}
-          className="pressable shrink-0 rounded-sm px-2.5 py-1.5 text-[0.93em] font-semibold text-brass-ink hover:bg-hover pointer-coarse:min-h-11"
+          className="pressable shrink-0 rounded-sm px-2.5 py-1.5 font-semibold text-accent-ink hover:bg-hover pointer-coarse:min-h-11"
         >
           {toast.action.label}
         </button>
@@ -62,12 +62,13 @@ function ToastItem({ toast }: { toast: Toast }) {
 
 export function Toasts() {
   const toasts = useStore(app, (s) => s.toasts);
+  // On a phone the messages sit above the floating "New item" button, not over it.
   const compact = useLayout() === "compact";
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 px-4 ${compact ? "bottom-[calc(5.75rem+var(--safe-bottom))]" : "bottom-6"}`}
+      className={`pointer-events-none fixed inset-x-0 z-[80] flex flex-col items-center gap-2 px-4 ${compact ? "bottom-[calc(9.75rem+var(--safe-bottom))]" : "bottom-6"}`}
     >
       <AnimatePresence initial={false}>
         {toasts.map((t) => (

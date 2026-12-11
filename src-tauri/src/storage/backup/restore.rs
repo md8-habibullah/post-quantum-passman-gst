@@ -32,7 +32,7 @@ use std::collections::HashSet;
 pub const MAX_OBJECTS: usize = 100_000;
 
 const MSG_NO_VAULT: &str =
-    "No vault of this app was found at this location (the key bundle is missing). Check the bucket, the folder (prefix) and the keys.";
+    "No vault of this app was found at this location (the key bundle is missing). Check the location, the folder and the sign-in details.";
 const MSG_BAD_BUNDLE: &str = "The key bundle at this location is damaged or is not a key bundle of this app, so it cannot be restored.";
 const MSG_BAD_OBJECT: &str =
     "An object in this backup is damaged or does not belong where it was found, so the restore was stopped. Nothing was changed on this device.";

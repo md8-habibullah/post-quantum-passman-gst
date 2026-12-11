@@ -27,16 +27,16 @@ function AddChoices({ onChoose, first }: { onChoose: (f: LockFlow) => void; firs
   const rows: { flow: LockFlow; icon: ReactNode; title: string; text: string }[] = [
     { flow: "create", icon: <ShieldPlus className="size-5" />, title: "Create a new vault", text: "Pick a name and a master password. You can set up backups right after." },
     { flow: "import", icon: <FileLock2 className="size-5" />, title: "Open a vault file", text: `Add a vault you exported from ${brandName} on another device.` },
-    { flow: "restore", icon: <CloudDownload className="size-5" />, title: "Restore from a backup", text: "Download your vault from an S3 bucket you backed up to." },
+    { flow: "restore", icon: <CloudDownload className="size-5" />, title: "Restore from a backup", text: "Download your vault from the place you backed it up to." },
   ];
   return (
     <div className="flex flex-col gap-2.5">
       {rows.map((r, i) => (
         <button key={r.flow} type="button" onClick={() => onChoose(r.flow)} className={`pressable group flex items-center gap-4 rounded-lg border px-4 py-3.5 text-left pointer-coarse:py-4 ${first && i === 0 ? "border-hairline-strong bg-raised hover:bg-hover" : "border-hairline bg-pane hover:bg-raised"}`}>
-          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-marine text-brass-ink">{r.icon}</span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-marine text-accent-ink">{r.icon}</span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{r.title}</span>
-            <span className="block text-[0.93em] text-mist">{r.text}</span>
+            <span className="block text-mist">{r.text}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-fog group-hover:text-frost" aria-hidden />
         </button>
@@ -57,7 +57,7 @@ function Picker({ onAdd }: { onAdd: () => void }) {
               <Avatar title={p.displayName} picture={p.picture} size={42} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{p.displayName}</span>
-                <span className="block text-[0.86em] text-mist">{isLabelledDemo(device, p) ? "Demo vault. Opens without a password." : p.resumable ? "Locked. Its PIN opens it." : p.lastUsedAt ? `Last opened ${relativeTime(p.lastUsedAt)}` : "Not opened yet"}</span>
+                <span className="block text-small text-mist">{isLabelledDemo(device, p) ? "Demo vault. Opens without a password." : p.resumable ? "Locked. Its PIN opens it." : p.lastUsedAt ? `Last opened ${relativeTime(p.lastUsedAt)}` : "Not opened yet"}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-fog" aria-hidden />
             </button>
@@ -127,14 +127,14 @@ function UnlockForm({ busyExternal, onUnlocked }: { busyExternal: boolean; onUnl
 
   return (
     <div key={shake} className={shake > 0 ? "animate-shake" : ""}>
-      {notice && <p role="status" className="mb-4 rounded-lg border border-hairline bg-raised px-3.5 py-2.5 text-[0.93em] text-mist">{notice}</p>}
+      {notice && <p role="status" className="mb-4 rounded-lg border border-hairline bg-raised px-3.5 py-2.5 text-mist">{notice}</p>}
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <Field label="Master password" error={error}>
           {({ id, describedBy, invalid }) => (
             <div className="relative">
               <TextInput id={id} ref={input} data-autofocus type={reveal ? "text" : "password"} autoComplete="current-password" value={password} disabled={busy || busyExternal} invalid={invalid} aria-describedby={describedBy} onChange={(e) => setPassword(e.target.value)} className="pr-11" mono={reveal} />
               <IconButton label={reveal ? "Hide password" : "Show password"} size="sm" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setReveal((r) => !r)}>
-                {reveal ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
+                {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </IconButton>
             </div>
           )}
@@ -142,7 +142,7 @@ function UnlockForm({ busyExternal, onUnlocked }: { busyExternal: boolean; onUnl
         <Button type="submit" variant="key" block busy={busy} disabled={busy || busyExternal || !password} className="mt-1 min-h-11">
           {busy ? "Unlocking" : "Unlock"}
         </Button>
-        {busy && <p className="-mt-1 text-center text-[0.86em] text-fog">Deriving your key with Argon2id. This takes a moment on purpose.</p>}
+        {busy && <p className="-mt-1 text-center text-small text-fog">Deriving your key with Argon2id. This takes a moment on purpose.</p>}
       </form>
       {another}
     </div>
@@ -222,14 +222,14 @@ export function LockScreen() {
             )}
             {heading && (
               <div>
-                <h1 className="font-display text-[1.9rem] leading-[1.15] font-medium tracking-[-0.01em] break-words">{heading.title}</h1>
+                <h1 className="font-display text-title leading-[1.15] font-medium tracking-[-0.01em] break-words">{heading.title}</h1>
                 {heading.text && <p className="mx-auto mt-2 max-w-[22rem] text-mist">{heading.text}</p>}
               </div>
             )}
           </div>
 
           {flow === "create" ? (
-            <CreateFlow onBack={() => setFlow(null)} onCreated={() => undefined} onFinish={finish} />
+            <CreateFlow onBack={() => setFlow(null)} onFinish={finish} />
           ) : flow === "import" ? (
             <ImportFlow onBack={() => setFlow(null)} onDone={() => setFlow(null)} />
           ) : flow === "restore" ? (
@@ -250,7 +250,7 @@ export function LockScreen() {
           )}
         </DoorCard>
         {import.meta.env.DEV && be().kind === "preview" && (
-          <p className="mt-4 text-center text-[0.8em] text-fog">Preview backend: in-memory demo data, not secure. Password: preview-vault-1.</p>
+          <p className="mt-4 text-center text-small text-fog">Preview backend: in-memory demo data, not secure. Password: preview-vault-1.</p>
         )}
       </motion.div>
     </Door>

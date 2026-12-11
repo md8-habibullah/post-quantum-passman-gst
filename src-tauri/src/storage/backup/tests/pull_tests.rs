@@ -632,8 +632,8 @@ fn the_master_is_the_source_and_an_unreachable_one_does_not_stop_the_pushes() {
     );
     // the replica is only ever written to
     assert!(
-        fx.bucket("rep").count(Op::Get) <= 1,
-        "at most the push side's own look at the key bundle; never a read for content"
+        fx.bucket("rep").count(Op::Get) <= 2,
+        "at most the push side's own looks at the key bundle and at its list of items; never a read for content"
     );
     // one "Back up now" is one failed attempt, not two (its pull and its push)
     let again = fx.run();

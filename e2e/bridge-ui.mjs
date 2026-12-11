@@ -109,7 +109,7 @@ try {
   entries = await log();
   check("saving made a new login", entries.at(-1)?.action === "create" && entries.at(-1)?.target?.new !== undefined, JSON.stringify(entries.at(-1)));
   check("and a toast says where", (await text()).includes("Saved a passkey for shop.example.org"));
-  await p.click("nav[aria-label=Main] button", "Logins").catch(() => undefined);
+  await p.click("nav[aria-label=Main] button", "All items").catch(() => undefined);
   check("the new login is in the vault", names(await text(), "shop.example.org"));
 
   // ---- a page on this computer is named as one

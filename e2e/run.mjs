@@ -78,9 +78,19 @@ const waitText = (p, s, timeout = 10000) => p.waitFor(`document.body.innerText.i
 const waitGone = (p, s, timeout = 10000) => p.waitFor(`!document.body.innerText.includes(${JSON.stringify(s)})`, { timeout, label: `text gone “${s}”` });
 const btn = (p, text) => p.click("button,[role=menuitem],[role=tab],[role=option]", text);
 // The account chip lives in the same landmark and its name can contain a nav label ("Imported copy"), so skip it.
-const nav = (p, label) => p.click('nav[aria-label="Main"] button:not([aria-label^="Account:"])', label);
+/** The item types are one folded group in the side bar. */
+const TYPE_PLACES = ["Logins", "Notes", "Identities", "Cards", "SSH keys", "Media", "Files"];
+const openTypes = (p) => p.eval(`(()=>{[...document.querySelectorAll('nav[aria-label="Main"] button[aria-expanded="false"]')].find(b=>b.textContent.trim()==='Types')?.click(); return true;})()`);
+const nav = async (p, label) => {
+  if (TYPE_PLACES.includes(label)) await openTypes(p);
+  return p.click('nav[aria-label="Main"] button:not([aria-label^="Account:"])', label);
+};
+/** A row's ••• menu: opens the one for `name`, then presses the entry. */
+const rowMenu = async (p, name, entry) => { await p.click(`button[aria-label=${JSON.stringify(`More actions for ${name}`)}]`); await p.click("[role=menuitem]", entry); };
 /** Settings, then one of its pages (a phone shows a list of pages; this runs at desktop width, where they sit on the left). */
 const settingsPage = async (p, name) => { await nav(p, "Settings"); await p.click("nav[aria-label='Settings categories'] button", name); };
+/** What the server's stand-in clipboard holds, and whether it was marked as a secret. */
+const clipboard = async () => (await (await fetch(`http://127.0.0.1:${PORT}/e2e/clipboard`)).json()).ok;
 /** Import and Export are links on Settings > Backup and files. */
 const dataPage = async (p, name) => { await settingsPage(p, "Backup and files"); await p.click("section[aria-label='Backup and files'] button", name); };
 const menu = (p, label) => p.click("[role=menuitem]", label);
@@ -90,7 +100,7 @@ async function reprompt(p, password) { await waitText(p, "Confirm it is you"); a
 async function removeDemoUi(p) {
   await settingsPage(p, "Accounts");
   await waitText(p, "Hexis123");
-  await p.eval(`[...document.querySelectorAll('li')].find(li=>li.textContent.includes('Hexis123'))?.querySelectorAll('button')[1]?.click()`);
+  await rowMenu(p, "Hexis123", "Delete account");
   await waitText(p, "Delete this account?");
   await p.typeLabel("That account's master password", "Hexis123");
   await p.typeLabel("Type “Hexis123” or CONFIRM to continue", "CONFIRM");
@@ -98,7 +108,7 @@ async function removeDemoUi(p) {
   await waitGone(p, "Hexis123");
   await nav(p, "All items");
 }
-async function createAccount(p, name, password, { skipBackup = true } = {}) {
+async function createAccount(p, name, password) {
   if (await has(p, "You are in a demo vault")) await btn(p, "Create my own vault");
   else if (await has(p, "Choose an account")) { await btn(p, "Add account"); await btn(p, "Create a new vault"); }
   else await btn(p, "Create a new vault");
@@ -107,11 +117,8 @@ async function createAccount(p, name, password, { skipBackup = true } = {}) {
   await p.typeLabel("Confirm master password", password);
   await p.click("input[type=checkbox]");
   await btn(p, "Create vault");
-  await waitText(p, "Back up this vault?", 15000);
-  if (skipBackup) {
-    await btn(p, "Skip for now"); await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 8000, label: "app shell" });
-    if (((await ipc("profile_list")).ok?.profiles ?? []).some((x) => x.demo)) await removeDemoUi(p);
-  }
+  await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 15000, label: "app shell" });
+  if (((await ipc("profile_list")).ok?.profiles ?? []).some((x) => x.demo)) await removeDemoUi(p);
 }
 async function unlockUi(p, password) { await p.typeLabel("Master password", password); await p.press("Enter"); }
 async function fillItem(p, type, fields, { save = true } = {}) {
@@ -207,8 +214,29 @@ step("card, identity, ssh key, note and code-only items", async (p) => {
 });
 
 step("sidebar counts per type", async (p) => {
+  await openTypes(p);
+  await p.waitFor(`document.querySelector('nav[aria-label=Main]').innerText.includes('SSH keys')`);
   const counts = await p.eval(`Object.fromEntries([...document.querySelectorAll('nav[aria-label=Main] li button')].map(b=>b.innerText.trim().split(/\\s*\\n\\s*/)))`);
   check("counts: all 7, logins 1, cards 1, identities 1, ssh 1, notes 1, codes 3", counts["All items"] === "7" && counts["Logins"] === "1" && counts["Cards"] === "1" && counts["Identities"] === "1" && counts["SSH keys"] === "1" && counts["Notes"] === "1" && counts["Codes"] === "3", JSON.stringify(counts));
+});
+
+step("find and copy: Ctrl+K, and Enter in the search box", async (p) => {
+  await nav(p, "All items");
+  await p.key("k", { ctrl: true });
+  await p.typeAria("Find an item or a command", "github");
+  await p.waitFor(`document.querySelector('#palette-list')?.innerText.includes('Copy password')`);
+  await p.press("Enter");
+  await waitText(p, "The password for “GitHub” was copied");
+  check("Ctrl+K, a name, Enter copies the password and closes", await p.eval(`!document.querySelector('[role=dialog]')`));
+  const held = await clipboard();
+  check("the password went to the core's clipboard, marked as a secret", held.text === "Tr0ub4dor&3-horse" && held.secret === true, JSON.stringify({ secret: held.secret, length: held.text.length }));
+  await p.key("/");
+  await p.typeAria("Search items", "visa");
+  await p.press("Enter");
+  await waitText(p, "for “Northline Visa” was copied");
+  check("Enter in the search box copies from the first match", true);
+  await p.typeAria("Search items", "");
+  await p.press("Escape");
 });
 
 step("codes view: logins and code-only items, correct codes", async (p) => {
@@ -401,8 +429,7 @@ step("second account: unique names, isolation, switching", async (p) => {
   await p.typeLabel("Account name", ATL);
   await p.typeLabel("Master password", ATL_PW); await p.typeLabel("Confirm master password", ATL_PW);
   await p.click("input[type=checkbox]"); await btn(p, "Create vault");
-  await waitText(p, "Back up this vault?", 15000); await btn(p, "Skip for now");
-  await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 8000 });
+  await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 15000 });
   await waitText(p, "Your vault is empty");
   check("new account starts empty (no items from Marlowe)", !(await has(p, "GitHub")));
   check("account chip shows the new account", (await p.text()).includes("Atlas Registry"));
@@ -423,7 +450,7 @@ step("rename account (unique check) in Settings", async (p) => {
   await settingsPage(p, "Accounts"); await waitText(p, "Each account is its own vault");
   // The open account is Marlowe; the first Rename button on the page may belong to Atlas (renaming Atlas to its own
   // name in other case is legitimately allowed), so target Marlowe's row explicitly.
-  await p.eval(`[...document.querySelectorAll('section[aria-label=Accounts] li')].find(li=>li.textContent.includes('Marlowe')).querySelector('button').click()`);
+  await rowMenu(p, "Marlowe", "Rename");
   await waitText(p, "Rename account");
   await p.typeLabel("Account name", "atlas registry (work)");
   await waitText(p, "You already have an account called");
@@ -469,13 +496,13 @@ step("import Bitwarden JSON and CSV through the UI", async (p) => {
   await dataPage(p, "Import");
   await waitText(p, "Choose a file");
   await pickNext(`${FILES}/bw.json`); await btn(p, "Choose a file");
-  await waitText(p, "Looks like Bitwarden (JSON)"); await btn(p, "Check the file");
+  await waitText(p, "Looks like Bitwarden (JSON)");
   await waitText(p, "3 entries ready");
   await btn(p, "Import 3 items");
   await waitText(p, "3 items imported");
   check("Bitwarden JSON imported (login, card, note)", true);
   await pickNext(`${FILES}/chrome.csv`); await btn(p, "Choose a file");
-  await waitText(p, "chrome.csv"); await btn(p, "Check the file");
+  await waitText(p, "chrome.csv");
   await waitText(p, "1 entry ready");
   await btn(p, "Import 1 item");
   await waitText(p, "1 item imported");
@@ -518,8 +545,7 @@ step("restart: accounts persist, password still required", async (p) => {
 
 step("delete an account needs its password and a confirmation", async (p) => {
   await settingsPage(p, "Accounts"); await waitText(p, "Each account is its own vault");
-  const idx = await p.eval(`[...document.querySelectorAll('section[aria-label=Accounts] li')].findIndex(li=>li.textContent.includes('Imported copy'))`);
-  await p.eval(`[...document.querySelectorAll('section[aria-label=Accounts] li')][${idx}].querySelectorAll('button')[1].click()`);
+  await rowMenu(p, "Imported copy", "Delete account");
   await waitText(p, "Delete this account?");
   await p.typeLabel("That account's master password", MAR_PW);
   check("delete stays disabled without the confirmation", await p.eval(`[...document.querySelectorAll('[role=dialog] button[type=submit]')][0].disabled`));
@@ -569,8 +595,10 @@ step("keyboard shortcuts: overlay, chords, new item, search", async (p) => {
   await p.typeAria("Search items", "");
   await p.press("Escape");
   await p.key("k", { ctrl: true });
-  check("Ctrl+K focuses search from anywhere", await p.eval(`document.activeElement?.matches('[data-search]')`));
-  await p.press("Escape");
+  await p.typeAria("Find an item or a command", "generator");
+  await p.press("Enter");
+  await p.waitFor(`!!document.querySelector('#gen-length') && !document.querySelector('[role=dialog]')`, { label: "the generator" });
+  check("Ctrl+K opens Find anything, and a command runs from it", true);
   await p.key(",", { ctrl: true });
   await waitText(p, "Settings");
   check("Ctrl+, opens Settings", await p.eval(`!!document.querySelector('nav[aria-label="Settings categories"]')`));

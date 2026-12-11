@@ -6,7 +6,7 @@
 //! The mock is spawned on a free loopback port (`--port 0`). If `python3` is not installed the
 //! tests print `SKIPPED` and pass without testing anything.
 
-use super::remote::{Condition, ObjectStore, RemoteError, S3Factory};
+use super::remote::{Condition, ObjectStore, RealFactory, RemoteError};
 use super::s3::S3Store;
 use super::tests::{edit_password, fast, inp, login, PW};
 use super::types::{BackupTargetInput, ConditionalWrites, HealthState, TargetConfig};
@@ -142,7 +142,7 @@ fn real_app(dir: &std::path::Path) -> AppCore {
     AppCore::open(dir, fast(), Arc::new(NoPicker))
         .unwrap()
         .with_backup_runtime(BackupRuntime::new(
-            Arc::new(S3Factory),
+            Arc::new(RealFactory),
             Timing {
                 background: false,
                 ..Timing::default()
@@ -393,6 +393,7 @@ fn a_mock_that_fails_after_n_requests_fails_from_then_on() {
         return;
     };
     let cfg = |secret: &str| TargetConfig {
+        kind: Default::default(),
         name: "t".into(),
         endpoint: Some(mock.endpoint()),
         region: REGION.into(),
@@ -417,6 +418,7 @@ fn a_mock_that_fails_after_n_requests_fails_from_then_on() {
 fn preconditions_are_signed_and_enforced_by_the_service() {
     let Some(mock) = Mock::start(&[]) else { return };
     let cfg = TargetConfig {
+        kind: Default::default(),
         name: "t".into(),
         endpoint: Some(mock.endpoint()),
         region: REGION.into(),

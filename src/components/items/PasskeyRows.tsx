@@ -21,12 +21,12 @@ export function PasskeyLine({ info }: { info: PasskeyInfo }) {
   const who = info.userName || info.displayName;
   return (
     <span className="flex min-w-0 items-start gap-3">
-      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md bg-pane text-brass-ink shadow-e1" aria-hidden>
-        <Fingerprint className="size-[18px]" />
+      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md bg-pane text-accent-ink shadow-e1" aria-hidden>
+        <Fingerprint className="size-4" />
       </span>
       <span className="min-w-0">
         <span className="block truncate font-medium">{info.rpName && info.rpName !== info.rpId ? `${info.rpName} (${info.rpId})` : info.rpId}</span>
-        <span className="block truncate text-[0.93em] text-mist">{who ? `${who}, made ${exactTime(info.createdAt)}` : `Made ${exactTime(info.createdAt)}`}</span>
+        <span className="block truncate text-mist">{who ? `${who}, made ${exactTime(info.createdAt)}` : `Made ${exactTime(info.createdAt)}`}</span>
       </span>
     </span>
   );
@@ -41,7 +41,7 @@ export function PasskeyRows({ fields, edit }: { fields: Fields; edit: EditFields
   const rows = rowsOf(fields, PASSKEY).map((n) => ({ n, info: keepMarker(fields[instanceKey("passkey", n)]) }));
   return (
     <div role="group" aria-label="Passkeys" className="flex flex-col gap-3">
-      <p className="text-[0.93em] font-medium text-mist">Passkeys</p>
+      <p className="font-medium text-mist">Passkeys</p>
       {rows.map(({ n, info }, i) => (
         <div key={n} className="flex items-center gap-3 rounded-lg bg-pane/70 p-3 shadow-e1">
           <div className="min-w-0 flex-1">{info ? <PasskeyLine info={info} /> : <span className="text-mist">A passkey</span>}</div>
@@ -49,13 +49,13 @@ export function PasskeyRows({ fields, edit }: { fields: Fields; edit: EditFields
             type="button"
             aria-label={`Remove passkey ${i + 1}${info ? ` for ${info.rpId}` : ""}`}
             onClick={() => edit((f) => removeSlot(f, PASSKEY, n))}
-            className="pressable shrink-0 rounded-sm px-1.5 py-1 text-[0.86em] font-medium text-mist hover:text-ember pointer-coarse:min-h-10"
+            className="pressable shrink-0 rounded-sm px-1.5 py-1 text-small font-medium text-mist hover:text-ember pointer-coarse:min-h-10"
           >
             Remove
           </button>
         </div>
       ))}
-      <p className="text-[0.86em] text-fog">Removing a passkey here does not remove it from the website. Do that on the website too.</p>
+      <p className="text-small text-fog">Removing a passkey here does not remove it from the website. Do that on the website too.</p>
     </div>
   );
 }

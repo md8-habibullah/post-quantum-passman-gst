@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleAlert, FileUp, KeyRound, ShieldAlert, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleAlert, FileUp, KeyRound, ShieldAlert, TriangleAlert } from "lucide-react";
 import { BackendError } from "../../backend";
 import type { CsvInspect, CsvMapping, ImportFormat, ImportMode, ImportOptions, ImportOutcome, ImportPick, ImportPreview } from "../../backend";
 import { FORMATS, formatLabel, guessMapping } from "../../lib/importFormats";
 import { formatBytes, plural } from "../../lib/format";
+import { useLayout } from "../../lib/layout";
 import { be, pushToast, refresh, setFilter, syncAfterCoreLock } from "../../state/app";
+import { useStore } from "../../state/store";
+import { setDroppedFile, ui } from "../../state/ui";
 import { PageBody, PageHeader } from "../shell/PageHeader";
 import { Button } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
@@ -26,8 +29,12 @@ const msg = (e: unknown, fallback: string) => (e instanceof BackendError || e in
 const GONE = "That file is no longer open. Choose it again.";
 const isGone = (e: unknown) => e instanceof BackendError && e.code === "not_found";
 
-/** Choose a file, say what it is, preview what is in it, then import. The core reads and parses it; this page only ever sees counts and titles. */
+/**
+ * Choose a file (or drop it on the window), look over what is in it, press Import: one screen. The core reads and parses
+ * the file; this page only ever sees counts and titles.
+ */
 export function ImportView() {
+  const layout = useLayout();
   const [pick, setPick] = useState<ImportPick | null>(null);
   const [format, setFormat] = useState<ImportFormat | null>(null);
   const [password, setPassword] = useState("");
@@ -43,6 +50,14 @@ export function ImportView() {
   live.current = pick?.handle ?? null;
   // Leaving the page drops whatever the core was holding for the open file.
   useEffect(() => () => { if (live.current) void be().importCancel(live.current).catch(() => undefined); }, []);
+  const dropped = useStore(ui, (s) => s.droppedFile);
+  useEffect(() => {
+    if (!dropped) return;
+    setDroppedFile(null);
+    if (live.current && live.current !== dropped.pick?.handle) void be().importCancel(live.current).catch(() => undefined);
+    reset();
+    if (dropped.pick) setPick(dropped.pick); else setError(dropped.error);
+  }, [dropped]);
 
   const effective: ImportFormat | null = format ?? (pick && pick.format !== "unknown" ? pick.format : null);
   const options = (): ImportOptions | null => (pick && effective ? { handle: pick.handle, format: effective, mode, password: password || undefined, keyfileHandle: keyfile?.handle, mapping: effective === "custom-csv" ? mapping : undefined } : null);
@@ -84,6 +99,10 @@ export function ImportView() {
   const mappingOk = effective !== "custom-csv" || (Boolean(mapping.title) && Boolean(mapping.password || mapping.totp));
   const ready = Boolean(effective) && mappingOk && (!needsPassword || password.length > 0 || Boolean(keyfile));
   const total = preview ? preview.entries : 0;
+  // The review appears by itself, and again when a choice changes. A locked KeePass file waits for the button instead:
+  // opening one is slow on purpose, and must not happen on every letter of its password.
+  const reading = ready && !needsPassword ? JSON.stringify(options()) : null;
+  useEffect(() => { if (reading) void check(); }, [reading]);
 
   return (
     <PageBody>
@@ -91,10 +110,10 @@ export function ImportView() {
 
       <section className="surface flex flex-col gap-4 rounded-lg p-5" aria-label="Choose a file">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-pane shadow-e1"><FileUp className="size-5 text-brass-ink" aria-hidden /></span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-pane shadow-e1"><FileUp className="size-5 text-accent-ink" aria-hidden /></span>
           <div className="min-w-0 flex-1 basis-56">
             <h3 className="truncate font-semibold">{pick ? pick.fileName : "No file chosen"}</h3>
-            <p className="text-[0.93em] text-mist">{pick ? `${formatBytes(pick.size)}. ${pick.format === "unknown" ? "Not recognised: pick what it is below." : `Looks like ${formatLabel(pick.format)}.`}` : "The file is opened and read on this device and never uploaded."}</p>
+            <p className="text-mist">{pick ? `${formatBytes(pick.size)}. ${pick.format === "unknown" ? "Not recognised: pick what it is below." : `Looks like ${formatLabel(pick.format)}.`}` : `${layout === "compact" ? "" : "Or drop it on this window. "}The file is opened and read on this device and never uploaded.`}</p>
           </div>
           <Button variant={pick ? "quiet" : "key"} busy={busy === "pick"} onClick={() => void choose()} disabled={busy === "import"}>{pick ? "Choose another" : "Choose a file"}</Button>
         </div>
@@ -102,7 +121,7 @@ export function ImportView() {
         {pick && (
           <Field label="This file is from">
             {({ id }) => (
-              <select id={id} value={effective ?? ""} onChange={(e) => { setFormat((e.target.value || null) as ImportFormat | null); setPreview(null); setCsv(null); }} className="min-h-11 w-full rounded-sm border border-hairline bg-raised px-3 outline-none focus-visible:border-brass-ink">
+              <select id={id} value={effective ?? ""} disabled={busy !== null} onChange={(e) => { setFormat((e.target.value || null) as ImportFormat | null); setPreview(null); setCsv(null); }} className="min-h-11 w-full rounded-sm border border-edge bg-raised px-3 outline-none focus-visible:border-accent-ink">
                 {!effective && <option value="">Choose…</option>}
                 {["Password managers", "KeePass", "Browsers", "Code apps", "Other"].map((g) => (
                   <optgroup key={g} label={g}>{FORMATS.filter((f) => f.group === g).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</optgroup>
@@ -114,13 +133,13 @@ export function ImportView() {
 
         {needsPassword && (
           <div className="flex flex-col gap-3 rounded-lg bg-pane/70 p-4">
-            <p className="flex items-center gap-2 font-medium"><KeyRound className="size-4 text-brass-ink" aria-hidden /> This KeePass database is locked</p>
+            <p className="flex items-center gap-2 font-medium"><KeyRound className="size-4 text-accent-ink" aria-hidden /> This KeePass database is locked</p>
             <Field label="Database password">{({ id }) => <TextInput id={id} type="password" autoComplete="off" value={password} onChange={(e) => { setPassword(e.target.value); setPreview(null); }} />}</Field>
             <div className="flex flex-wrap items-center gap-3">
               <Button onClick={() => void chooseKeyfile()}>{keyfile ? "Choose another key file" : "Add a key file (optional)"}</Button>
-              {keyfile && <p className="text-[0.93em] text-mist">{keyfile.fileName}</p>}
+              {keyfile && <p className="text-mist">{keyfile.fileName}</p>}
             </div>
-            <p className="text-[0.86em] text-fog">It is opened in memory only. Nothing is written to disk and the password is forgotten afterwards.</p>
+            <p className="text-small text-fog">It is opened in memory only. Nothing is written to disk and the password is forgotten afterwards.</p>
           </div>
         )}
 
@@ -131,7 +150,7 @@ export function ImportView() {
               {FIELDS.map((f) => (
                 <Field key={f.key} label={f.label + (f.required ? " (needed)" : "")}>
                   {({ id }) => (
-                    <select id={id} value={mapping[f.key] ?? ""} onChange={(e) => { setMapping({ ...mapping, [f.key]: e.target.value || undefined }); setPreview(null); }} className="min-h-10 w-full rounded-sm border border-hairline bg-raised px-3 outline-none focus-visible:border-brass-ink">
+                    <select id={id} value={mapping[f.key] ?? ""} disabled={busy !== null} onChange={(e) => { setMapping({ ...mapping, [f.key]: e.target.value || undefined }); setPreview(null); }} className="min-h-10 w-full rounded-sm border border-edge bg-raised px-3 outline-none focus-visible:border-accent-ink">
                       <option value="">None</option>
                       {csv.headers.map((h) => <option key={h} value={h}>{h}</option>)}
                     </select>
@@ -140,50 +159,57 @@ export function ImportView() {
               ))}
             </div>
             <div className="overflow-x-auto rounded-lg border border-hairline">
-              <table className="w-full text-left text-[0.86em]">
+              <table className="w-full text-left text-small">
                 <thead className="bg-raised"><tr>{csv.headers.map((h) => <th key={h} className="px-3 py-2 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
                 <tbody>{csv.sample.map((row, i) => <tr key={i} className="border-t border-hairline">{row.map((c, j) => <td key={j} className="max-w-48 truncate px-3 py-1.5 text-mist">{csv.headers[j]?.toLowerCase().includes("pass") ? "••••••" : c}</td>)}</tr>)}</tbody>
               </table>
             </div>
-            {!mappingOk && <p className="text-[0.93em] text-mist">Pick a column for the name and for the password or the one-time code.</p>}
+            {!mappingOk && <p className="text-mist">Pick a column for the name and for the password or the one-time code.</p>}
           </div>
         )}
 
+        {/* One line, because the choice that is already made is right for most files. */}
         {pick && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-medium">If something is already in your vault</legend>
-            {MODES.map((m) => (
-              <label key={m.id} className="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 hover:bg-raised/50">
-                <input type="radio" name="import-mode" checked={mode === m.id} onChange={() => { setMode(m.id); setPreview(null); }} className="mt-1 size-4 accent-[var(--color-brass-ink)]" />
-                <span><span className="block font-medium">{m.title}</span><span className="block text-[0.93em] text-mist">{m.text}</span></span>
-              </label>
-            ))}
-          </fieldset>
+          <details className="group/mode">
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-sm pointer-coarse:min-h-12 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-4 shrink-0 text-mist group-open/mode:rotate-90" aria-hidden />
+              <span><span className="font-medium">If something is already in your vault:</span> <span className="text-mist">{MODES.find((m) => m.id === mode)!.title}</span></span>
+            </summary>
+            <fieldset className="mt-1 flex flex-col gap-1" disabled={busy !== null}>
+              <legend className="sr-only">If something is already in your vault</legend>
+              {MODES.map((m) => (
+                <label key={m.id} className="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 hover:bg-raised/50">
+                  <input type="radio" name="import-mode" checked={mode === m.id} onChange={() => { setMode(m.id); setPreview(null); }} className="mt-1 size-4 accent-[var(--color-accent-ink)]" />
+                  <span><span className="block font-medium">{m.title}</span><span className="block text-mist">{m.text}</span></span>
+                </label>
+              ))}
+            </fieldset>
+          </details>
         )}
 
-        {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-ember/40 bg-danger/10 px-4 py-3 text-[0.95em]"><CircleAlert className="mt-0.5 size-4 shrink-0 text-ember" aria-hidden />{error}</p>}
+        {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-ember/40 bg-danger/10 px-4 py-3"><CircleAlert className="mt-0.5 size-4 shrink-0 text-ember" aria-hidden />{error}</p>}
 
-        {pick && !preview && <div><Button variant="key" busy={busy === "check"} disabled={!ready || busy !== null} onClick={() => void check()}>Check the file</Button></div>}
+        {pick && !preview && (needsPassword || error) && <div><Button variant="key" busy={busy === "check"} disabled={!ready || busy !== null} onClick={() => void check()}>Check the file</Button></div>}
+        {busy === "check" && !needsPassword && <p role="status" className="text-mist">Reading the file…</p>}
       </section>
 
       {preview && (
         <section className="surface flex flex-col gap-4 rounded-lg p-5" aria-label="What will be imported">
           <h3 className="font-semibold">{plural(total, "entry", "entries")} ready</h3>
-          <ul className="flex flex-wrap gap-2 text-[0.93em]">
+          <ul className="flex flex-wrap gap-2">
             <li className="rounded-full bg-raised px-3 py-1">{plural(preview.totpSeeds, "one-time code")}</li>
             <li className="rounded-full bg-raised px-3 py-1">{plural(preview.attachments, "attachment")}</li>
             <li className="rounded-full bg-raised px-3 py-1">{mode === "merge" ? `${plural(preview.duplicates, "match", "matches")} to merge` : `${plural(preview.duplicates, "duplicate")} found`}</li>
             {preview.skipped > 0 && <li className="rounded-full bg-raised px-3 py-1">{preview.skipped} not importable</li>}
           </ul>
           {preview.warnings.length > 0 && (
-            <ul className="flex flex-col gap-1 text-[0.93em] text-mist">{preview.warnings.slice(0, 6).map((w, i) => <li key={i} className="flex gap-2"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-brass-ink" aria-hidden />{w}</li>)}</ul>
+            <ul className="flex flex-col gap-1 text-mist">{preview.warnings.slice(0, 6).map((w, i) => <li key={i} className="flex gap-2"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />{w}</li>)}</ul>
           )}
           {preview.titles.length > 0 && (
-            <details className="text-[0.93em]"><summary className="cursor-pointer text-mist">Show the names</summary><p className="mt-2 text-fog">{preview.titles.join(", ")}{preview.entries > preview.titles.length ? ` and ${preview.entries - preview.titles.length} more` : ""}</p></details>
+            <details ><summary className="cursor-pointer text-mist">Show the names</summary><p className="mt-2 text-fog">{preview.titles.join(", ")}{preview.entries > preview.titles.length ? ` and ${preview.entries - preview.titles.length} more` : ""}</p></details>
           )}
           <div className="flex flex-wrap gap-3">
             <Button variant="key" busy={busy === "import"} disabled={total === 0 || busy !== null} onClick={() => void run()}>{busy === "import" ? "Encrypting and saving" : `Import ${plural(total, "item")}`}</Button>
-            <Button variant="ghost" disabled={busy !== null} onClick={() => setPreview(null)}>Change options</Button>
           </div>
         </section>
       )}
@@ -192,9 +218,9 @@ export function ImportView() {
         <section className="flex flex-col gap-3 rounded-lg bg-pane/70 p-5 shadow-e1" role="status" aria-label="Import finished">
           <p className="font-semibold">{plural(outcome.added + outcome.appended, "item")} imported{outcome.appended ? (mode === "merge" ? `, ${outcome.appended} merged into items you already had` : `, ${outcome.appended} as new versions`) : ""}{outcome.skipped ? `, ${outcome.skipped} skipped` : ""}{outcome.failed ? `, ${outcome.failed} could not be saved` : ""}.</p>
           {outcome.warnings.length > 0 && (
-            <ul className="flex flex-col gap-1 text-[0.93em] text-mist">{outcome.warnings.slice(0, 6).map((w, i) => <li key={i} className="flex gap-2"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-brass-ink" aria-hidden />{w}</li>)}</ul>
+            <ul className="flex flex-col gap-1 text-mist">{outcome.warnings.slice(0, 6).map((w, i) => <li key={i} className="flex gap-2"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />{w}</li>)}</ul>
           )}
-          <p className="flex items-start gap-2 text-[0.93em] text-mist"><ShieldAlert className="mt-0.5 size-4 shrink-0 text-brass-ink" aria-hidden />The file you imported from is not encrypted. Delete it from your disk (and empty the trash) now that everything is safe in your vault.</p>
+          <p className="flex items-start gap-2 text-mist"><ShieldAlert className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />The file you imported from is not encrypted. Delete it from your disk (and empty the trash) now that everything is safe in your vault.</p>
           <div><Button onClick={() => setFilter("all")}>Open your vault</Button></div>
         </section>
       )}

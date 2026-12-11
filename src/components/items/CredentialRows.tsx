@@ -1,7 +1,6 @@
-import { Plus } from "lucide-react";
 import { FIELD_SCHEMA, instanceKey, MAX_INSTANCES, type ItemType } from "../../backend";
 import { addSlot, CODE, type Fields, removeSlot, rowsOf, SIGN_IN, slotFilled } from "../../lib/instances";
-import { Button } from "../ui/Button";
+import { AddLink } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
 import { SecretField } from "./SecretField";
 import { TotpInput } from "./TotpInput";
@@ -41,7 +40,7 @@ export function SignInRows({ fields, edit, itemType }: { fields: Fields; edit: E
           <div key={n} role="group" aria-label={`Sign-in ${i + 1}`} className="flex flex-col gap-4 rounded-lg bg-pane/70 p-3 shadow-e1">
             <div className="flex items-center justify-between gap-3">
               <p className="font-medium">Sign-in {i + 1}</p>
-              <button type="button" aria-label={`Remove sign-in ${i + 1}`} onClick={() => edit((f) => removeSlot(f, SIGN_IN, n))} className="pressable rounded-sm px-1.5 py-1 text-[0.86em] font-medium text-mist hover:text-ember pointer-coarse:min-h-10">
+              <button type="button" aria-label={`Remove sign-in ${i + 1}`} onClick={() => edit((f) => removeSlot(f, SIGN_IN, n))} className="pressable rounded-sm px-1.5 py-1 text-small font-medium text-mist hover:text-ember pointer-coarse:min-h-10">
                 Remove
               </button>
             </div>
@@ -50,9 +49,7 @@ export function SignInRows({ fields, edit, itemType }: { fields: Fields; edit: E
         );
       })}
       {rows.length < MAX_INSTANCES && slotFilled(fields, SIGN_IN, last) && (
-        <Button className="self-start" icon={<Plus className="size-4" />} onClick={() => edit((f) => addSlot(f, SIGN_IN) ?? f)}>
-          Add another sign-in
-        </Button>
+        <AddLink onClick={() => edit((f) => addSlot(f, SIGN_IN) ?? f)}>Add another sign-in</AddLink>
       )}
     </div>
   );
@@ -77,9 +74,7 @@ export function CodeRows({ fields, edit }: { fields: Fields; edit: EditFields })
         />
       ))}
       {rows.length < MAX_INSTANCES && slotFilled(fields, CODE, last) && (
-        <Button className="self-start" icon={<Plus className="size-4" />} onClick={() => edit((f) => addSlot(f, CODE) ?? f)}>
-          Add another code
-        </Button>
+        <AddLink onClick={() => edit((f) => addSlot(f, CODE) ?? f)}>Add another code</AddLink>
       )}
     </div>
   );

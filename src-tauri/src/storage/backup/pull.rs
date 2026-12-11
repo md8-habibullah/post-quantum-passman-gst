@@ -7,6 +7,9 @@
 //!
 //! One pass:
 //!
+//! 0. Read the backup's sealed list of its items ([`super::index`]), before the objects it speaks about. At the end,
+//!    anything that is missing or older than a list said, or a list with a lower number than one already seen, is
+//!    reported (`remoteOld`) and what this device still holds is queued to be uploaded again.
 //! 1. List `vault/tombstones/` and `vault/items/` (paged). Compare each object's ETag with the one
 //!    stored in `remote_objects`; an unchanged ETag means the object is already known, so a
 //!    second pass over an unchanged bucket makes **zero downloads**.
@@ -45,14 +48,16 @@
 //! Nothing here sleeps, retries or polls. An unreachable source is recorded in that target's
 //! health by the caller; the push side carries on regardless.
 
+use super::dbops::{self, JobKind};
+use super::index::{self, Opened, MAX_INDEX_BYTES};
 use super::prefs::PrefsVerdict;
 use super::pull_apply::{Applied, Head, Plan, Snap, Verdict};
 use super::remote::{keys, ListEntry, ObjectStore, RemoteError, MAX_META_BYTES, MAX_OBJECT_BYTES};
 use super::replicator::RuntimeTarget;
-use crate::crypto::envelope;
+use crate::crypto::{envelope, now_millis};
 use crate::storage::db::Store;
 use crate::storage::vault::Vault;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A bucket with more objects than this is not a Hexis vault (the same bound as a restore).
@@ -73,7 +78,7 @@ pub trait VaultLink: Send + Sync {
     fn with_vault(&self, f: &mut dyn FnMut(&mut Vault)) -> bool;
 }
 
-fn visit<T>(link: &dyn VaultLink, f: impl FnOnce(&mut Vault) -> T) -> Option<T> {
+pub(super) fn visit<T>(link: &dyn VaultLink, f: impl FnOnce(&mut Vault) -> T) -> Option<T> {
     let mut f = Some(f);
     let mut out = None;
     let ran = link.with_vault(&mut |v| {
@@ -107,6 +112,8 @@ pub struct PullReport {
     pub merge_conflicts: usize,
     /// The vault preferences (generator settings) of another device were taken over.
     pub prefs_adopted: bool,
+    /// `Some(n)`: the backup shows old data, with `n` items missing or older than before.
+    pub old: Option<usize>,
 }
 
 impl PullReport {
@@ -267,6 +274,12 @@ struct Pass<'a> {
     link: &'a dyn VaultLink,
     stop: &'a AtomicBool,
     report: PullReport,
+    /// What the bucket holds now: item id -> version (`None` when it cannot be told).
+    present: HashMap<String, Option<u64>>,
+    /// Items that are missing or older in the bucket than they were.
+    behind: BTreeSet<String>,
+    /// The list is older than one seen before, or gone.
+    list_went_back: bool,
 }
 
 impl Pass<'_> {
@@ -355,6 +368,101 @@ impl Pass<'_> {
             parent = node.parent;
         }
         Ok(chain)
+    }
+
+    /// Have the list written (again) by the drain that follows this pull.
+    fn queue_list(&self) {
+        let _ = dbops::queue_list(&self.db.conn, self.source, now_millis());
+    }
+
+    /// The backup's list of its items ([`super::index`]). Read before the objects it speaks about, so that an item
+    /// another device uploads in the meantime cannot look missing.
+    fn list_of_items(&mut self) -> PullResult<()> {
+        let known = self.known(keys::INDEX);
+        let seen_number = known.as_ref().map_or(0, |(_, n)| *n);
+        let Some(head) = self.remote.head(keys::INDEX)? else {
+            // Gone, or never there (a backup made before lists): either way it is written again.
+            self.list_went_back = known.is_some();
+            self.queue_list();
+            return Ok(());
+        };
+        if self.is_unchanged(keys::INDEX, head.etag.as_deref()) {
+            return Ok(());
+        }
+        let Some(obj) = self.remote.get(keys::INDEX, MAX_INDEX_BYTES)? else {
+            return Ok(());
+        };
+        let etag = obj.etag.or(head.etag);
+        let opened = visit(self.link, |v| v.index_open(&obj.bytes)).ok_or(PullError::Stopped)?;
+        let mut number = seen_number;
+        match opened {
+            Opened::List { number: n, items } => {
+                if n < seen_number {
+                    self.list_went_back = true;
+                }
+                number = n.max(seen_number);
+                index::remember_listed(self.db, self.source, &items)
+                    .map_err(|_| PullError::Local)?;
+            }
+            Opened::Damaged => {
+                self.report.damaged += 1;
+                self.queue_list();
+            }
+            Opened::Unreadable => {}
+        }
+        let _ = self
+            .db
+            .set_remote_object(self.source, keys::INDEX, etag.as_deref(), number);
+        Ok(())
+    }
+
+    /// Hold what the bucket shows against what the lists have said, and queue again what this device still has.
+    fn old_data(&mut self, dead: &HashSet<String>) -> PullResult<()> {
+        let listed = index::listed(self.db, self.source).map_err(|_| PullError::Local)?;
+        for (id, expected) in &listed {
+            if dead.contains(id) || self.db.is_tombstoned(id).unwrap_or(false) {
+                continue;
+            }
+            match self.present.get(id) {
+                Some(Some(current)) if current < expected => {}
+                Some(_) => continue,
+                // Deleted for good while this pass was running?
+                None => {
+                    if self.remote.head(&keys::tombstone(id))?.is_some() {
+                        continue;
+                    }
+                }
+            }
+            self.behind.insert(id.clone());
+        }
+        if self.list_went_back || !self.behind.is_empty() {
+            for id in &self.behind {
+                let wanted = listed
+                    .get(id)
+                    .copied()
+                    .unwrap_or(0)
+                    .max(self.top_seen(&keys::item(id)));
+                if let Ok(Some(row)) = self.db.item_row(id) {
+                    if row.version >= wanted {
+                        let _ = dbops::requeue_item(&self.db.conn, self.source, id, now_millis());
+                    }
+                }
+            }
+            // A backup that lost objects may have lost the key file too, and without it it cannot be restored.
+            let _ = dbops::enqueue_for_target(
+                &self.db.conn,
+                self.source,
+                JobKind::Bundle,
+                "",
+                0,
+                0,
+                now_millis(),
+            );
+            self.queue_list();
+            self.report.old = Some(self.behind.len());
+        }
+        let old = self.report.old;
+        visit(self.link, |v| v.set_remote_old(old)).ok_or(PullError::Stopped)
     }
 
     fn tombstones(&mut self) -> PullResult<HashSet<String>> {
@@ -448,6 +556,9 @@ impl Pass<'_> {
                 continue;
             }
             if self.is_unchanged(&entry.key, entry.etag.as_deref()) {
+                let seen = self.top_seen(&entry.key);
+                self.present
+                    .insert(id.to_string(), (seen > 0).then_some(seen));
                 continue;
             }
             let Some(obj) = self.remote.get(&entry.key, MAX_OBJECT_BYTES)? else {
@@ -470,6 +581,9 @@ impl Pass<'_> {
             visit(self.link, |v| v.pull_classify(id, &bytes)).ok_or(PullError::Stopped)?;
         // The header is authenticated by now unless the verdict says damaged.
         let remote_version = envelope::peek_header(&bytes).map_or(0, |h| h.version);
+        let readable = !matches!(verdict, Verdict::Damaged | Verdict::Skip);
+        self.present
+            .insert(id.to_string(), readable.then_some(remote_version));
         match verdict {
             Verdict::Damaged => self.report.damaged += 1,
             Verdict::Skip => self.record_merged(key, etag, 0),
@@ -512,6 +626,7 @@ impl Pass<'_> {
             // bucket, or a replay. Not merged, not flagged; remembered as replaceable, so the next
             // push puts this device's state over it and it is not downloaded again.
             self.report.rolled_back += 1;
+            self.behind.insert(id.to_string());
             self.record_main(key, etag, remote.version);
             return Ok(());
         }
@@ -625,10 +740,15 @@ pub fn reconcile(
         link,
         stop,
         report: PullReport::default(),
+        present: HashMap::new(),
+        behind: BTreeSet::new(),
+        list_went_back: false,
     };
     let result = pass
-        .tombstones()
-        .and_then(|dead| pass.items(&dead))
+        .list_of_items()
+        .and_then(|()| pass.tombstones())
+        .and_then(|dead| pass.items(&dead).map(|()| dead))
+        .and_then(|dead| pass.old_data(&dead))
         .and_then(|()| pass.prefs());
     let damaged = pass.report.damaged;
     // Whatever happened, the vault learns how many objects were refused (and the page, through

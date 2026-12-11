@@ -11,6 +11,7 @@ import { Avatar } from "../ui/Avatar";
 import { PictureAvatar } from "../shell/AccountPicture";
 import { Button } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
+import { MoreMenu } from "../ui/MoreMenu";
 import { Sheet } from "../ui/Sheet";
 
 function Rename({ profile, onClose }: { profile: ProfileInfo | null; onClose: () => void }) {
@@ -65,7 +66,7 @@ function RemoveDemo({ profile, onClose }: { profile: ProfileInfo; onClose: () =>
   return (
     <div className="flex flex-col gap-4 pt-1">
       <p>This removes the demo vault and its made-up items from this device. Your own vaults are not touched.</p>
-      {error && <p role="alert" className="text-[0.93em] text-ember">{error}</p>}
+      {error && <p role="alert" className="text-ember">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose} disabled={busy}>Keep it</Button>
         <Button variant="danger" busy={busy} onClick={() => void go()} icon={<Trash2 className="size-4" />}>Remove demo</Button>
@@ -128,7 +129,7 @@ export function AccountsGroup({ heading = true }: { heading?: boolean }) {
     <section aria-label="Accounts" className="flex flex-col gap-2">
       {heading && <h3 className="px-1 font-semibold">Accounts</h3>}
       <div className="surface overflow-hidden rounded-lg">
-        <p className="border-b border-hairline px-4 py-3 text-[0.93em] text-mist">
+        <p className="border-b border-hairline px-4 py-3 text-mist">
           Each account is its own vault with its own master password. Names are only labels, and must be different on this device.
         </p>
         <ul>
@@ -139,14 +140,18 @@ export function AccountsGroup({ heading = true }: { heading?: boolean }) {
                 {on ? <PictureAvatar name={p.displayName} /> : <Avatar title={p.displayName} picture={p.picture} size={38} />}
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="truncate font-semibold">{p.displayName}</p>
-                  <p className="text-[0.86em] text-mist">{isLabelledDemo(device, p) ? (on ? "Demo vault, open now" : "Demo vault") : on ? "Open now" : p.lastUsedAt ? `Last opened ${relativeTime(p.lastUsedAt)}` : "Not opened yet"}</p>
+                  <p className="text-small text-mist">{isLabelledDemo(device, p) ? (on ? "Demo vault, open now" : "Demo vault") : on ? "Open now" : p.lastUsedAt ? `Last opened ${relativeTime(p.lastUsedAt)}` : "Not opened yet"}</p>
                 </div>
-                <div className="flex gap-1.5">
-                  <Button className="min-h-8" icon={<Pencil className="size-3.5" />} onClick={() => setSheet({ kind: "rename", p })}>Rename</Button>
-                  {!(isLabelledDemo(device, p) && profiles.length === 1) && (
-                    <Button className="min-h-8 text-ember" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setSheet({ kind: "remove", p })}>Delete</Button>
-                  )}
-                </div>
+                <MoreMenu
+                  name={p.displayName}
+                  entries={[
+                    { id: "rename", label: "Rename", icon: Pencil, run: () => setSheet({ kind: "rename", p }) },
+                    ...(isLabelledDemo(device, p) && profiles.length === 1
+                      ? []
+                      : [{ id: "remove", label: isLabelledDemo(device, p) ? "Remove demo" : "Delete account", icon: Trash2, run: () => setSheet({ kind: "remove", p }), tone: "danger" as const, group: true }]),
+                  ]}
+                />
+
               </li>
             );
           })}

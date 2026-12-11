@@ -32,6 +32,8 @@ pub mod gate;
 pub mod passkey_provider;
 // The importer / exporter commands (slice Q4).
 mod importer;
+#[cfg(desktop)]
+pub(crate) use importer::file_dropped;
 
 /// Managed state: the account registry and the one selected profile's vault session.
 pub struct AppState {
@@ -309,6 +311,19 @@ impl<R: tauri::Runtime> FilePicker for DialogPicker<R> {
                 .set_title("Save a decrypted copy of this file")
                 .set_file_name(suggested_name)
                 .blocking_save_file(),
+        )
+    }
+
+    // Android has no dialog that answers with a plain folder path.
+    #[cfg(desktop)]
+    fn pick_folder(&self) -> Result<Option<PathBuf>, StorageError> {
+        use tauri_plugin_dialog::DialogExt;
+        picked(
+            self.app
+                .dialog()
+                .file()
+                .set_title("Choose a folder for the backup")
+                .blocking_pick_folder(),
         )
     }
 
@@ -820,6 +835,16 @@ pub async fn backup_run(
 }
 
 #[tauri::command]
+pub async fn backup_pick_folder(state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    run(&state, |c| c.backup_pick_folder()).await
+}
+
+#[tauri::command]
+pub async fn backup_accept_current(state: State<'_, AppState>) -> CmdResult<Vec<BackupTargetView>> {
+    run(&state, |c| c.backup_accept_current()).await
+}
+
+#[tauri::command]
 pub async fn backup_reveal_secret(
     state: State<'_, AppState>,
     id: String,
@@ -928,6 +953,8 @@ pub fn invoke_handler<R: tauri::Runtime>(
         backup_remove,
         backup_set_master,
         backup_run,
+        backup_accept_current,
+        backup_pick_folder,
         backup_reveal_secret,
         profile_restore_from_backup,
         sync_flush,
@@ -939,6 +966,7 @@ pub fn invoke_handler<R: tauri::Runtime>(
         device::device_set_time_check,
         device::device_set_theme,
         device::device_set_clipboard_clear,
+        device::clipboard_copy,
         device::device_set_open_in_search,
         device::device_set_passkey_app_check,
         device::device_set_list_sort,

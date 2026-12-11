@@ -17,22 +17,49 @@ pub const MAX_PREFIX_CHARS: usize = 200;
 pub const MAX_ENDPOINT_CHARS: usize = 512;
 const MAX_KEY_ID_CHARS: usize = 128;
 const MAX_SECRET_CHARS: usize = 512;
+const MAX_PATH_CHARS: usize = 4096;
 
 fn yes() -> bool {
     true
+}
+
+/// Where a target keeps its objects. Settings saved before there was a choice are S3.
+///
+/// The other fields mean, by kind:
+///
+/// | field               | `s3`                 | `webdav`               | `folder`                 |
+/// |---------------------|----------------------|------------------------|--------------------------|
+/// | `endpoint`          | service URL (or AWS) | the folder's address   | the folder's full path   |
+/// | `region`, `bucket`  | as S3 has them       | empty                  | empty                    |
+/// | `prefix`            | folder in the bucket | folder below that      | empty                    |
+/// | `access_key_id`     | access key id        | user name              | empty                    |
+/// | `secret_access_key` | secret key           | password               | empty                    |
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TargetKind {
+    #[default]
+    S3,
+    WebDav,
+    Folder,
 }
 
 /// What the UI sends to add, update or test a target. The secret key is wiped on drop.
 #[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupTargetInput {
+    #[serde(default)]
+    #[zeroize(skip)]
+    pub kind: TargetKind,
     pub name: String,
     #[serde(default)]
     pub endpoint: Option<String>,
+    #[serde(default)]
     pub region: String,
+    #[serde(default)]
     pub bucket: String,
     #[serde(default)]
     pub prefix: String,
+    #[serde(default)]
     pub access_key_id: String,
     /// Empty on `backup_update` keeps the stored secret.
     #[serde(default)]
@@ -109,6 +136,7 @@ pub struct TargetHealth {
 #[serde(rename_all = "camelCase")]
 pub struct BackupTargetView {
     pub id: String,
+    pub kind: TargetKind,
     pub name: String,
     pub endpoint: Option<String>,
     pub region: String,
@@ -138,6 +166,9 @@ pub struct BackupTestResult {
 #[derive(Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetConfig {
+    #[serde(default)]
+    #[zeroize(skip)]
+    pub kind: TargetKind,
     pub name: String,
     pub endpoint: Option<String>,
     pub region: String,
@@ -158,6 +189,14 @@ impl TargetConfig {
     /// Validate and normalize an input. `secret_required` is true when no stored secret exists
     /// to fall back on (add, test, restore).
     pub fn from_input(input: &BackupTargetInput, secret_required: bool) -> Result<Self> {
+        match input.kind {
+            TargetKind::S3 => Self::s3(input, secret_required),
+            TargetKind::WebDav => Self::webdav(input, secret_required),
+            TargetKind::Folder => Self::folder(input),
+        }
+    }
+
+    fn s3(input: &BackupTargetInput, secret_required: bool) -> Result<Self> {
         let secret = normalize_secret(&input.secret_access_key)?;
         if secret.is_empty() && secret_required {
             return Err(StorageError::invalid("Enter the secret access key."));
@@ -165,7 +204,8 @@ impl TargetConfig {
         let region = normalize_region(&input.region)?;
         let endpoint = normalize_endpoint(input.endpoint.as_deref())?;
         let bucket = normalize_bucket(&input.bucket)?;
-        let cfg = Self {
+        Ok(Self {
+            kind: TargetKind::S3,
             name: normalize_name(&input.name)?,
             endpoint,
             region,
@@ -174,8 +214,44 @@ impl TargetConfig {
             access_key_id: normalize_key_id(&input.access_key_id)?,
             secret_access_key: secret,
             path_style: input.path_style,
-        };
-        Ok(cfg)
+        })
+    }
+
+    fn webdav(input: &BackupTargetInput, secret_required: bool) -> Result<Self> {
+        let secret = normalize_password(&input.secret_access_key)?;
+        if secret.is_empty() && secret_required {
+            return Err(StorageError::invalid("Enter the password."));
+        }
+        let address = normalize_url(input.endpoint.as_deref(), "address")?
+            .ok_or_else(|| bad("Enter the address of the WebDAV folder."))?;
+        Ok(Self {
+            kind: TargetKind::WebDav,
+            name: normalize_name(&input.name)?,
+            endpoint: Some(address),
+            region: String::new(),
+            bucket: String::new(),
+            prefix: normalize_prefix(&input.prefix)?,
+            access_key_id: normalize_user(&input.access_key_id)?,
+            secret_access_key: secret,
+            path_style: false,
+        })
+    }
+
+    fn folder(input: &BackupTargetInput) -> Result<Self> {
+        if cfg!(target_os = "android") {
+            return Err(bad("Folder backups are not available on Android."));
+        }
+        Ok(Self {
+            kind: TargetKind::Folder,
+            name: normalize_name(&input.name)?,
+            endpoint: Some(normalize_folder(input.endpoint.as_deref())?),
+            region: String::new(),
+            bucket: String::new(),
+            prefix: String::new(),
+            access_key_id: String::new(),
+            secret_access_key: String::new(),
+            path_style: false,
+        })
     }
 
     /// The same target as the UI shows it (no secret).
@@ -299,9 +375,65 @@ fn normalize_secret(raw: &str) -> Result<String> {
     Ok(s.to_string())
 }
 
+/// A WebDAV user name. Spaces are fine; a colon cannot be sent.
+fn normalize_user(raw: &str) -> Result<String> {
+    let u = raw.trim();
+    if u.is_empty() {
+        return Err(bad("Enter the user name."));
+    }
+    if u.chars().count() > MAX_KEY_ID_CHARS || u.contains(':') || u.chars().any(char::is_control) {
+        return Err(bad("The user name contains a colon, or is too long."));
+    }
+    Ok(u.to_string())
+}
+
+/// A WebDAV password: trimmed (a pasted one often carries a newline), spaces inside are kept.
+fn normalize_password(raw: &str) -> Result<String> {
+    let s = raw.trim();
+    if s.chars().count() > MAX_SECRET_CHARS || s.chars().any(char::is_control) {
+        return Err(bad(
+            "The password contains line breaks, or is too long. Paste it again.",
+        ));
+    }
+    Ok(s.to_string())
+}
+
+/// The full path of a folder on this computer, without a trailing slash. Not the whole disk.
+pub fn normalize_folder(raw: Option<&str>) -> Result<String> {
+    let p = raw.unwrap_or_default();
+    if p.is_empty() {
+        return Err(bad("Choose a folder."));
+    }
+    if p.chars().count() > MAX_PATH_CHARS || p.chars().any(char::is_control) {
+        return Err(bad("That folder cannot be used."));
+    }
+    let path = std::path::Path::new(p);
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(bad("That folder cannot be used."));
+    }
+    if path.parent().is_none() {
+        return Err(bad("Choose a folder, not the whole disk."));
+    }
+    // `components` drops repeated and trailing separators.
+    Ok(path
+        .components()
+        .collect::<std::path::PathBuf>()
+        .to_string_lossy()
+        .into_owned())
+}
+
 /// `None` (AWS) or a canonical endpoint URL: `https`, or `http` for loopback only; no
 /// credentials, query or fragment.
 pub fn normalize_endpoint(raw: Option<&str>) -> Result<Option<String>> {
+    normalize_url(raw, "endpoint")
+}
+
+/// The rules of [`normalize_endpoint`], with the word the form uses for the field.
+fn normalize_url(raw: Option<&str>, what: &str) -> Result<Option<String>> {
     let Some(raw) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
@@ -309,33 +441,35 @@ pub fn normalize_endpoint(raw: Option<&str>) -> Result<Option<String>> {
         || raw.chars().any(|c| c.is_whitespace() || c.is_control())
         || raw.contains('\\')
     {
-        return Err(bad("The endpoint is not a valid web address."));
+        return Err(bad(&format!("The {what} is not a valid web address.")));
     }
     let url = Url::parse(raw).map_err(|_| {
-        bad("The endpoint is not a valid web address (for example https://s3.example.com).")
+        bad(&format!(
+            "The {what} is not a valid web address (it starts with https://)."
+        ))
     })?;
     if url.host_str().is_none() || url.cannot_be_a_base() {
-        return Err(bad("The endpoint needs a host name."));
+        return Err(bad(&format!("The {what} needs a host name.")));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(bad(
-            "Do not put the keys in the endpoint address. Enter them in the key fields.",
-        ));
+        return Err(bad(&format!(
+            "Do not put the keys or the password in the {what}. Enter them in their own fields."
+        )));
     }
     if url.query().is_some() || url.fragment().is_some() {
-        return Err(bad(
-            "The endpoint must not contain a query string or fragment.",
-        ));
+        return Err(bad(&format!(
+            "The {what} must not contain a query string or fragment."
+        )));
     }
     match url.scheme() {
         "https" => {}
         "http" if is_loopback(&url) => {}
         "http" => {
-            return Err(bad(
-                "The endpoint must use https. Plain http is only allowed for localhost.",
-            ))
+            return Err(bad(&format!(
+                "The {what} must use https. Plain http is only allowed for localhost."
+            )))
         }
-        _ => return Err(bad("The endpoint must start with https://.")),
+        _ => return Err(bad(&format!("The {what} must start with https://."))),
     }
     // Canonical form without a trailing slash (the host part always keeps its own characters).
     Ok(Some(url.as_str().trim_end_matches('/').to_string()))
@@ -360,6 +494,7 @@ mod tests {
 
     fn input() -> BackupTargetInput {
         BackupTargetInput {
+            kind: TargetKind::S3,
             name: "  Home   MinIO ".into(),
             endpoint: Some("http://127.0.0.1:9000/".into()),
             region: "us-east-1".into(),
@@ -484,6 +619,78 @@ mod tests {
         assert_eq!(e.code(), "invalid_input");
         let c = TargetConfig::from_input(&i, false).unwrap();
         assert!(!c.has_secret());
+    }
+
+    #[test]
+    fn webdav_needs_an_address_a_user_and_a_password() {
+        let mut i = input();
+        i.kind = TargetKind::WebDav;
+        i.endpoint =
+            Some("https://cloud.example.com/remote.php/dav/files/Ann Lee/".replace(' ', "%20"));
+        i.access_key_id = "Ann Lee".into();
+        i.secret_access_key = " a pass phrase \n".into();
+        let c = TargetConfig::from_input(&i, true).unwrap();
+        assert_eq!(c.access_key_id, "Ann Lee");
+        assert_eq!(c.secret_access_key, "a pass phrase");
+        assert_eq!((c.region.as_str(), c.bucket.as_str()), ("", ""));
+        assert!(!c.endpoint.as_deref().unwrap().ends_with('/'));
+        for (field, value) in [
+            ("endpoint", ""),
+            ("endpoint", "http://cloud.example.com/dav"),
+            ("endpoint", "https://ann:pw@cloud.example.com/dav"),
+            ("user", ""),
+            ("user", "a:b"),
+            ("password", ""),
+        ] {
+            let mut bad = TargetConfig::from_input(&i, true).map(|_| input()).unwrap();
+            bad.kind = TargetKind::WebDav;
+            bad.endpoint = i.endpoint.clone();
+            bad.access_key_id = "ann".into();
+            match field {
+                "endpoint" => bad.endpoint = Some(value.into()),
+                "user" => bad.access_key_id = value.into(),
+                _ => bad.secret_access_key = value.into(),
+            }
+            assert!(
+                TargetConfig::from_input(&bad, true).is_err(),
+                "{field} {value}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_target_is_a_full_path_and_nothing_else() {
+        let mut i = input();
+        i.kind = TargetKind::Folder;
+        i.endpoint = Some("/media/ann/stick//Hexis/".into());
+        let c = TargetConfig::from_input(&i, true).unwrap();
+        assert_eq!(c.endpoint.as_deref(), Some("/media/ann/stick/Hexis"));
+        assert!(!c.has_secret(), "nothing else of the form is kept");
+        assert_eq!(
+            (
+                c.access_key_id.as_str(),
+                c.bucket.as_str(),
+                c.prefix.as_str()
+            ),
+            ("", "", "")
+        );
+        for refused in ["", "Hexis", "./Hexis", "/", "/media/../etc", "/a\u{0}b"] {
+            i.endpoint = Some(refused.into());
+            assert!(TargetConfig::from_input(&i, true).is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn settings_saved_before_there_was_a_kind_are_s3() {
+        let c: TargetConfig = serde_json::from_value(serde_json::json!({
+            "name": "n", "endpoint": null, "region": "r", "bucket": "b", "prefix": "",
+            "accessKeyId": "k", "secretAccessKey": "s", "pathStyle": false
+        }))
+        .unwrap();
+        assert_eq!(c.kind, TargetKind::S3);
+        assert_eq!(serde_json::to_value(TargetKind::WebDav).unwrap(), "webdav");
+        assert_eq!(serde_json::to_value(TargetKind::Folder).unwrap(), "folder");
     }
 
     #[test]

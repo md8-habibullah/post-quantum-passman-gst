@@ -1,5 +1,5 @@
 //! Preferences that belong to the vault and follow it to every device. So far: the password
-//! generator's last settings (length and character types), so the Generator page and the item
+//! generator's last settings (length and character types, or the passphrase choices), so the Generator page and the item
 //! editor open with what the person chose last time, on every device, and the folders the person
 //! made on purpose (so an empty folder can exist; the folders items sit in need no entry here), and the account's
 //! picture.
@@ -38,6 +38,8 @@ pub const PREFS_REF: &str = "prefs";
 /// The generator accepts lengths from 4 to 128 (the sliders offer less; the front end clamps).
 pub const MIN_LENGTH: u32 = 4;
 pub const MAX_LENGTH: u32 = 128;
+pub const MIN_WORDS: u32 = 3;
+pub const MAX_WORDS: u32 = 12;
 
 /// The password generator's last settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +51,36 @@ pub struct GeneratorPrefs {
     pub digits: bool,
     pub symbols: bool,
     pub avoid_ambiguous: bool,
+    /// Word passphrases, as the pages see them. Stored beside the generator's settings, not inside them (see
+    /// [`Prefs::passphrase`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passphrase: Option<PassphrasePrefs>,
+}
+
+/// The passphrase choices of the generator.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PassphrasePrefs {
+    /// The generator makes passphrases, not passwords.
+    pub on: bool,
+    pub words: u32,
+    pub separator: String,
+    pub capitalize: bool,
+    pub number: bool,
+}
+
+impl PassphrasePrefs {
+    fn check(&self) -> Result<()> {
+        if !(MIN_WORDS..=MAX_WORDS).contains(&self.words) {
+            return Err(StorageError::invalid(
+                "A passphrase needs between 3 and 12 words.",
+            ));
+        }
+        if !["-", ".", "_", " "].contains(&self.separator.as_str()) {
+            return Err(StorageError::invalid("Choose one of the separators."));
+        }
+        Ok(())
+    }
 }
 
 impl GeneratorPrefs {
@@ -59,7 +91,12 @@ impl GeneratorPrefs {
                 "The password length must be between 4 and 128.",
             ));
         }
-        if !(self.lower || self.upper || self.digits || self.symbols) {
+        let words = self.passphrase.as_ref();
+        if let Some(p) = words {
+            p.check()?;
+        }
+        if !(words.is_some_and(|p| p.on) || self.lower || self.upper || self.digits || self.symbols)
+        {
             return Err(StorageError::invalid("Select at least one character type."));
         }
         Ok(())
@@ -74,6 +111,9 @@ pub struct Prefs {
     pub v: u32,
     #[serde(default)]
     pub generator: Option<GeneratorPrefs>,
+    /// A key of its own, so that a build without passphrases carries it through when it saves the generator's settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passphrase: Option<PassphrasePrefs>,
     /// Folders made on purpose, as `Work/Clients` paths. Written only when there is one, so a vault that never made a
     /// folder is sealed exactly as an older build seals it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -95,6 +135,7 @@ impl Default for Prefs {
         Self {
             v: 1,
             generator: None,
+            passphrase: None,
             folders: Vec::new(),
             picture: None,
             other: BTreeMap::new(),
@@ -106,6 +147,10 @@ impl Prefs {
     /// What the pages get: a stored generator setting that this build cannot use (written by
     /// something else) is treated as "nothing saved" rather than shown.
     pub fn usable(mut self) -> Self {
+        let words = self.passphrase.clone().filter(|p| p.check().is_ok());
+        if let Some(g) = self.generator.as_mut() {
+            g.passphrase = words;
+        }
         if self.generator.as_ref().is_some_and(|g| g.check().is_err()) {
             self.generator = None;
         }
@@ -189,13 +234,18 @@ impl Vault {
 
     /// Remember the generator's settings and queue them for every enabled target. Saving what is
     /// already saved writes and sends nothing.
-    pub fn set_generator_prefs(&mut self, generator: GeneratorPrefs) -> Result<Prefs> {
+    pub fn set_generator_prefs(&mut self, mut generator: GeneratorPrefs) -> Result<Prefs> {
         generator.check()?;
         let mut prefs = self.prefs();
-        if prefs.generator.as_ref() == Some(&generator) {
+        let words = generator
+            .passphrase
+            .take()
+            .or_else(|| prefs.passphrase.clone());
+        if prefs.generator.as_ref() == Some(&generator) && prefs.passphrase == words {
             return Ok(prefs);
         }
         prefs.generator = Some(generator);
+        prefs.passphrase = words;
         self.save_prefs(&prefs)?;
         Ok(prefs)
     }

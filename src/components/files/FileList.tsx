@@ -8,6 +8,7 @@ import { be, pushToast } from "../../state/app";
 import { reprompt } from "../reprompt/Reprompt";
 import { Button } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
+import { MoreMenu } from "../ui/MoreMenu";
 import { Sheet } from "../ui/Sheet";
 import { FilePreview } from "./FilePreview";
 
@@ -80,7 +81,7 @@ export function FileList({ itemId, emptyText, onChanged }: { itemId: string | nu
       {!attached && (
         <div className="flex flex-wrap items-center gap-3">
           {addButton}
-          <p className="text-[0.86em] text-fog">{limit}</p>
+          <p className="text-small text-fog">{limit}</p>
         </div>
       )}
       {files === null ? null : files.length === 0 ? (
@@ -91,19 +92,22 @@ export function FileList({ itemId, emptyText, onChanged }: { itemId: string | nu
             const Icon = KIND_ICON[previewKind(f)];
             const can = previewKind(f) !== "none";
             return (
-              <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline px-3 py-2.5 last:border-b-0">
-                <button type="button" onClick={() => setPreview(f)} className="pressable flex min-w-0 flex-1 basis-56 items-center gap-3 rounded-lg text-left" aria-label={`${can ? "Preview" : "Open"} ${f.name}`}>
-                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-raised shadow-e1"><Icon className="size-[18px] text-mist" aria-hidden /></span>
+              <li key={f.id} className="flex items-center gap-3 border-b border-hairline py-2.5 pr-2 pl-3 transition-colors last:border-b-0 hover:bg-raised/60">
+                <button type="button" onClick={() => setPreview(f)} className="pressable flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left" aria-label={`${can ? "Preview" : "Open"} ${f.name}`}>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-raised shadow-e1"><Icon className="size-4 text-mist" aria-hidden /></span>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{f.name}</span>
-                    <span className="block text-[0.86em] text-fog">{formatBytes(f.size)} · added {relativeTime(f.addedAt)}</span>
+                    <span className="block text-small text-fog">{formatBytes(f.size)} · added {relativeTime(f.addedAt)}</span>
                   </span>
                 </button>
-                <div className="flex gap-1">
-                  <Button variant="ghost" className="min-h-8" icon={<Download className="size-3.5" />} onClick={() => void saveCopy(f)} aria-label={`Save a decrypted copy of ${f.name}`}>Save copy</Button>
-                  <Button variant="ghost" className="min-h-8 px-2.5" onClick={() => { setRenaming(f); setName(f.name); }} aria-label={`Rename ${f.name}`}><Pencil className="size-3.5" aria-hidden /></Button>
-                  <Button variant="ghost" className="min-h-8 px-2.5 text-ember" onClick={() => void remove(f)} aria-label={`Delete ${f.name}`}><Trash2 className="size-3.5" aria-hidden /></Button>
-                </div>
+                <MoreMenu
+                  name={f.name}
+                  entries={[
+                    { id: "save", label: "Save a copy", icon: Download, run: () => saveCopy(f) },
+                    { id: "rename", label: "Rename", icon: Pencil, run: () => { setRenaming(f); setName(f.name); } },
+                    { id: "delete", label: "Delete", icon: Trash2, run: () => remove(f), tone: "danger", group: true },
+                  ]}
+                />
               </li>
             );
           })}
@@ -112,8 +116,8 @@ export function FileList({ itemId, emptyText, onChanged }: { itemId: string | nu
       {attached && (
         <div className="surface flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg py-2.5 pr-2.5 pl-4">
           <p className="min-w-0 flex-1 basis-48">
-            {files?.length === 0 && <span className="block text-[0.93em] text-mist">{emptyText}</span>}
-            <span className="block text-[0.8em] text-fog">{limit}</span>
+            {files?.length === 0 && <span className="block text-mist">{emptyText}</span>}
+            <span className="block text-small text-fog">{limit}</span>
           </p>
           {addButton}
         </div>

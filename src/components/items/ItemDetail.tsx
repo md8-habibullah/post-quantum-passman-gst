@@ -69,7 +69,7 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
 
   async function copySecret(label: string, value: string) {
     try {
-      await copyText(value, clearAfter);
+      await copyText(value, true);
       pushToast({ kind: "success", text: `${label} copied. The clipboard clears in ${clearAfter} seconds.` });
     } catch {
       pushToast({ kind: "error", text: "Copying was blocked. Reveal the value and copy it by hand." });
@@ -101,20 +101,20 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
           </IconButton>
         )}
         <div data-slot="ident" className="flex min-w-0 items-start gap-4">
-          <ItemAvatar title={view.title} site={stored?.site} size={56} />
+          <ItemAvatar title={view.title} site={stored?.site} own={view.icon} size={56} />
           <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-2 font-display text-[1.65rem] leading-[1.15] font-semibold tracking-[-0.01em] break-words">
+            <h2 className="flex items-center gap-2 font-display text-title leading-[1.15] font-semibold tracking-[-0.01em] break-words">
               {view.title}
-              {view.favorite && <Star className="size-[18px] shrink-0 fill-brass-ink text-brass-ink" aria-label="Favorite" />}
-              {view.reprompt && <KeyRound className="size-[18px] shrink-0 text-brass-ink" aria-label="Asks for the master password" />}
+              {view.favorite && <Star className="size-4 shrink-0 fill-accent-ink text-accent-ink" aria-label="Favorite" />}
+              {view.reprompt && <KeyRound className="size-4 shrink-0 text-accent-ink" aria-label="Asks for the master password" />}
             </h2>
-            <p className="mt-1 text-[0.93em] text-mist" title={exactTime(view.updatedAt)}>
+            <p className="mt-1 text-mist" title={exactTime(view.updatedAt)}>
               {TYPE_LABEL[view.type]}, edited {relativeTime(view.updatedAt)}
             </p>
             {(view.tags.length > 0 || view.folder) && (
               <p className="mt-2 flex flex-wrap gap-1.5">
-                {view.folder && <span className="rounded-full border border-hairline-strong px-2.5 py-0.5 text-[0.8em] text-mist">{view.folder}</span>}
-                {view.tags.map((t) => <span key={t} className="rounded-full bg-raised px-2.5 py-0.5 text-[0.8em] text-mist shadow-e1">{t}</span>)}
+                {view.folder && <span className="rounded-full border border-hairline-strong px-2.5 py-0.5 text-small text-mist">{view.folder}</span>}
+                {view.tags.map((t) => <span key={t} className="rounded-full bg-raised px-2.5 py-0.5 text-small text-mist shadow-e1">{t}</span>)}
               </p>
             )}
           </div>
@@ -124,21 +124,21 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
             Edit
           </Button>
           <IconButton label="More actions" aria-haspopup="menu" onClick={(e) => openItemMenu({ ...target, folder: view.folder }, e.currentTarget)}>
-            <MoreHorizontal className="size-[18px]" />
+            <MoreHorizontal className="size-5" />
           </IconButton>
         </div>
       </header>
 
       {target.archived && (
         <div role="status" className="frosted flex flex-wrap items-center gap-3 rounded-lg border border-hairline-strong px-4 py-2.5">
-          <p className="min-w-0 flex-1 text-[0.93em]">This item is archived. It stays encrypted and is hidden from your lists and codes.</p>
-          <Button className="min-h-8" icon={<ArchiveRestore className="size-3.5" />} onClick={() => void setArchived(target, false)}>Unarchive</Button>
+          <p className="min-w-0 flex-1">This item is archived. It stays encrypted and is hidden from your lists and codes.</p>
+          <Button className="min-h-8" icon={<ArchiveRestore className="size-4" />} onClick={() => void setArchived(target, false)}>Unarchive</Button>
         </div>
       )}
 
       {view.changedElsewhere && (
-        <div role="status" className="frosted flex flex-wrap items-center gap-3 rounded-lg border border-brass-ink/30 px-4 py-2.5">
-          <p className="min-w-0 flex-1 text-[0.93em]">Changed on another device. Where you each changed different things, the changes were combined here. The other device’s own version is saved in the history, so nothing was lost.</p>
+        <div role="status" className="frosted flex flex-wrap items-center gap-3 rounded-lg border border-accent-ink/30 px-4 py-2.5">
+          <p className="min-w-0 flex-1">Changed on another device. Where you each changed different things, the changes were combined here. The other device’s own version is saved in the history, so nothing was lost.</p>
           <div className="flex gap-1.5">
             <Button className="min-h-8" onClick={() => setShowHistory((n) => n + 1)}>Show history</Button>
             <Button variant="ghost" className="min-h-8" onClick={() => void be().reviewOtherDevice(id).then(() => be().getItem(id)).then(setView).catch(() => undefined)}>Got it</Button>
@@ -147,10 +147,10 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
       )}
 
       {secrets && (
-        <div role="status" className="frosted flex items-center gap-3 rounded-lg border border-brass-ink/30 px-4 py-2.5">
-          <CountdownRing totalMs={REVEAL_MS} remainingMs={remaining} windowKey={revealed!.key} color="var(--color-brass-ink)" size={28} stroke={3} />
-          <p className="flex-1 text-[0.93em]">Secrets hide again in {Math.ceil(remaining / 1000)} seconds.</p>
-          <Button className="min-h-8" icon={<EyeOff className="size-3.5" />} onClick={() => setRevealed(null)}>Hide now</Button>
+        <div role="status" className="frosted flex items-center gap-3 rounded-lg border border-accent-ink/30 px-4 py-2.5">
+          <CountdownRing totalMs={REVEAL_MS} remainingMs={remaining} windowKey={revealed!.key} color="var(--color-accent-ink)" size={28} stroke={3} />
+          <p className="flex-1">Secrets hide again in {Math.ceil(remaining / 1000)} seconds.</p>
+          <Button className="min-h-8" icon={<EyeOff className="size-4" />} onClick={() => setRevealed(null)}>Hide now</Button>
         </div>
       )}
 
@@ -159,7 +159,7 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
           const shown = secrets?.fields[f.key];
           // A passkey is shown by the website and account it belongs to; its key is never shown, copied or revealed.
           if (f.kind === "passkey") return <FieldRow key={f.key} label={f.label}>{f.passkey ? <PasskeyLine info={f.passkey} /> : <span className="text-mist">A passkey</span>}</FieldRow>;
-          if (f.kind === "totp") return <TotpValue key={f.key} id={id} title={title} fieldKey={f.key} label={f.label} onCopy={(c) => copyPlain(f.label, c)} />;
+          if (f.kind === "totp") return <TotpValue key={f.key} id={id} title={title} fieldKey={f.key} label={f.label} onCopy={(c) => copySecret(f.label, c)} />;
           // Several web addresses: a row each, so any one can be opened or copied.
           if (f.kind === "url" && f.value && urlsOf(f.value).length > 1) {
             const urls = urlsOf(f.value);
@@ -170,13 +170,13 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
                 actions={
                   <>
                     <IconButton label={`Open ${shortUrl(u)} in your browser`} onClick={() => void openLink(u)}>
-                      <ExternalLink className="size-[18px]" />
+                      <ExternalLink className="size-4" />
                     </IconButton>
                     <CopyButton label={`Copy ${f.label.toLowerCase()} ${n + 1}`} onCopy={() => copyPlain(f.label, u)} />
                   </>
                 }
               >
-                <span className="block break-all text-brass-ink-hi">{u}</span>
+                <span className="block break-all text-accent-ink-hi">{u}</span>
               </FieldRow>
             ));
           }
@@ -190,7 +190,7 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
                     <>
                       {f.kind === "url" && (
                         <IconButton label="Open in your browser" onClick={() => void openLink(f.value!)}>
-                          <ExternalLink className="size-[18px]" />
+                          <ExternalLink className="size-4" />
                         </IconButton>
                       )}
                       <CopyButton label={`Copy ${f.label.toLowerCase()}`} onCopy={() => copyPlain(f.label, f.value!)} />
@@ -199,9 +199,9 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
                 }
               >
                 {f.kind === "paragraph" ? (
-                  <span className="block font-mono text-[0.9em] leading-6 break-all whitespace-pre-wrap">{f.value}</span>
+                  <span className="block font-mono text-small leading-6 break-all whitespace-pre-wrap">{f.value}</span>
                 ) : (
-                  <span className={`block break-all ${f.kind === "url" ? "text-brass-ink-hi" : ""}`}>{f.value}</span>
+                  <span className={`block break-all ${f.kind ==="url" ? "text-accent-ink-hi" : ""}`}>{f.value}</span>
                 )}
               </FieldRow>
             );
@@ -227,7 +227,7 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
               }
             >
               {shown !== undefined ? (
-                isNote ? <span className="block font-mono text-[0.97em] leading-6 break-words whitespace-pre-wrap">{shown}</span> : <PasswordText value={shown} />
+                isNote ? <span className="block font-mono leading-6 break-words whitespace-pre-wrap">{shown}</span> : <PasswordText value={shown} />
               ) : (
                 <HiddenPill note={isNote} />
               )}
@@ -257,7 +257,7 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
 
       <section aria-labelledby={`att-${id}`} className="flex flex-col gap-2 rounded-lg">
         <div className="flex items-center gap-3 px-4 pt-2">
-          <Paperclip className="size-[18px] text-mist" aria-hidden />
+          <Paperclip className="size-4 text-mist" aria-hidden />
           <h3 id={`att-${id}`} className="flex-1 font-semibold">Attachments</h3>
         </div>
         <div className="px-1"><FileList itemId={id} emptyText="No files attached to this item." /></div>

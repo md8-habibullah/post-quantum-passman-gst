@@ -15,7 +15,7 @@
 
 use super::remote::{Condition, ObjectStore, RemoteError};
 use super::replicator::BackupRuntime;
-use super::types::{ConditionalWrites, TargetConfig};
+use super::types::{ConditionalWrites, TargetConfig, TargetKind};
 use crate::crypto::rng;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,15 +50,21 @@ impl ProbeReport {
 /// Open the target's bucket through the runtime's factory and probe it. A configuration that
 /// cannot even make a request (for example an insecure endpoint) is a failed probe, not an error.
 pub fn probe_config(runtime: &BackupRuntime, cfg: &TargetConfig) -> ProbeReport {
-    match runtime.factory.open(cfg) {
+    let mut report = match runtime.factory.open(cfg) {
         Ok(store) => run(store.as_ref()),
         Err(e) => ProbeReport::fail(&e, ConditionalWrites::Unknown),
+    };
+    // "The storage service ignores conditional writes" is no way to speak of a folder.
+    if report.ok && cfg.kind == TargetKind::Folder {
+        report.message = MSG_FOLDER.to_string();
     }
+    report
 }
 
 const MSG_STRONG: &str = "Connected. The storage service enforces safe (conditional) writes.";
 const MSG_WEAK: &str = "Connected, but this storage service ignores conditional writes. This app checks before it overwrites, so use one device at a time.";
 const MSG_UNKNOWN: &str = "Connected. Whether this storage service enforces conditional writes could not be determined, so this app checks before it overwrites. Use one device at a time.";
+const MSG_FOLDER: &str = "The folder works. This app checks before it overwrites, so if the folder is shared between devices, use one at a time.";
 const NOTE_DELETE: &str = " The test object could not be deleted, so erasing an item from this backup may not work. Check the key's delete permission.";
 
 fn probe_key() -> Result<String, RemoteError> {

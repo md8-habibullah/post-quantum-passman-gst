@@ -43,7 +43,7 @@ function PinSheet({ open, onClose, changing }: { open: boolean; onClose: () => v
   }
 
   return (
-    <Sheet open={open} onClose={close} title={changing ? "Change PIN" : "Set a PIN"} variant="dialog" size="sm" dismissible={!busy} titleIcon={<KeyRound className="size-5 text-brass-ink" aria-hidden />}>
+    <Sheet open={open} onClose={close} title={changing ? "Change PIN" : "Set a PIN"} variant="dialog" size="sm" dismissible={!busy} titleIcon={<KeyRound className="size-5 text-accent-ink" aria-hidden />}>
       <form onSubmit={submit} className="flex flex-col gap-4 pt-1">
         <Field label="Master password" error={error}>
           {({ id, describedBy, invalid }) => <TextInput id={id} data-autofocus type="password" autoComplete="current-password" value={password} invalid={invalid} aria-describedby={describedBy} disabled={busy} onChange={(e) => setPassword(e.target.value)} />}
@@ -54,7 +54,7 @@ function PinSheet({ open, onClose, changing }: { open: boolean; onClose: () => v
         <Field label="Repeat the PIN" error={again && again !== pin ? "The PINs do not match yet." : null}>
           {({ id, describedBy, invalid }) => <TextInput id={id} type="password" autoComplete="off" value={again} invalid={invalid} aria-describedby={describedBy} disabled={busy} onChange={(e) => setAgain(e.target.value)} />}
         </Field>
-        <p className="text-[0.86em] text-fog">The PIN never unlocks Hexis after it was closed, and it never replaces the master password. It only brings back a vault that is still open on this device.</p>
+        <p className="text-small text-fog">The PIN never unlocks Hexis after it was closed, and it never replaces the master password. It only brings back a vault that is still open on this device: with a PIN, Lock hides the vault but keeps its key in memory until the lock timer ends.</p>
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="key" busy={busy} disabled={!valid}>{changing ? "Change PIN" : "Set PIN"}</Button>

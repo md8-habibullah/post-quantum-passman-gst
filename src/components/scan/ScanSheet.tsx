@@ -140,7 +140,7 @@ export function ScanSheet() {
     ) : undefined;
 
   return (
-    <Sheet open={open} onClose={closeScanner} title={titleOf(stage)} variant="form" size="md" level={1} footer={footer} dismissible titleIcon={<ScanLine className="size-5 text-brass-ink" aria-hidden />}>
+    <Sheet open={open} onClose={closeScanner} title={titleOf(stage)} variant="form" size="md" level={1} footer={footer} dismissible titleIcon={<ScanLine className="size-5 text-accent-ink" aria-hidden />}>
       {stage.kind === "start" && (
         <div className="flex flex-col gap-5 pt-1" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
           <p className="text-mist">
@@ -148,7 +148,7 @@ export function ScanSheet() {
           </p>
           {stage.note && (
             <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-ember/40 bg-pane px-3.5 py-3">
-              <p className="min-w-0 flex-1 basis-56 text-[0.93em] text-ember">{stage.note}</p>
+              <p className="min-w-0 flex-1 basis-56 text-ember">{stage.note}</p>
               {stage.settings && <Button onClick={() => void openCameraSettings().catch(() => undefined)}>Open app settings</Button>}
             </div>
           )}
@@ -171,7 +171,7 @@ export function ScanSheet() {
               }}
             />
           </div>
-          {!phone && <p className="-mt-2 text-[0.86em] text-fog">You can also drop a picture here, or paste a screenshot.</p>}
+          {!phone && <p className="-mt-2 text-small text-fog">You can also drop a picture here, or paste a screenshot.</p>}
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => { e.preventDefault(); if (typed.trim()) void inspect(typed, true); }}
@@ -192,7 +192,7 @@ export function ScanSheet() {
                     onChange={(e) => setTyped(e.target.value)}
                   />
                   <IconButton label={shown ? "Hide what you typed" : "Show what you typed"} size="sm" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setShown((v) => !v)}>
-                    {shown ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
+                    {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </IconButton>
                 </div>
               )}
@@ -204,7 +204,7 @@ export function ScanSheet() {
 
       {stage.kind === "reading" && (
         <p role="status" className="flex items-center gap-2 pt-2 text-mist">
-          <ScanLine className="size-4 animate-pulse text-brass-ink" aria-hidden />
+          <ScanLine className="size-4 animate-pulse text-accent-ink" aria-hidden />
           Reading the code…
         </p>
       )}
@@ -216,7 +216,7 @@ export function ScanSheet() {
           <CircleCheck className="mt-0.5 size-5 shrink-0 text-verdigris" aria-hidden />
           <div>
             <p className="font-semibold">{stage.created ? `Made the login “${stage.item.title}”` : `Added the code to “${stage.item.title}”`}</p>
-            <p className="mt-1 text-[0.93em] text-mist">The code is saved in the vault and works right away.</p>
+            <p className="mt-1 text-mist">The code is saved in the vault and works right away.</p>
           </div>
         </div>
       )}

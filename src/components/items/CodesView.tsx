@@ -25,7 +25,7 @@ function CodeTile({ item, codeKey, ordinal }: { item: ItemSummary; codeKey: stri
     if (locked) return void unlock().catch((e: unknown) => pushToast({ kind: "error", text: e instanceof Error ? e.message : "Could not show the code." }));
     if (!now) return;
     try {
-      await copyText(now.code);
+      await copyText(now.code, true);
       pushToast({ kind: "success", text: `Code${ordinal ? ` ${ordinal}` : ""} for ${item.title} copied.` });
     } catch {
       pushToast({ kind: "error", text: "Copying was blocked on this device." });
@@ -34,33 +34,33 @@ function CodeTile({ item, codeKey, ordinal }: { item: ItemSummary; codeKey: stri
   return (
     <li className="relative">
       <button type="button" onClick={() => void copy()} disabled={!now && !locked} aria-label={now ? `Copy code${ordinal ? ` ${ordinal}` : ""} for ${item.title}` : locked ? `Show code${ordinal ? ` ${ordinal}` : ""} for ${item.title}. It asks for your master password.` : `${item.title}, loading`} className="pressable surface group flex w-full items-center gap-3.5 rounded-lg py-3.5 pr-14 pl-4 text-left hover:bg-raised/70 pointer-coarse:py-4">
-        <ItemAvatar title={item.title} site={item.site} size={42} />
+        <ItemAvatar title={item.title} site={item.site} own={item.icon} size={42} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="min-w-0 truncate font-semibold">{item.title}</span>
-            <span className="shrink-0 rounded-full border border-hairline-strong px-2 py-px text-[0.76em] text-mist">{codeOnly ? "Code only" : ordinal ? `In a login, code ${ordinal}` : "In a login"}</span>
+            <span className="shrink-0 rounded-full border border-hairline-strong px-2 py-px text-small text-mist">{codeOnly ? "Code only" : ordinal ? `In a login, code ${ordinal}` : "In a login"}</span>
           </span>
-          <span className="block truncate text-[0.86em] text-mist">{item.subtitle ?? "Tap to copy"}</span>
-          <span className={`mt-1 flex items-center gap-3 font-mono text-[1.55rem] leading-8 font-medium tracking-[0.08em] tabular-nums ${tone === "critical" ? "text-ember" : "text-frost"}`}>
-            {failed ? <span className="text-[0.6em] text-ember">{failed}</span> : now ? groupDigits(now.code) : locked ? <span className="flex items-center gap-2 text-[0.62em] font-normal tracking-normal text-mist"><KeyRound className="size-4" aria-hidden /> Tap to show with your master password</span> : "••• •••"}
+          <span className="block truncate text-small text-mist">{item.subtitle ?? "Tap to copy"}</span>
+          <span className={`mt-1 flex items-center gap-3 font-mono text-title leading-8 font-medium tracking-[0.08em] tabular-nums ${tone ==="critical" ? "text-ember" : "text-frost"}`}>
+            {failed ? <span className="text-small text-ember">{failed}</span> : now ? groupDigits(now.code) : locked ? <span className="flex items-center gap-2 text-small font-normal tracking-normal text-mist"><KeyRound className="size-4" aria-hidden /> Tap to show with your master password</span> : "••• •••"}
             {/* Says that a press on the tile copies. The tile is the button, so this is only a picture. */}
-            {now && !failed && <Copy className="size-4 shrink-0 text-fog group-hover:text-brass-ink" aria-hidden />}
+            {now && !failed && <Copy className="size-4 shrink-0 text-fog group-hover:text-accent-ink" aria-hidden />}
           </span>
           {now?.next && (
-            <span className="mt-0.5 flex items-baseline gap-2 text-[0.82em] text-mist">
+            <span className="mt-0.5 flex items-baseline gap-2 text-small text-mist">
               Next
-              <span className={`font-mono tracking-[0.06em] tabular-nums ${tone === "critical" ? "font-medium text-frost" : ""}`}>{groupDigits(now.next)}</span>
+              <span className={`font-mono tracking-[0.06em] tabular-nums ${tone ==="critical" ? "font-medium text-frost" : ""}`}>{groupDigits(now.next)}</span>
             </span>
           )}
         </span>
         {now && (
           <CountdownRing totalMs={now.period * 1000} remainingMs={remainingMs} windowKey={now.validUntilMs} color={TONE_COLOR[tone]} size={36} stroke={3}>
-            <span className="relative text-[0.78em] font-semibold tabular-nums">{seconds}</span>
+            <span className="relative text-small font-semibold tabular-nums">{seconds}</span>
           </CountdownRing>
         )}
       </button>
       <IconButton label={`Open ${item.title}`} className="absolute top-1/2 right-2 -translate-y-1/2" onClick={() => viewItem(item)}>
-        <ChevronRight className="size-[18px]" />
+        <ChevronRight className="size-4" />
       </IconButton>
     </li>
   );
@@ -78,8 +78,8 @@ export function CodesView() {
     <section aria-label="Codes" className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-start gap-3 px-5 pt-[calc(1rem+var(--safe-top))] pb-3 min-[720px]:pt-4">
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-[1.45rem] leading-none font-semibold">Codes</h2>
-          <p className="mt-2 text-[0.93em] text-mist">Every one-time code in your vault: code-only items and the codes saved inside logins. They are generated on this device.</p>
+          <h2 className="font-display text-title leading-none font-semibold">Codes</h2>
+          <p className="mt-2 text-mist">Every one-time code in your vault: code-only items and the codes saved inside logins. They are generated on this device.</p>
         </div>
         {!compact && <ScanButton />}
         {!compact && <Button variant="key" icon={<Plus className="size-4" />} onClick={() => openNewItem("totp")}>Add code</Button>}
@@ -102,7 +102,7 @@ export function CodesView() {
         {all.length === 0 ? (
           <div className="px-6 pt-14 text-center">
             <Timer className="mx-auto size-8 text-fog" aria-hidden />
-            <p className="mt-3 font-display text-xl">No one-time codes yet</p>
+            <p className="mt-3 font-display text-heading">No one-time codes yet</p>
             <p className="mt-2 text-mist">Add a code on its own, or put a one-time code inside a login. Both show up here.</p>
             <Button variant="key" className="mt-5" icon={<Plus className="size-4" />} onClick={() => openNewItem("totp")}>Add a code</Button>
           </div>

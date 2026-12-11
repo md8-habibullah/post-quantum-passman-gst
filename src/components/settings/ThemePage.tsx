@@ -14,7 +14,7 @@ const CHOICES: { value: Theme; label: string; note: string }[] = [
   { value: "dark", label: "Dark", note: "Deep panes and pale ink." },
 ];
 
-/** A small drawing of the app in one palette: the ground, a pane with two lines of text, and the brass key. */
+/** A small drawing of the app in one palette: the ground, a pane with two lines of text, and the accent key. */
 function Preview({ look }: { look: Look }) {
   return (
     <span data-palette={look} aria-hidden className="relative block h-full w-full overflow-hidden bg-marine">
@@ -23,7 +23,7 @@ function Preview({ look }: { look: Look }) {
         <span className="mt-1.5 block h-1 w-full rounded-full bg-mist/70" />
         <span className="mt-1 block h-1 w-4/5 rounded-full bg-mist/70" />
         <span className="mt-2 flex items-center gap-1.5">
-          <span className="block h-3 w-8 rounded-[4px] bg-brass" />
+          <span className="block h-3 w-8 rounded-[4px] bg-accent" />
           <span className="block size-1.5 rounded-full bg-verdigris" />
           <span className="block size-1.5 rounded-full bg-ember" />
         </span>
@@ -73,14 +73,14 @@ export function ThemePage() {
               role="radio"
               aria-checked={on}
               onClick={() => void choose(c.value)}
-              className={`pressable flex min-w-0 flex-col gap-3 rounded-lg border p-3 text-left ${on ? "border-brass-ink bg-raised ring-1 ring-brass-ink" : "border-hairline bg-pane hover:bg-raised/60"}`}
+              className={`pressable flex min-w-0 flex-col gap-3 rounded-lg border p-3 text-left ${on ? "border-accent-ink bg-raised ring-1 ring-accent-ink" : "border-hairline bg-pane hover:bg-raised/60"}`}
             >
               <span className="block h-24 overflow-hidden rounded-sm border border-hairline"><Swatch value={c.value} /></span>
               <span className="flex items-center gap-2">
                 <span className="font-medium">{c.label}</span>
-                {on && <Check className="size-4 text-brass-ink" aria-hidden />}
+                {on && <Check className="size-4 text-accent-ink" aria-hidden />}
               </span>
-              <span className="-mt-2 text-[0.86em] text-mist">{c.note}</span>
+              <span className="-mt-2 text-small text-mist">{c.note}</span>
             </button>
           );
         })}

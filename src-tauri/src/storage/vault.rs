@@ -62,6 +62,7 @@ pub struct Vault {
     pub(super) sync_revision: u64,
     /// Objects in the backup that failed authentication during the last pull.
     pub(super) remote_damaged: usize,
+    pub(super) remote_old: Option<usize>,
     /// The encrypted drive's per-unlock state (`vault_drive.rs`).
     pub(super) drive: DriveState,
 }
@@ -98,6 +99,7 @@ impl Vault {
             instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
             sync_revision: 0,
             remote_damaged: 0,
+            remote_old: None,
             drive: DriveState::new(),
         };
         for row in vault.store.all_item_rows()? {

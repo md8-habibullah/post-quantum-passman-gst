@@ -2,7 +2,46 @@
 
 Update this file after every major milestone. Newest entries first.
 
-## Update (2026-12-11, latest): website icons and account pictures, not released
+## Update (2026-12-11, redesign step 3): security and data, not released
+
+**Added** (the list for users is in `CHANGELOG.md` under Unreleased).
+
+* Copying goes through the core, which marks secrets so clipboard histories leave them out and clears them (D63; `arboard` 3.7.0; Android through `scripts/android/ClipboardPlugin.kt`). One-time codes are marked too.
+* Release builds on Linux make no core dumps (D64; `rustix` 1.1.6, `hardening.rs`).
+* A Bitwarden JSON import keeps each item's earlier passwords as versions.
+* The generator makes word passphrases (EFF long word list, CC BY 3.0 US, `src/lib/words.NOTICE.md`).
+* Each backup holds a sealed, numbered list of its items, so a backup that shows old data is noticed (D65).
+* Backups can be a WebDAV folder or, on desktop, a folder of the computer (D66). A vault restored from a folder keeps that folder as its backup.
+
+**Corrected on the way.** `README.md` and the website said that "Make master" promotes a mirror after re-checking every object. It only moves the role; that re-check was never built. `PRIVACY.md` named three sync triggers; there are four.
+
+**Checked.** `scripts/verify_all.sh` passed: type check, 239 frontend tests, production build, 192 script tests, 23 extension tests, `cargo fmt`, `cargo clippy --all-targets -D warnings`, 1180 Rust tests (3 ignored). The new screens were looked at in headless Chromium at desktop and phone widths. Then all 26 browser suites, 25 passing, including the new `real-kinds` (6 checks: folder and WebDAV added through the screen against the real core, restore from the folder on a second device), `run` 93, `real-backup` 14, `real-sync` 47, `real-bridge-firefox` 15 and `real-multi-s3` 25.
+
+**Still failing, as before:** the two duplicate-count checks in `import-ui` (preview only; `real-import` passes).
+
+**NOT verified.** No real desktop window (WebKitGTK) and no Android device: the real Linux clipboard and its histories, the Android clipboard code and the folder chooser have not been tried. The dump block was not tried with a real crash. WebDAV has only met `scripts/mock_webdav.py`, never a real Nextcloud, ownCloud or NAS; folder backups were not tried on a removable or network drive. Only Bitwarden's password history is imported (not KeePass or 1Password). A new device cannot notice a backup that was put back as a whole, and only the target a device reads from is checked.
+
+## Update (2026-12-11, redesign step 2): calmer screens and fewer steps, not released
+
+**Changed** (the list for users is in `CHANGELOG.md` under Unreleased; the rules are `UI_DESIGN_SYSTEM.md` §15): blue accent, five text sizes, two icon sizes (D61); "…" menus in place of rows of icons; a calmer editor; a shorter side bar; Ctrl K and Enter to copy; a copy button on phone rows; a title filled from the website; a file dropped on the window goes to import through the core (D62, event `import-dropped`); a one-screen first start; a "Not backed up yet" note. On phones, messages now sit above the "New item" button instead of over it (an older overlap).
+
+**Test scripts adjusted for it.** `run`, `real-lists` (rewritten for the flat list and the folder tree), `real-sync`, `real-uninstall`, `theme-ui`, `mobile-ui`.
+
+**Checked.** Type check, 233 frontend tests. Every browser suite, all passing except `import-ui`: `run` 92, `real-scan` 23, `real-bridge` 61, `real-bridge-firefox` 15, `real-gate` 75, `real-uninstall` 18, `real-drive` 18, `real-import` 13, `real-lists` 41, `real-pin` 46, `real-disguise` 16, `real-backup` 14, `real-sync` 47, `real-multi-s3` 25, and the preview suites including `gate-ui`, which failed before. The first-start form and the backup note were looked at in headless Chromium at desktop and phone widths.
+
+**Still failing, as before:** the two duplicate-count checks in `import-ui` (preview only; `real-import` passes).
+
+**NOT verified.** No real desktop window (WebKitGTK) and no Android device. A file dropped from a real file manager was not tried. The phone position of the messages was changed after the suite run.
+
+## Update (2026-12-11, latest before the redesign): an item's own icon, not released
+
+**Added.** Any item can have an uploaded icon (`fields.icon`, D60), set by the camera beside the title in the editor. Order on screen: own icon, website icon, initials. The account picture's control moved out of the account switcher into Settings > Accounts; both use `ui/PictureButton.tsx`.
+
+**Checked.** `cargo fmt`, `cargo clippy --all-targets -D warnings`, all Rust tests (1141, including an IPC test that restores an item icon from the test backup), type check, 225 frontend tests, production build. Browser preview in headless Chromium: add, change and remove an item icon on a desktop width, add one to a new item at phone width, and the account picture after the refactor.
+
+**NOT verified.** No end-to-end suite was run. No real desktop window or Android device. Not driven from a browser against the real core. That a 1.0.0 build can read but not save such an item comes from reading its code, not from running it.
+
+## Update (2026-12-11, earlier): website icons and account pictures, not released
 
 **Added.** A login shows its website's icon (`icons/`, `storage/vault_icons.rs`, command `site_icons`, switch `siteIcons`, default on, D58). An account can have a picture, synced with the vault preferences (`profile_set_picture`, `account-picture.png`, D59); delete and wipe remove the copy. One new dependency, `image` 0.25.10.
 

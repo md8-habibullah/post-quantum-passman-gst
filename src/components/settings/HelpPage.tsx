@@ -26,7 +26,7 @@ export function HelpPage() {
           {ANSWERS.map((x) => (
             <details key={x.q} className="group px-4 py-3 open:bg-raised/40">
               <summary className="cursor-pointer list-none font-medium marker:hidden [&::-webkit-details-marker]:hidden">{x.q}</summary>
-              <p className="mt-2 text-[0.93em] leading-6 text-mist">{x.a}</p>
+              <p className="mt-2 leading-6 text-mist">{x.a}</p>
             </details>
           ))}
         </div>

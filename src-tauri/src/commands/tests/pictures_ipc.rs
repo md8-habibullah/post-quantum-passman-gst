@@ -214,3 +214,43 @@ fn an_account_picture_comes_back_from_the_backup() {
         .unwrap();
     assert_eq!(again["picture"], shown);
 }
+
+#[test]
+fn an_items_own_icon_is_made_small_kept_sealed_and_comes_back_from_the_backup() {
+    let h = harness();
+    h.ok(
+        "profile_create",
+        json!({"displayName": "Ana", "password": PW}),
+    );
+    let mut bucket = target_args("Home bucket", "item-icons");
+    bucket["master"] = json!(true);
+    h.ok("backup_add", json!({"input": bucket}));
+
+    // a router has no website icon to fetch: the case an upload is for
+    let mut router = login("Router", "http://192.168.0.1");
+    router["fields"]["icon"] = json!(B64.encode(png(300, 200)));
+    let made = h.ok("item_create", json!({"draft": router}));
+    let shown = made["icon"].as_str().unwrap().to_string();
+    let text = shown.strip_prefix("data:image/png;base64,").unwrap();
+    let kept = image::load_from_memory(&B64.decode(text).unwrap()).unwrap();
+    assert_eq!((kept.width(), kept.height()), (96, 64));
+    assert_eq!(h.ok("item_list", json!({}))[0]["icon"], shown.as_str());
+    assert!(!any_file_contains(h.dir.path(), text.as_bytes()));
+
+    let mut bad = login("Bad", "bad.org");
+    bad["fields"]["icon"] = json!(B64.encode("<svg onload=alert(1)>"));
+    assert_eq!(
+        h.err_code("item_create", json!({"draft": bad})),
+        "invalid_input"
+    );
+
+    h.ok("backup_run", json!({}));
+    h.ok("vault_lock", json!({}));
+    let restored = h.ok(
+        "profile_restore_from_backup",
+        json!({"displayName": "Ana again", "input": target_args("Home bucket", "item-icons")}),
+    );
+    h.ok("profile_select", json!({"id": restored["id"]}));
+    h.ok("vault_unlock", json!({"password": PW}));
+    assert_eq!(h.ok("item_list", json!({}))[0]["icon"], shown.as_str());
+}

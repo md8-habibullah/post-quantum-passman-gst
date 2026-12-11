@@ -28,7 +28,7 @@ function stateOf(b: { found: boolean; registered: boolean; stale: boolean }): st
 
 async function copy(text: string, what: string) {
   try {
-    await copyText(text); // a folder name is not a secret: no clearing timer
+    await copyText(text); // a folder name is not a secret
     pushToast({ kind: "success", text: `Copied the ${what}.` });
   } catch {
     pushToast({ kind: "error", text: "Could not copy. Select the folder name and copy it by hand." });
@@ -70,13 +70,13 @@ export function BrowsersPage() {
           />
         </Row>
         {status.error && (
-          <p role="alert" className="border-b border-hairline px-4 py-3 text-[0.93em] text-ember last:border-b-0">{status.error}</p>
+          <p role="alert" className="border-b border-hairline px-4 py-3 text-ember last:border-b-0">{status.error}</p>
         )}
       </Group>
 
       <Group title="Browsers">
         {found.length === 0 ? (
-          <p className="px-4 py-3.5 text-[0.93em] text-mist">No supported browser was found. Start Firefox or a Chromium-based browser (Chrome, Chromium, Brave, Edge, Vivaldi) once, then come back.</p>
+          <p className="px-4 py-3.5 text-mist">No supported browser was found. Start Firefox or a Chromium-based browser (Chrome, Chromium, Brave, Edge, Vivaldi) once, then come back.</p>
         ) : (
           found.map((b) => (
             <Row key={b.id} title={b.name} description={stateOf(b)}>
@@ -103,7 +103,7 @@ export function BrowsersPage() {
           ))
         )}
         {status.sandboxed.length > 0 && (
-          <p className="border-b border-hairline px-4 py-3.5 text-[0.93em] text-mist last:border-b-0">
+          <p className="border-b border-hairline px-4 py-3.5 text-mist last:border-b-0">
             {status.sandboxed.join(", ")} cannot use Hexis: a Snap or Flatpak browser runs in a sandbox that cannot start Hexis' helper. Use the same browser from your distribution's own package or as an AppImage.
           </p>
         )}
@@ -124,12 +124,12 @@ export function BrowsersPage() {
             />
           </>
         ) : (
-          <p className="px-4 py-3.5 text-[0.93em] text-mist">Turn the switch on, or connect a browser. Hexis then puts the extension in a folder and shows where it is.</p>
+          <p className="px-4 py-3.5 text-mist">Turn the switch on, or connect a browser. Hexis then puts the extension in a folder and shows where it is.</p>
         )}
       </Group>
 
       <Group title="What stays the same">
-        <ul className="flex list-disc flex-col gap-2.5 py-3.5 pr-4 pl-9 text-[0.93em] text-mist marker:text-fog">
+        <ul className="flex list-disc flex-col gap-2.5 py-3.5 pr-4 pl-9 text-mist marker:text-fog">
           {RULES.map((rule) => <li key={rule}>{rule}</li>)}
         </ul>
       </Group>
@@ -142,10 +142,10 @@ function FolderRow({ title, how, folder }: { title: string; how: string; folder:
     <div className="flex flex-col gap-2 border-b border-hairline px-4 py-3.5 last:border-b-0">
       <div className="min-w-0">
         <p className="font-medium">{title}</p>
-        <p className="mt-0.5 text-[0.93em] text-mist">{how}</p>
+        <p className="mt-0.5 text-mist">{how}</p>
       </div>
       <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-raised px-3 py-2 font-mono text-[0.86em] whitespace-nowrap text-frost select-all">{folder}</code>
+        <code className="min-w-0 flex-1 overflow-x-auto rounded-sm bg-raised px-3 py-2 font-mono text-small whitespace-nowrap text-frost select-all">{folder}</code>
         <Button icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy(folder, "folder name")}>Copy</Button>
       </div>
     </div>

@@ -22,7 +22,7 @@ function Row({ title, description, children }: { title: string; description?: Re
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-hairline px-4 py-3.5 last:border-b-0">
       <div className="min-w-0 flex-1 basis-60">
         <p className="font-medium">{title}</p>
-        {description && <p className="mt-0.5 text-[0.93em] text-mist">{description}</p>}
+        {description && <p className="mt-0.5 text-mist">{description}</p>}
       </div>
       {children}
     </div>
@@ -36,7 +36,7 @@ function CredentialInput({ mode, label, value, onChange, disabled, error }: { mo
       <Field label={label} error={error} hint="Tap numbers or drag across them. Each number can be used once.">
         {() => (
           <div className="flex flex-col items-center gap-4 rounded-lg bg-pane/70 p-4">
-            <p className="min-h-8 font-mono text-[1.3em] tracking-[0.3em]" aria-live="polite">{value || "·"}</p>
+            <p className="min-h-8 font-mono text-heading tracking-[0.3em]" aria-live="polite">{value || "·"}</p>
             <GridPad
               disabled={disabled}
               onDigit={(d) => { if (!value.includes(d)) onChange(value + d); }}
@@ -111,12 +111,12 @@ function AppLockSheet({ open, onClose, gate }: { open: boolean; onClose: () => v
   }
 
   return (
-    <Sheet open={open} onClose={() => !busy && onClose()} title="App lock" variant="form" size="md" dismissible={!busy} titleIcon={<ShieldCheck className="size-5 text-brass-ink" aria-hidden />}>
+    <Sheet open={open} onClose={() => !busy && onClose()} title="App lock" variant="form" size="md" dismissible={!busy} titleIcon={<ShieldCheck className="size-5 text-accent-ink" aria-hidden />}>
       <form onSubmit={submit} className="flex flex-col gap-5 pt-1" noValidate>
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="font-medium">Ask before showing the account list</p>
-            <p className="text-[0.93em] text-mist">Looks like a small maths exercise. It only guards the list: every vault still needs its master password, and nothing here can open one.</p>
+            <p className="text-mist">Looks like a small maths exercise. It only guards the list: every vault still needs its master password, and nothing here can open one.</p>
           </div>
           <Switch label="App lock" checked={enabled} onChange={setEnabled} />
         </div>
@@ -129,14 +129,14 @@ function AppLockSheet({ open, onClose, gate }: { open: boolean; onClose: () => v
             </div>
             <CredentialInput mode={mode} label={gate.enabled && mode === gate.mode ? "New passcode (leave empty to keep the current one)" : "Passcode"} value={credential} onChange={setCredential} disabled={busy} error={credProblem} />
             {credential !== "" && !credProblem && <CredentialInput mode={mode} label="Enter it again" value={again} onChange={setAgain} disabled={busy} error={mismatch} />}
-            <p className="-mt-2 text-[0.86em] text-fog">Use at least 4. Anything you type with 1 to 3 characters is treated as an answer to the maths and is never checked as a passcode.</p>
+            <p className="-mt-2 text-small text-fog">Use at least 4. Anything you type with 1 to 3 characters is treated as an answer to the maths and is never checked as a passcode.</p>
 
             <div className="flex flex-col gap-4 rounded-lg bg-pane/70 p-4 shadow-e1">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="font-medium">Erase everything if the passcode is typed backwards</p>
-                  <p className="text-[0.93em] text-mist">If someone makes you open the app, type your passcode in reverse. All vaults on this device are erased at once and the app looks newly installed. Your S3 backups are not touched.</p>
-                  {panic.reverse && <p role="alert" className="mt-2 text-[0.93em] text-ember">{panic.reverse}</p>}
+                  <p className="text-mist">If someone makes you open the app, type your passcode in reverse. All vaults on this device are erased at once and the app looks newly installed. Your backups are not touched: one kept in a folder on this computer stays there, still encrypted.</p>
+                  {panic.reverse && <p role="alert" className="mt-2 text-ember">{panic.reverse}</p>}
                 </div>
                 <Switch label="Erase on reversed passcode" checked={reversePanic} onChange={setReversePanic} />
               </div>
@@ -144,17 +144,17 @@ function AppLockSheet({ open, onClose, gate }: { open: boolean; onClose: () => v
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="font-medium">Show a discreet panic mark on the lock screen</p>
-                  <p className="text-[0.93em] text-mist">A small dot. Press and hold it, or double-tap it, to erase everything.</p>
+                  <p className="text-mist">A small dot. Press and hold it, or double-tap it, to erase everything.</p>
                 </div>
                 <Switch label="Panic mark" checked={panicButton} onChange={setPanicButton} />
               </div>
-              <p className="text-[0.86em] text-fog">Fifteen wrong passcodes in a row erase everything too. Wrong answers to the maths do not count.</p>
+              <p className="text-small text-fog">Fifteen wrong passcodes in a row erase everything too. Wrong answers to the maths do not count.</p>
             </div>
 
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="flex items-center gap-2 font-medium"><Fingerprint className="size-4 text-brass-ink" aria-hidden /> Fingerprint</p>
-                <p className="text-[0.93em] text-mist">{gate.biometricAvailable ? "Also opens the account list. It never opens a vault." : "Not available on this device. Fingerprint unlock is for Android."}</p>
+                <p className="flex items-center gap-2 font-medium"><Fingerprint className="size-4 text-accent-ink" aria-hidden /> Fingerprint</p>
+                <p className="text-mist">{gate.biometricAvailable ? "Also opens the account list. It never opens a vault." : "Not available on this device. Fingerprint unlock is for Android."}</p>
               </div>
               <Switch label="Fingerprint" checked={biometric && gate.biometricAvailable} onChange={setBiometric} />
             </div>

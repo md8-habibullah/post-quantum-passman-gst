@@ -12,11 +12,13 @@
 //! `Suspended` event (Android `onPause`). There are no timers, no tray icon and no notifications.
 
 pub mod bridge;
+pub mod clipboard;
 pub mod clock;
 pub mod commands;
 pub mod crypto;
 pub mod disguise;
 pub mod gate;
+pub mod hardening;
 pub mod icons;
 pub mod importer;
 pub mod passkey;
@@ -30,11 +32,16 @@ use tauri::Manager;
 /// never touches a vault: it passes one message to the running Hexis and prints the answer. Returns the exit code.
 #[cfg(unix)]
 pub fn native_host() -> i32 {
+    #[cfg(all(target_os = "linux", not(debug_assertions)))]
+    hardening::no_memory_dumps();
     bridge::host::run()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before any key is in memory (`hardening.rs`).
+    #[cfg(all(target_os = "linux", not(debug_assertions)))]
+    hardening::no_memory_dumps();
     let builder = tauri::Builder::default();
     // QR-code scanning (adding a TOTP secret by camera) exists on phones only. The plugin is not
     // even compiled on desktop (`Cargo.toml` target section), and the capability that allows it
@@ -57,6 +64,9 @@ pub fn run() {
     // started by the system and talks to the core through `provider::jni`, not through this plugin.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(commands::passkey_provider::android_plugin());
+    // Android only: copying with the "sensitive" mark goes through `scripts/android/ClipboardPlugin.kt`.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(clipboard::android::init());
     builder
         // Native open/save dialogs, used from Rust only: the capability file grants the webview
         // no `dialog:*` permission, so it can never open a dialog or name a path itself.
@@ -86,6 +96,16 @@ pub fn run() {
             state
                 .core()
                 .set_icon_fetcher(std::sync::Arc::new(icons::WebIcons));
+            #[cfg(desktop)]
+            state
+                .core()
+                .set_clipboard(std::sync::Arc::new(clipboard::DesktopClipboard::default()));
+            #[cfg(target_os = "android")]
+            state
+                .core()
+                .set_clipboard(std::sync::Arc::new(clipboard::android::PhoneClipboard(
+                    app.handle().clone(),
+                )));
             #[cfg(any(target_os = "android", target_os = "ios"))]
             state.core().gate().set_biometric(std::sync::Arc::new(
                 gate::biometric::PluginBiometric::new(app.handle().clone()),
@@ -164,6 +184,8 @@ pub fn run() {
                 if let Some(state) = app.try_state::<commands::AppState>() {
                     #[cfg(unix)]
                     state.bridge().stop();
+                    // A copied secret does not stay behind on the clipboard.
+                    state.core().clipboard_wipe();
                     state.core().lock();
                 }
             }
@@ -185,6 +207,11 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                     let _ = window.destroy();
                 });
             }
+        }
+        // Desktop: a file dropped on the window is offered to the importer.
+        #[cfg(desktop)]
+        tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+            commands::file_dropped(window, paths);
         }
         // Android `onPause` (tao reports it as `WindowEvent::Suspended`; `onStop` is not forwarded
         // by tauri-runtime-wry 2.12.5). The page's `visibilitychange` calls `sync_flush` as well.

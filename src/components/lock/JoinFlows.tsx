@@ -9,7 +9,7 @@ import { useBrandName } from "../../state/brand";
 
 function Back({ onBack, disabled }: { onBack: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onBack} disabled={disabled} className="pressable -mt-1 mb-1 inline-flex min-h-9 items-center gap-1.5 self-start rounded-sm text-[0.93em] text-mist hover:text-frost">
+    <button type="button" onClick={onBack} disabled={disabled} className="pressable -mt-1 mb-1 inline-flex min-h-9 items-center gap-1.5 self-start rounded-sm text-mist hover:text-frost">
       <ArrowLeft className="size-4" aria-hidden /> Back
     </button>
   );
@@ -45,10 +45,10 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <Back onBack={onBack} disabled={busy} />
       <div>
-        <h2 className="font-display text-[1.45rem] leading-tight font-semibold">Open a vault file</h2>
+        <h2 className="font-display text-title leading-tight font-semibold">Open a vault file</h2>
         <p className="mt-2 text-mist">Choose a vault file you exported from {brandName}. It keeps the master password it was created with, and nothing in it is decrypted until you unlock it.</p>
       </div>
-      {error && <p role="alert" className="rounded-lg border border-ember/40 bg-danger/10 px-4 py-3 text-[0.95em]">{error}</p>}
+      {error && <p role="alert" className="rounded-lg border border-ember/40 bg-danger/10 px-4 py-3">{error}</p>}
       <NameField value={name} onChange={setName} disabled={busy} autoFocus />
       <Button type="submit" variant="key" block busy={busy} disabled={!check.ok} icon={<FolderOpen className="size-4" />} className="min-h-11">Choose the file</Button>
     </form>
@@ -72,8 +72,8 @@ export function RestoreFlow({ onBack, onDone }: { onBack: () => void; onDone: ()
     <div className="flex flex-col gap-4">
       <Back onBack={onBack} />
       <div>
-        <h2 className="font-display text-[1.45rem] leading-tight font-semibold">Restore from a backup</h2>
-        <p className="mt-2 text-[0.93em] text-mist">Enter the details of your master backup. {brandName} downloads the encrypted vault; you then unlock it with its master password. Backups you ticked to keep in the master backup come back with it, already set up.</p>
+        <h2 className="font-display text-title leading-tight font-semibold">Restore from a backup</h2>
+        <p className="mt-2 text-mist">Say where your master backup is. {brandName} downloads the encrypted vault; you then unlock it with its master password. Backups you ticked to keep in the master backup come back with it, already set up.</p>
       </div>
       <NameField value={name} onChange={setName} />
       <TargetForm mode="restore" submitLabel="Restore vault" onSubmit={restore} />

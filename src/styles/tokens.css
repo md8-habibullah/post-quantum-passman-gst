@@ -9,33 +9,43 @@
   --color-*: initial;
 
   /* surfaces */
-  --color-marine: #08141a;
-  --color-pane: #0e1d25;
-  --color-raised: #152a34;
-  --color-hover: #1b3541;
-  --color-hairline: rgb(190 230 240 / 0.1);
-  --color-hairline-strong: rgb(190 230 240 / 0.18);
+  --color-marine: #121418;
+  --color-pane: #1c1f26;
+  --color-raised: #242832;
+  --color-hover: #1e2d4a;
+  --color-hairline: rgb(214 226 248 / 0.1);
+  --color-hairline-strong: rgb(214 226 248 / 0.18);
+  --color-edge: #6b7586;
 
   /* text */
-  --color-frost: #e6f0f2;
-  --color-mist: #9bb2b9;
-  --color-fog: #8aa1a8;
+  --color-frost: #f3f4f6;
+  --color-mist: #9ca3af;
+  --color-fog: #9ca3af;
 
-  /* the key (accent): brass is the fill of the primary button; brass-ink is the same colour used as text, a line or a
-     dot, which on a light ground must be darker to stay readable. In the dark palette they are the same colour. */
-  --color-brass: #e2b259;
-  --color-brass-hi: #edc378;
-  --color-brass-lo: #cc9a45;
-  --color-on-brass: #231905;
-  --color-brass-ink: #e2b259;
-  --color-brass-ink-hi: #edc378;
+  /* the accent: `accent` is the fill of the primary button; `accent-ink` is the same blue used as text, a line or a dot,
+     a shade stronger so it stays readable on a highlighted row. `edge` is the border of anything you type into: it must
+     be seen (3:1), where a hairline only divides. */
+  --color-accent: #4c8dff;
+  --color-accent-hi: #6ba0ff;
+  --color-accent-lo: #3f7ef0;
+  --color-on-accent: #0b1220;
+  --color-accent-ink: #7fb0ff;
+  --color-accent-ink-hi: #a8c9ff;
 
   /* state */
-  --color-verdigris: #52d3b8;
-  --color-ember: #f0737a;
-  --color-danger: #c23b44;
+  --color-verdigris: #4ade80;
+  --color-ember: #f87171;
+  --color-danger: #c62f2f;
   --color-white: #fff;
   --color-transparent: transparent;
+
+  /* Five sizes of text, and a sixth only for the number inside a badge. "Normal" is the size of the page itself (15 px,
+     14.5 on a wide screen), so it needs no class. Nothing else sets a text size. */
+  --text-badge: 0.6875rem; /* 11 */
+  --text-small: 0.8125rem; /* 13 */
+  --text-heading: 1.0625rem; /* 17 */
+  --text-title: 1.5rem; /* 24 */
+  --text-code: 1.875rem; /* 30 */
 
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Fraunces Variable", ui-serif, Georgia, "Times New Roman", serif;
@@ -86,19 +96,19 @@
   --shadow-key: 0 1px 0 rgb(0 0 0 / 0.4);
   --shadow-key-down: none;
   /* things that are not a colour token but still change with the palette (see base.css) */
-  --sel-bg: rgb(226 178 89 / 0.32);
-  --scroll-thumb: rgb(155 178 185 / 0.24);
-  --scroll-thumb-firefox: rgb(155 178 185 / 0.28);
-  --key-off-bg: rgb(226 178 89 / 0.15);
-  --key-off-fg: rgb(237 195 120 / 0.7);
-  --key-off-ring: rgb(226 178 89 / 0.22);
-  --frosted-bg: rgb(155 178 185 / 0.1);
-  --frosted-ring: rgb(190 230 240 / 0.08);
-  --ring-track: rgb(155 178 185 / 0.16);
-  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(226 178 89 / 0.09), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(82 211 184 / 0.09), transparent 62%), linear-gradient(160deg, #0b1b23, #050e13);
-  --panel-hi: rgb(25 48 59 / 0.92);
-  --panel-bg: rgb(14 29 37 / 0.84);
-  --panel-edge: rgb(190 230 240 / 0.09);
+  --sel-bg: rgb(76 141 255 / 0.35);
+  --scroll-thumb: rgb(156 163 175 / 0.26);
+  --scroll-thumb-firefox: rgb(156 163 175 / 0.3);
+  --key-off-bg: rgb(156 163 175 / 0.14);
+  --key-off-fg: rgb(156 163 175 / 0.85);
+  --key-off-ring: rgb(156 163 175 / 0.2);
+  --frosted-bg: rgb(156 163 175 / 0.1);
+  --frosted-ring: rgb(214 226 248 / 0.08);
+  --ring-track: rgb(156 163 175 / 0.18);
+  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(76 141 255 / 0.08), transparent 62%), linear-gradient(160deg, #15181e, #0f1115);
+  --panel-hi: rgb(33 37 46 / 0.94);
+  --panel-bg: rgb(28 31 38 / 0.9);
+  --panel-edge: rgb(214 226 248 / 0.08);
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 18px 40px -20px rgb(0 0 0 / 0.8);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.22), 0 10px 24px -18px rgb(0 0 0 / 0.7);
   /* the monogram tiles: lightness of the two gradient stops and of the letters (hue comes from the title) */
@@ -129,42 +139,43 @@
  * page uses it for its three small previews. Same values as above; tokens.test.ts checks the copies. */
 [data-palette="dark"] {
   color-scheme: dark;
-  --color-marine: #08141a;
-  --color-pane: #0e1d25;
-  --color-raised: #152a34;
-  --color-hover: #1b3541;
-  --color-hairline: rgb(190 230 240 / 0.1);
-  --color-hairline-strong: rgb(190 230 240 / 0.18);
-  --color-frost: #e6f0f2;
-  --color-mist: #9bb2b9;
-  --color-fog: #8aa1a8;
-  --color-brass: #e2b259;
-  --color-brass-hi: #edc378;
-  --color-brass-lo: #cc9a45;
-  --color-on-brass: #231905;
-  --color-brass-ink: #e2b259;
-  --color-brass-ink-hi: #edc378;
-  --color-verdigris: #52d3b8;
-  --color-ember: #f0737a;
-  --color-danger: #c23b44;
+  --color-marine: #121418;
+  --color-pane: #1c1f26;
+  --color-raised: #242832;
+  --color-hover: #1e2d4a;
+  --color-hairline: rgb(214 226 248 / 0.1);
+  --color-hairline-strong: rgb(214 226 248 / 0.18);
+  --color-edge: #6b7586;
+  --color-frost: #f3f4f6;
+  --color-mist: #9ca3af;
+  --color-fog: #9ca3af;
+  --color-accent: #4c8dff;
+  --color-accent-hi: #6ba0ff;
+  --color-accent-lo: #3f7ef0;
+  --color-on-accent: #0b1220;
+  --color-accent-ink: #7fb0ff;
+  --color-accent-ink-hi: #a8c9ff;
+  --color-verdigris: #4ade80;
+  --color-ember: #f87171;
+  --color-danger: #c62f2f;
   --shadow-e1: 0 1px 0 rgb(0 0 0 / 0.3);
   --shadow-e2: 0 1px 2px rgb(0 0 0 / 0.35);
   --shadow-e3: 0 10px 28px -14px rgb(0 0 0 / 0.6);
   --shadow-e4: 0 24px 56px -24px rgb(0 0 0 / 0.75);
   --shadow-key: 0 1px 0 rgb(0 0 0 / 0.4);
-  --sel-bg: rgb(226 178 89 / 0.32);
-  --scroll-thumb: rgb(155 178 185 / 0.24);
-  --scroll-thumb-firefox: rgb(155 178 185 / 0.28);
-  --key-off-bg: rgb(226 178 89 / 0.15);
-  --key-off-fg: rgb(237 195 120 / 0.7);
-  --key-off-ring: rgb(226 178 89 / 0.22);
-  --frosted-bg: rgb(155 178 185 / 0.1);
-  --frosted-ring: rgb(190 230 240 / 0.08);
-  --ring-track: rgb(155 178 185 / 0.16);
-  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(226 178 89 / 0.09), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(82 211 184 / 0.09), transparent 62%), linear-gradient(160deg, #0b1b23, #050e13);
-  --panel-hi: rgb(25 48 59 / 0.92);
-  --panel-bg: rgb(14 29 37 / 0.84);
-  --panel-edge: rgb(190 230 240 / 0.09);
+  --sel-bg: rgb(76 141 255 / 0.35);
+  --scroll-thumb: rgb(156 163 175 / 0.26);
+  --scroll-thumb-firefox: rgb(156 163 175 / 0.3);
+  --key-off-bg: rgb(156 163 175 / 0.14);
+  --key-off-fg: rgb(156 163 175 / 0.85);
+  --key-off-ring: rgb(156 163 175 / 0.2);
+  --frosted-bg: rgb(156 163 175 / 0.1);
+  --frosted-ring: rgb(214 226 248 / 0.08);
+  --ring-track: rgb(156 163 175 / 0.18);
+  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(76 141 255 / 0.08), transparent 62%), linear-gradient(160deg, #15181e, #0f1115);
+  --panel-hi: rgb(33 37 46 / 0.94);
+  --panel-bg: rgb(28 31 38 / 0.9);
+  --panel-edge: rgb(214 226 248 / 0.08);
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 18px 40px -20px rgb(0 0 0 / 0.8);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.22), 0 10px 24px -18px rgb(0 0 0 / 0.7);
   --av-bg1: 25%;
@@ -181,49 +192,50 @@
 }
 
 /* ---- the light palette ---------------------------------------------------------------------------------------------
- * Paper-white panes on a cool grey ground, ink-teal text, the same brass key. Elevation comes from the same surface steps
+ * White panes on a cool grey ground, near-black text, a deeper blue. Elevation comes from the same surface steps
  * (ground, pane, raised) plus a softer neutral shadow on floating layers. */
 :root[data-theme="light"],
 [data-palette="light"] {
   color-scheme: light;
-  --color-marine: #e7eef0;
-  --color-pane: #f4f8f9;
-  --color-raised: #ffffff;
-  --color-hover: #dce7ea;
-  --color-hairline: rgb(16 48 60 / 0.12);
-  --color-hairline-strong: rgb(16 48 60 / 0.22);
-  --color-frost: #0f2630;
-  --color-mist: #41575f;
-  --color-fog: #52676e;
-  --color-brass: #d9a23a;
-  --color-brass-hi: #e3b255;
-  --color-brass-lo: #c28b26;
-  --color-on-brass: #231905;
-  --color-brass-ink: #7d550b;
-  --color-brass-ink-hi: #664508;
-  --color-verdigris: #0a7360;
-  --color-ember: #b4303a;
-  --color-danger: #c23b44;
-  --shadow-e1: 0 1px 0 rgb(15 38 48 / 0.06);
-  --shadow-e2: 0 1px 2px rgb(15 38 48 / 0.14);
-  --shadow-e3: 0 10px 28px -14px rgb(15 38 48 / 0.3);
-  --shadow-e4: 0 24px 56px -24px rgb(15 38 48 / 0.38);
-  --shadow-key: 0 1px 0 rgb(15 38 48 / 0.28);
-  --sel-bg: rgb(217 162 58 / 0.34);
-  --scroll-thumb: rgb(16 48 60 / 0.26);
-  --scroll-thumb-firefox: rgb(16 48 60 / 0.3);
-  --key-off-bg: rgb(217 162 58 / 0.18);
-  --key-off-fg: rgb(125 85 11 / 0.8);
-  --key-off-ring: rgb(125 85 11 / 0.26);
-  --frosted-bg: rgb(16 48 60 / 0.06);
-  --frosted-ring: rgb(16 48 60 / 0.1);
-  --ring-track: rgb(16 48 60 / 0.14);
-  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(217 162 58 / 0.2), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(10 115 96 / 0.15), transparent 62%), linear-gradient(160deg, #e9f0f2, #d5e2e5);
-  --panel-hi: rgb(255 255 255 / 0.88);
-  --panel-bg: rgb(244 248 249 / 0.8);
-  --panel-edge: rgb(255 255 255 / 0.92);
-  --shadow-panel: 0 1px 2px rgb(15 38 48 / 0.07), 0 18px 40px -20px rgb(15 38 48 / 0.34);
-  --shadow-card: 0 1px 2px rgb(15 38 48 / 0.05), 0 10px 24px -18px rgb(15 38 48 / 0.32);
+  --color-marine: #f5f7fa;
+  --color-pane: #ffffff;
+  --color-raised: #f0f3f7;
+  --color-hover: #e6effd;
+  --color-hairline: rgb(16 52 96 / 0.14);
+  --color-hairline-strong: rgb(16 52 96 / 0.24);
+  --color-edge: #7f8a99;
+  --color-frost: #111827;
+  --color-mist: #4b5563;
+  --color-fog: #4b5563;
+  --color-accent: #175ddc;
+  --color-accent-hi: #1f69ea;
+  --color-accent-lo: #1250c2;
+  --color-on-accent: #ffffff;
+  --color-accent-ink: #0f49b4;
+  --color-accent-ink-hi: #0a3a94;
+  --color-verdigris: #0b6b3a;
+  --color-ember: #b42318;
+  --color-danger: #b42318;
+  --shadow-e1: 0 1px 0 rgb(17 24 39 / 0.05);
+  --shadow-e2: 0 1px 2px rgb(17 24 39 / 0.12);
+  --shadow-e3: 0 10px 28px -14px rgb(17 24 39 / 0.28);
+  --shadow-e4: 0 24px 56px -24px rgb(17 24 39 / 0.34);
+  --shadow-key: 0 1px 0 rgb(17 24 39 / 0.2);
+  --sel-bg: rgb(23 93 220 / 0.2);
+  --scroll-thumb: rgb(75 85 99 / 0.28);
+  --scroll-thumb-firefox: rgb(75 85 99 / 0.32);
+  --key-off-bg: rgb(75 85 99 / 0.1);
+  --key-off-fg: rgb(75 85 99 / 0.8);
+  --key-off-ring: rgb(75 85 99 / 0.18);
+  --frosted-bg: rgb(17 24 39 / 0.05);
+  --frosted-ring: rgb(17 24 39 / 0.1);
+  --ring-track: rgb(17 24 39 / 0.12);
+  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(23 93 220 / 0.07), transparent 62%), linear-gradient(160deg, #f7f9fc, #eef1f6);
+  --panel-hi: rgb(255 255 255 / 0.96);
+  --panel-bg: rgb(255 255 255 / 0.86);
+  --panel-edge: rgb(16 52 96 / 0.09);
+  --shadow-panel: 0 1px 2px rgb(17 24 39 / 0.06), 0 18px 40px -22px rgb(17 24 39 / 0.26);
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.05), 0 10px 24px -18px rgb(17 24 39 / 0.28);
   --av-bg1: 90%;
   --av-bg2: 84%;
   --av-fg: 26%;
@@ -240,44 +252,45 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     color-scheme: light;
-    --color-marine: #e7eef0;
-    --color-pane: #f4f8f9;
-    --color-raised: #ffffff;
-    --color-hover: #dce7ea;
-    --color-hairline: rgb(16 48 60 / 0.12);
-    --color-hairline-strong: rgb(16 48 60 / 0.22);
-    --color-frost: #0f2630;
-    --color-mist: #41575f;
-    --color-fog: #52676e;
-    --color-brass: #d9a23a;
-    --color-brass-hi: #e3b255;
-    --color-brass-lo: #c28b26;
-    --color-on-brass: #231905;
-    --color-brass-ink: #7d550b;
-    --color-brass-ink-hi: #664508;
-    --color-verdigris: #0a7360;
-    --color-ember: #b4303a;
-    --color-danger: #c23b44;
-    --shadow-e1: 0 1px 0 rgb(15 38 48 / 0.06);
-    --shadow-e2: 0 1px 2px rgb(15 38 48 / 0.14);
-    --shadow-e3: 0 10px 28px -14px rgb(15 38 48 / 0.3);
-    --shadow-e4: 0 24px 56px -24px rgb(15 38 48 / 0.38);
-    --shadow-key: 0 1px 0 rgb(15 38 48 / 0.28);
-    --sel-bg: rgb(217 162 58 / 0.34);
-    --scroll-thumb: rgb(16 48 60 / 0.26);
-    --scroll-thumb-firefox: rgb(16 48 60 / 0.3);
-    --key-off-bg: rgb(217 162 58 / 0.18);
-    --key-off-fg: rgb(125 85 11 / 0.8);
-    --key-off-ring: rgb(125 85 11 / 0.26);
-    --frosted-bg: rgb(16 48 60 / 0.06);
-    --frosted-ring: rgb(16 48 60 / 0.1);
-    --ring-track: rgb(16 48 60 / 0.14);
-    --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(217 162 58 / 0.2), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(10 115 96 / 0.15), transparent 62%), linear-gradient(160deg, #e9f0f2, #d5e2e5);
-    --panel-hi: rgb(255 255 255 / 0.88);
-    --panel-bg: rgb(244 248 249 / 0.8);
-    --panel-edge: rgb(255 255 255 / 0.92);
-    --shadow-panel: 0 1px 2px rgb(15 38 48 / 0.07), 0 18px 40px -20px rgb(15 38 48 / 0.34);
-    --shadow-card: 0 1px 2px rgb(15 38 48 / 0.05), 0 10px 24px -18px rgb(15 38 48 / 0.32);
+    --color-marine: #f5f7fa;
+    --color-pane: #ffffff;
+    --color-raised: #f0f3f7;
+    --color-hover: #e6effd;
+    --color-hairline: rgb(16 52 96 / 0.14);
+    --color-hairline-strong: rgb(16 52 96 / 0.24);
+    --color-edge: #7f8a99;
+    --color-frost: #111827;
+    --color-mist: #4b5563;
+    --color-fog: #4b5563;
+    --color-accent: #175ddc;
+    --color-accent-hi: #1f69ea;
+    --color-accent-lo: #1250c2;
+    --color-on-accent: #ffffff;
+    --color-accent-ink: #0f49b4;
+    --color-accent-ink-hi: #0a3a94;
+    --color-verdigris: #0b6b3a;
+    --color-ember: #b42318;
+    --color-danger: #b42318;
+    --shadow-e1: 0 1px 0 rgb(17 24 39 / 0.05);
+    --shadow-e2: 0 1px 2px rgb(17 24 39 / 0.12);
+    --shadow-e3: 0 10px 28px -14px rgb(17 24 39 / 0.28);
+    --shadow-e4: 0 24px 56px -24px rgb(17 24 39 / 0.34);
+    --shadow-key: 0 1px 0 rgb(17 24 39 / 0.2);
+    --sel-bg: rgb(23 93 220 / 0.2);
+    --scroll-thumb: rgb(75 85 99 / 0.28);
+    --scroll-thumb-firefox: rgb(75 85 99 / 0.32);
+    --key-off-bg: rgb(75 85 99 / 0.1);
+    --key-off-fg: rgb(75 85 99 / 0.8);
+    --key-off-ring: rgb(75 85 99 / 0.18);
+    --frosted-bg: rgb(17 24 39 / 0.05);
+    --frosted-ring: rgb(17 24 39 / 0.1);
+    --ring-track: rgb(17 24 39 / 0.12);
+    --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(23 93 220 / 0.07), transparent 62%), linear-gradient(160deg, #f7f9fc, #eef1f6);
+    --panel-hi: rgb(255 255 255 / 0.96);
+    --panel-bg: rgb(255 255 255 / 0.86);
+    --panel-edge: rgb(16 52 96 / 0.09);
+    --shadow-panel: 0 1px 2px rgb(17 24 39 / 0.06), 0 18px 40px -22px rgb(17 24 39 / 0.26);
+    --shadow-card: 0 1px 2px rgb(17 24 39 / 0.05), 0 10px 24px -18px rgb(17 24 39 / 0.28);
     --av-bg1: 90%;
     --av-bg2: 84%;
     --av-fg: 26%;

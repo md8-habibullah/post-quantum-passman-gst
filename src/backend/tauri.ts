@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   BackendError,
   type Backend,
@@ -13,6 +14,7 @@ import {
   type CsvInspect,
   type DeviceInfo,
   type DisguiseView,
+  type DroppedFile,
   type EditSession,
   type ErrorCode,
   type FileEntry,
@@ -116,17 +118,20 @@ export function makeBackend(call: Call, kind: Backend["kind"]): Backend {
     scanApply: (text, choice, password) => call<ItemSummary>("scan_apply", { text, choice, password: password ?? null }),
 
     listBackups: () => call<BackupTargetView[]>("backup_list"),
+    pickBackupFolder: () => call<string | null>("backup_pick_folder"),
     testBackup: (input) => call<BackupTestResult>("backup_test", { input }),
     addBackup: (input) => call<BackupTargetView>("backup_add", { input }),
     updateBackup: (id, input) => call<BackupTargetView>("backup_update", { id, input }),
     removeBackup: (id) => call("backup_remove", { id }),
     setMasterBackup: (id) => call("backup_set_master", { id }),
     runBackup: (id) => call<BackupTargetView[]>("backup_run", { id }),
+    acceptBackup: () => call<BackupTargetView[]>("backup_accept_current"),
     syncFlush: () => call<{ complete: boolean }>("sync_flush"),
     syncReconnect: () => call<void>("sync_reconnect"),
     revealBackupSecret: (id, password) => call<string>("backup_reveal_secret", { id, password }),
 
     openUrl: (url) => call("open_url", { url }),
+    clipboardCopy: (text, secret) => call("clipboard_copy", { text, secret }),
 
     gateStatus: () => call<GateStatus>("gate_status"),
     gateSubmit: (input) => call<GateOutcome>("gate_submit", { input }),
@@ -154,6 +159,16 @@ export function makeBackend(call: Call, kind: Backend["kind"]): Backend {
     bridgeOptions: (id) => call<BridgeOptions>("bridge_options", { id }),
     bridgeAnswer: (id, action: BridgeAction) => call("bridge_answer", { id, action }),
     importPick: () => call<ImportPick | null>("import_pick"),
+    onFileDropped: (handler) => {
+      let stopped = false;
+      let stop: (() => void) | undefined;
+      // Where there are no events (the real core served to a browser by the test server) this simply never fires.
+      void Promise.resolve()
+        .then(() => listen<DroppedFile>("import-dropped", (e) => handler(e.payload)))
+        .then((un) => { if (stopped) un(); else stop = un; })
+        .catch(() => undefined);
+      return () => { stopped = true; stop?.(); };
+    },
     importPickKeyfile: () => call<{ handle: string; fileName: string } | null>("import_pick_keyfile"),
     inspectCsvHeaders: (handle) => call<CsvInspect>("inspect_csv_headers", { handle }),
     importPreview: (options) => call<ImportPreview>("import_preview", { options }),

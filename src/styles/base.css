@@ -45,9 +45,18 @@ body {
   outline: none;
 }
 :focus-visible {
-  outline: 2px solid var(--color-brass-ink);
+  outline: 2px solid var(--color-accent-ink);
   outline-offset: 2px;
   border-radius: inherit;
+}
+/* The one box of the command palette: it is the whole top of the window, and the cursor in it is mark enough. */
+.bare-box:focus-visible {
+  outline: none;
+}
+/* A search box has its own "Clear search" button; the browser's cross beside it would be a second one. */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 /* In the base layer, so a utility such as text-mist or the key button's dark label can override it. Unlayered, this rule
@@ -147,21 +156,21 @@ button:disabled {
   box-shadow: var(--shadow-e3);
 }
 
-/* The key button: brass lit from above, brighter on hover, sinks 1px when pressed. */
+/* The key button: accent lit from above, brighter on hover, sinks 1px when pressed. */
 @utility key-surface {
-  background: linear-gradient(to bottom, var(--color-brass-hi), var(--color-brass) 75%);
+  background: linear-gradient(to bottom, var(--color-accent-hi), var(--color-accent) 75%);
   box-shadow: var(--shadow-key);
-  color: var(--color-on-brass);
+  color: var(--color-on-accent);
   transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast);
   &:hover:not(:disabled) {
-    background: var(--color-brass-hi);
+    background: var(--color-accent-hi);
   }
   &:disabled[aria-busy="true"] {
     cursor: progress;
   }
   &:active:not(:disabled) {
     transform: translateY(1px);
-    background: var(--color-brass-lo);
+    background: var(--color-accent-lo);
     box-shadow: none;
   }
   &:disabled:not([aria-busy="true"]) {

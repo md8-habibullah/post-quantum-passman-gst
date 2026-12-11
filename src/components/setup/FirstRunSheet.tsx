@@ -24,7 +24,7 @@ export function FirstRunSheet() {
         <Button block icon={<CloudDownload className="size-4" />} className="min-h-11" onClick={() => void finishFirstRun("restore")}>Restore from a backup</Button>
         <Button variant="ghost" block className="min-h-11" onClick={explore}>Explore the demo</Button>
       </div>
-      <p className="mt-4 text-[0.86em] text-fog">You can remove the demo vault later in Settings, under Accounts.</p>
+      <p className="mt-4 text-small text-fog">You can remove the demo vault later in Settings, under Accounts.</p>
     </Sheet>
   );
 }

@@ -4,8 +4,11 @@
 //! * [`types`]      wire types, input validation (https-only endpoints, safe field alphabets)
 //! * [`remote`]     the [`remote::ObjectStore`] seam, key layout, secret-free error wording,
 //!   and (tests only) an in-memory bucket with fault injection
-//! * [`s3`]         the real client: `rusty-s3` presigning + blocking `ureq` with rustls
+//! * [`s3`]         the S3 client: `rusty-s3` presigning + blocking `ureq` with rustls
+//! * [`webdav`]     the WebDAV client (Nextcloud and others), same HTTP stack
+//! * [`folder`]     a folder on this computer
 //! * [`dbops`]      SQL of `targets`, `outbox`, `remote_objects` and the restore inserts
+//! * [`index`]      the sealed, numbered list of a backup's items (notices a backup that shows old data)
 //! * [`probe`]      connection + conditional-write probe (works without an unlocked vault)
 //! * [`replicator`] the queue drain, the single-writer rule, health, the (timer-free) worker thread
 //! * [`pull`]       pull and reconcile on unlock and on "Back up now" (network side, lineage test)
@@ -16,6 +19,8 @@
 
 pub mod dbops;
 pub mod files_sync;
+pub mod folder;
+pub mod index;
 pub mod prefs;
 pub mod probe;
 pub mod pull;
@@ -26,9 +31,12 @@ pub mod restore;
 pub mod s3;
 pub mod types;
 pub mod vault_ext;
+pub mod webdav;
 
 #[cfg(test)]
 mod files_sync_tests;
+#[cfg(test)]
+mod kinds_tests;
 #[cfg(test)]
 mod mock_tests;
 #[cfg(test)]
@@ -46,5 +54,5 @@ pub use pull::VaultLink;
 pub use replicator::{BackupRuntime, Timing};
 pub use types::{
     BackupTargetInput, BackupTargetView, BackupTestResult, ConditionalWrites, HealthState,
-    TargetConfig, TargetHealth,
+    TargetConfig, TargetHealth, TargetKind,
 };

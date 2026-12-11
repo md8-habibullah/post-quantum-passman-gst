@@ -12,13 +12,13 @@ export type WipeKind = "erase" | "remove";
 
 const ERASE_STEPS = [
   { title: "Reset this app?", body: "This removes every vault on this device: the items, files, backup settings and the app lock. It is meant for when you cannot get in any more. Hexis keeps only its display settings (time zone, theme, clipboard time).", go: "Continue" },
-  { title: "This cannot be undone", body: "Changes that were never backed up are lost for good, and nobody can bring them back. Backups already in your S3 buckets are not touched, but this device forgets how to reach them.", go: "I understand, continue" },
+  { title: "This cannot be undone", body: "Changes that were never backed up are lost for good, and nobody can bring them back. Your backups are not touched, but this device forgets where they are.", go: "I understand, continue" },
   { title: "Erase everything now?", body: "This is the last step. Work out the sum and type the answer. Only the right answer erases this device. The app then returns to how it looked on first launch.", go: "Erase everything" },
 ] as const;
 
 const REMOVE_STEPS = [
   { title: "Remove Hexis from this device?", body: "Do this before you uninstall Hexis, so that nothing is left behind. It removes every vault on this device (the items, files, backup settings and the app lock) and everything else Hexis keeps here: its settings, and anything its window stored as cache or cookies.", go: "Continue" },
-  { title: "This cannot be undone", body: "Changes that were never backed up are lost for good, and nobody can bring them back. Backups in your S3 buckets are not on this device and are not touched: delete them in your storage provider's console if you want them gone. Once this is done, Hexis cannot reach them either.", go: "I understand, continue" },
+  { title: "This cannot be undone", body: "Changes that were never backed up are lost for good, and nobody can bring them back. Your backups are not touched, whether they are with a provider or in a folder: delete them there if you want them gone. Once this is done, Hexis no longer knows where they are.", go: "I understand, continue" },
   { title: "Remove everything now?", body: "This is the last step. Work out the sum and type the answer. Only the right answer removes everything. Nothing is made again afterwards, not even an empty vault.", go: "Remove everything" },
 ] as const;
 
@@ -91,7 +91,7 @@ export function ResetFlow({ open, onClose, kind = "erase" }: { open: boolean; on
             <p
               aria-live="polite"
               aria-label={sum ? `What is ${prettyEquation(sum)}?` : "Making a sum"}
-              className="rounded-lg bg-pane/70 px-4 py-4 text-center font-display text-[1.35rem] leading-snug font-semibold tabular-nums text-balance break-words shadow-e1"
+              className="rounded-lg bg-pane/70 px-4 py-4 text-center font-display text-heading leading-snug font-semibold tabular-nums text-balance break-words shadow-e1"
             >
               {sum ? <>{prettyEquation(sum)} <span className="text-fog">= ?</span></> : <span className="text-fog">…</span>}
             </p>
@@ -106,8 +106,8 @@ export function ResetFlow({ open, onClose, kind = "erase" }: { open: boolean; on
             </Field>
           </div>
         )}
-        <p className="text-[0.86em] text-fog">Step {step + 1} of {STEPS.length}</p>
-        {error && <p role="alert" className="rounded-lg border border-ember/40 bg-danger/10 px-4 py-3 text-[0.95em]">{error}</p>}
+        <p className="text-small text-fog">Step {step + 1} of {STEPS.length}</p>
+        {error && <p role="alert" className="rounded-lg border border-ember/40 bg-danger/10 px-4 py-3">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button data-autofocus={last ? undefined : true} onClick={close} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="danger" busy={busy} disabled={last && (!sum || !answer)}>{s.go}</Button>

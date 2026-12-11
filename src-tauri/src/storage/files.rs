@@ -31,6 +31,11 @@ pub trait FilePicker: Send + Sync {
         Ok(None)
     }
 
+    /// Ask for a folder to keep a backup in. Cancelling (or a build without folder dialogs) answers `None`.
+    fn pick_folder(&self) -> Result<Option<PathBuf>> {
+        Ok(None)
+    }
+
     // The three dialogs of the importer / exporter (slice Q4). Default methods, so every
     // existing implementation keeps compiling; a picker that does not override them cancels.
 
@@ -255,6 +260,7 @@ pub struct TestPicker {
     files: std::sync::Mutex<std::collections::VecDeque<Vec<PathBuf>>>,
     imports: std::sync::Mutex<std::collections::VecDeque<PathBuf>>,
     keyfiles: std::sync::Mutex<std::collections::VecDeque<PathBuf>>,
+    folders: std::sync::Mutex<std::collections::VecDeque<PathBuf>>,
     export_save: std::sync::Mutex<Option<PathBuf>>,
     export_names: std::sync::Mutex<Vec<String>>,
 }
@@ -277,6 +283,10 @@ impl TestPicker {
     /// The next `open_import_file` returns this path (queued; an empty queue means "cancelled").
     pub fn queue_import(&self, p: PathBuf) {
         self.imports.lock().unwrap().push_back(p);
+    }
+    /// The next `pick_folder` returns this folder (an empty queue means "cancelled").
+    pub fn queue_folder(&self, p: PathBuf) {
+        self.folders.lock().unwrap().push_back(p);
     }
     /// The next `open_keyfile` returns this path.
     pub fn queue_keyfile(&self, p: PathBuf) {
@@ -315,6 +325,9 @@ impl FilePicker for TestPicker {
     }
     fn open_keyfile(&self) -> Result<Option<PathBuf>> {
         Ok(self.keyfiles.lock().unwrap().pop_front())
+    }
+    fn pick_folder(&self) -> Result<Option<PathBuf>> {
+        Ok(self.folders.lock().unwrap().pop_front())
     }
     fn save_export_file(&self, suggested_name: &str) -> Result<Option<PathBuf>> {
         self.export_names

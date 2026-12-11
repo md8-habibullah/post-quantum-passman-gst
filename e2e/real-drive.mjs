@@ -1,7 +1,7 @@
 // Encrypted drive against the REAL core: add (native-picker seam), size limit, ciphertext on disk, preview, rename, save copy, delete, tamper, attachments.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, truncateSync, openSync, writeSync, closeSync, readdirSync, statSync } from "node:fs";
-import { Core, SP, check, finish, freshDir, walkFiles, scanFor, modeOf, launch, sleep, text, has, waitText, waitGone, btn, nav, createAccount, firstStart, waitDemoShell, addLogin, reprompt, runSteps } from "./lib.mjs";
+import { Core, SP, check, finish, freshDir, walkFiles, scanFor, modeOf, launch, sleep, text, has, waitText, waitGone, btn, nav, createAccount, firstStart, waitDemoShell, addLogin, reprompt, runSteps, rowMenu } from "./lib.mjs";
 const BIN = process.env.E2E_BIN; const only = process.argv[2];
 const DATA = freshDir("f-data"), SRC = freshDir("f-src"), OUT = freshDir("f-out");
 const core = new Core({ bin: BIN, data: DATA, port: 1446 });
@@ -61,11 +61,11 @@ step("the 50 MB limit is enforced in the core, to the byte", async (p) => {
 });
 
 step("rename, then Save decrypted copy needs the master password and writes 0600", async (p) => {
-  await p.click("button", "Rename notes.txt"); await p.typeLabel("File name", "router-notes.txt"); await p.click("[role=dialog] button[type=submit]");
+  await rowMenu(p, "notes.txt", "Rename"); await p.typeLabel("File name", "router-notes.txt"); await p.click("[role=dialog] button[type=submit]");
   await waitText(p, "router-notes.txt");
   check("rename shows in the list and nothing readable leaked to disk", scanFor(walkFiles(DATA), ["router-notes"]).length === 0);
   const dest = `${OUT}/router-notes-copy.txt`; await pick([dest]);
-  await p.click("button", "Save a decrypted copy of router-notes.txt");
+  await rowMenu(p, "router-notes.txt", "Save a copy");
   await waitText(p, "Confirm it is you");
   await p.typeLabel("Master password", "not the password"); await p.press("Enter"); await waitText(p, "master password").catch(() => undefined);
   check("a wrong master password does not save anything", !(await core.get("/e2e/last-saved")).includes(dest));
@@ -86,7 +86,7 @@ step("tampering with a blob is detected, with a fixed message and no crash", asy
 
 step("delete needs the master password and removes the blob from disk", async (p) => {
   const n = attachments().length;
-  await p.click("button", "Delete pixel.svg"); await waitText(p, "Confirm it is you");
+  await rowMenu(p, "pixel.svg", "Delete"); await waitText(p, "Confirm it is you");
   await p.typeLabel("Master password", PW); await p.press("Enter"); await waitGone(p, "pixel.svg");
   check("the blob file is gone from the data directory", attachments().length === n - 1);
 });

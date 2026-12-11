@@ -63,8 +63,8 @@ export function ZonePicker({ value, onChange, autoFocus = false, height = "h-64"
                 className={`flex min-h-10 w-full items-center gap-3 rounded-sm px-3 text-left transition-colors pointer-coarse:min-h-12 ${on ? "bg-raised text-frost" : "text-mist hover:bg-raised/60 hover:text-frost"}`}
               >
                 <span className="min-w-0 flex-1 truncate">{z.label}</span>
-                <span className="shrink-0 font-mono text-[0.86em] text-fog tabular-nums">{z.offset}</span>
-                <Check className={`size-4 shrink-0 text-brass-ink ${on ? "" : "invisible"}`} aria-hidden />
+                <span className="shrink-0 font-mono text-small text-fog tabular-nums">{z.offset}</span>
+                <Check className={`size-4 shrink-0 text-accent-ink ${on ? "" : "invisible"}`} aria-hidden />
               </button>
             </li>
           );
