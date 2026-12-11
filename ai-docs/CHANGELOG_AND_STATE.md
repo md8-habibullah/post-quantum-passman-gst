@@ -2,6 +2,36 @@
 
 Update this file after every major milestone. Newest entries first.
 
+## Update (2026-12-11, latest): website icons and account pictures, not released
+
+**Added.** A login shows its website's icon (`icons/`, `storage/vault_icons.rs`, command `site_icons`, switch `siteIcons`, default on, D58). An account can have a picture, synced with the vault preferences (`profile_set_picture`, `account-picture.png`, D59); delete and wipe remove the copy. One new dependency, `image` 0.25.10.
+
+**Checked.** `cargo fmt`, `cargo clippy --all-targets -D warnings`, all Rust tests (this includes the pane-width and headings code the entry below lists as not compiled), type check and frontend tests. Against the real core in headless Chromium, with real network: icons arrived for github.com, accounts.google.com, wikipedia.org, dash.cloudflare.com, amazon.com and reddit.com; a `192.168.x` address and a domain that does not exist showed initials; no site name was readable in the data folder; an uploaded picture was stored at 128 px and shown on the lock screen. A test restores the picture from an in-memory backup bucket.
+
+**NOT verified.** No end-to-end suite was run. No real desktop window (WebKitGTK) and no Android device: the file picker for the picture has only been used in Chromium. Not tried behind a system proxy. Restore of a picture from a real S3 bucket was not tried.
+
+**Limits.** Only `favicon.ico`, `apple-touch-icon.png` and the main domain are tried; the page itself is not read, so a site that names its icon only in HTML shows initials, as does one that refuses plain requests (stackoverflow.com answers 403).
+
+## Update (2026-12-11, later): flat list with folders in the sidebar, resizable panes, choice of order and headings, softer look
+
+**Changed.** The sidebar can be opened and closed (floating below 900 px). Panels float on a lit ground with soft shadows. The item list is flat: folders are a tree in the sidebar (a sheet on phones and beside the icon rail) that narrows it, and each row shows its folder path. A sort button chooses the order and whether headings show (default now off). The sidebar and list can be resized by dragging. New in `device.json`, each with a command: `sidebarOpen`, `listHeadings`, `sidebarWidth`, `listWidth`. The preview's sample items are now partly filed in folders.
+
+**Checked.** Type check and 225 frontend tests. In headless Chromium: the folder tree and filtering, the sort menu, the resize gestures (synthetic pointer events, mouse and touch) and that widths survive a reload in the preview, phone width. The Rust tests (1128 passed) were run after `sidebarOpen` only.
+
+**NOT verified.** The Rust code added for `listHeadings`, `sidebarWidth` and `listWidth` has **not been compiled or tested** (formatted only). No end-to-end suite was run after the folder, sort and resize work, and `e2e/real-lists.mjs` still expects folders as rows in the list, so it will fail until it is rewritten; its new sidebar step has never run. Other suites that open a folder from the list need the same look. No real desktop window, no Android device, no real finger on the resize edge.
+
+## Update (2026-12-11): nine small interface fixes and improvements, not released
+
+**Changed** (frontend only; the list for users is in `CHANGELOG.md` under Unreleased): the cursor is placed on the lock screen, the PIN screen and a new item's title; hidden scrollbars are hidden again (the global scrollbar rule moved into `@layer base`); one clock on a code-only row; the Media type's hint; a copy icon on code tiles; one quiet row for attachments; a "more" menu on backup rows (`ui/ActionMenu.tsx`, now shared with the item menu); Import and Export only under Settings > Backup and files; favorites and the backup state in the empty detail pane (`shell/Overview.tsx`).
+
+**Test scripts adjusted for it.** `run.mjs` and `real-import.mjs` reach Import and Export through Settings. `real-lists.mjs` waits for an item to leave the list rather than the whole page, because the overview names favorites beside the list.
+
+**Checked.** Production build, 223 frontend tests, the notification check. Real core, all passing: `run`, `real-scan`, `real-bridge`, `real-gate`, `real-uninstall`, `real-drive`, `real-import`, `real-lists`, `real-pin`, `real-disguise`, `real-backup`, `real-sync`. Browser preview, all passing: `theme-ui`, `editor-ui`, `account-pin`, `scan-ui`, `provider-ui`, `bridge-ui`, `files-ui`, `mobile-ui`, `sync-ui`. Looked at in headless Chromium at desktop, icon-rail and phone widths.
+
+**Already failing before this change** (same result on a clean copy of `df17dc1`, and neither is run by `scripts/verify_all.sh`): `import-ui` (the two duplicate-count checks) and `gate-ui` (times out waiting for `hexis@gmail.com`).
+
+**NOT verified.** A real WebKitGTK window or an Android phone; `real-bridge-firefox` and `real-multi-s3`; the Rust checks (no Rust code changed).
+
 ## Update (2026-11-25, release 1.0.0 prepared): version raised on branch `release/1.0.0`, nothing published
 
 **The request:** "with all latest PR and code changes I want finally released 1.0.0". A release is made by raising the version on `main` (`CONTRIBUTING.md` "Releases"), so this is `python3 scripts/version.py set 1.0.0` on a branch cut from `main` at `629a14e` (PR #6 included), plus the words that a 1.0 number needs.

@@ -1,9 +1,9 @@
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { motion } from "motion/react";
-import { Archive, KeyRound, MoreHorizontal, Star, Timer } from "lucide-react";
+import { Archive, ChevronRight, Folder, KeyRound, MoreHorizontal, Star, Timer } from "lucide-react";
 import type { ItemSummary } from "../../backend";
 import { relativeTime } from "../../lib/format";
-import { Avatar } from "../ui/Avatar";
+import { ItemAvatar } from "../ui/ItemAvatar";
 import { IconButton } from "../ui/Button";
 import { openItemMenu } from "./ItemMenu";
 import { TYPE_META } from "./typeMeta";
@@ -14,7 +14,7 @@ const LONG_PRESS_MS = 480;
  * One row of the item list. The brass selection edge glides between rows via a shared layout id.
  * The row menu opens from the "more" button, a right click, the menu key, or a long press on touch screens.
  */
-export function ItemRow({ item, selected, onSelect, roomy, showType, note }: { item: ItemSummary; selected: boolean; onSelect: () => void; roomy: boolean; showType: boolean; note?: string }) {
+export function ItemRow({ item, selected, onSelect, roomy, showType, note, path }: { item: ItemSummary; selected: boolean; onSelect: () => void; roomy: boolean; showType: boolean; note?: string; /** The folders the item is in, outermost first. */ path?: string[] }) {
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
   const TypeIcon = TYPE_META[item.type].icon;
@@ -55,10 +55,21 @@ export function ItemRow({ item, selected, onSelect, roomy, showType, note }: { i
             transition={{ type: "spring", stiffness: 560, damping: 42 }}
           />
         )}
-        <Avatar title={item.title} size={roomy ? 44 : 38} dim={item.archived} />
+        <ItemAvatar title={item.title} site={item.site} size={roomy ? 44 : 38} dim={item.archived} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{item.title}</span>
           <span className="block truncate text-[0.93em] text-mist">{item.subtitle ?? (item.type === "login" ? "No username" : "")}</span>
+          {path && (
+            <span data-folder-path className="flex min-w-0 items-center gap-0.5 text-[0.8em] text-fog">
+              <Folder className="mr-1 size-3 shrink-0" aria-hidden />
+              {path.map((name, i) => (
+                <Fragment key={i}>
+                  {i > 0 && <ChevronRight className="size-3 shrink-0" aria-label="then" />}
+                  <span className="truncate">{name}</span>
+                </Fragment>
+              ))}
+            </span>
+          )}
           {note && <span className="block truncate text-[0.8em] text-fog">{note}</span>}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1.5 self-start pt-3.5 text-[0.8em] text-fog">
@@ -66,7 +77,8 @@ export function ItemRow({ item, selected, onSelect, roomy, showType, note }: { i
           <span className="flex items-center gap-1.5">
             {item.archived && <Archive className="size-3.5" aria-label="Archived" />}
             {item.reprompt && <KeyRound className="size-3.5 text-brass-ink" aria-label="Asks for the master password" />}
-            {showType && item.type !== "login" && <TypeIcon className="size-3.5" aria-hidden />}
+            {/* A code-only item's type icon is the same clock as the one-time-code mark, so only the mark is drawn. */}
+            {showType && item.type !== "login" && !(item.type === "totp" && item.hasTotp) && <TypeIcon className="size-3.5" aria-hidden />}
             {item.hasTotp && <Timer className="size-3.5 text-verdigris" aria-label="Has a one-time code" />}
             {item.favorite && <Star className="size-3.5 fill-brass-ink text-brass-ink" aria-label="Favorite" />}
           </span>

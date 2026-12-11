@@ -110,11 +110,14 @@ export interface Group<T> {
   items: T[];
 }
 
-/** Section headings that suit the order: time for "recently changed", letters for titles, types for "type", none otherwise (an empty name). */
+/** Section headings that suit the order: time for the date orders, letters for titles, types for "type", none otherwise (an empty name). */
 export function groupItems(items: readonly ItemSummary[], sort: ListSort, typeLabel: (t: ItemType) => string, now = Date.now()): Group<ItemSummary>[] {
   const keyOf = (i: ItemSummary): string | null => {
     switch (sort) {
-      case "updated-desc": return recencyGroup(i.updatedAt, now);
+      case "updated-desc":
+      case "updated-asc": return recencyGroup(i.updatedAt, now);
+      case "created-desc":
+      case "created-asc": return recencyGroup(i.createdAt, now);
       case "title-asc":
       case "title-desc": {
         const c = [...i.title.trim()][0]?.toUpperCase() ?? "#";

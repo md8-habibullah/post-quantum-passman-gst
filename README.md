@@ -6,9 +6,9 @@
 Passwords, one-time codes, secure notes and an encrypted file drive live in a vault on your device. Add any
 S3-compatible storage (more than one if you like) and Hexis keeps sealed copies on all of them, so a lost phone or a
 lost provider loses nothing. No account, no server of ours, no telemetry of ours: every byte of your data that leaves
-your device is ciphertext. (Two things to know: the optional Android QR scanner uses Google's ML Kit, and the app can
-ask three large websites for the real time so a changed device clock cannot shorten a lock wait; you can switch that
-off. Both are in [PRIVACY.md](PRIVACY.md).)
+your device is ciphertext. (Three things to know: the optional Android QR scanner uses Google's ML Kit; the app can
+ask three large websites for the real time so a changed device clock cannot shorten a lock wait; and it asks the
+websites you have logins for for their icons. You can switch the last two off. All are in [PRIVACY.md](PRIVACY.md).)
 
 [Website](https://md8-habibullah.github.io/post-quantum-passman-gst/) · [CI runs](../../actions/workflows/ci.yml) · [MIT licensed](LICENSE) · [Privacy](PRIVACY.md) · [Security policy](SECURITY.md)
 

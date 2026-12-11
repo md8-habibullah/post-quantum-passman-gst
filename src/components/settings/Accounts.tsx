@@ -8,6 +8,7 @@ import { app, isLabelledDemo, pushToast, removeProfile, renameProfile, showPicke
 import { useStore } from "../../state/store";
 import { setLockIntent } from "../../state/ui";
 import { Avatar } from "../ui/Avatar";
+import { PictureAvatar } from "../shell/AccountPicture";
 import { Button } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
 import { Sheet } from "../ui/Sheet";
@@ -135,7 +136,7 @@ export function AccountsGroup({ heading = true }: { heading?: boolean }) {
             const on = p.id === current?.id;
             return (
               <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline px-4 py-3 last:border-b-0">
-                <Avatar title={p.displayName} size={38} />
+                {on ? <PictureAvatar name={p.displayName} /> : <Avatar title={p.displayName} picture={p.picture} size={38} />}
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="truncate font-semibold">{p.displayName}</p>
                   <p className="text-[0.86em] text-mist">{isLabelledDemo(device, p) ? (on ? "Demo vault, open now" : "Demo vault") : on ? "Open now" : p.lastUsedAt ? `Last opened ${relativeTime(p.lastUsedAt)}` : "Not opened yet"}</p>

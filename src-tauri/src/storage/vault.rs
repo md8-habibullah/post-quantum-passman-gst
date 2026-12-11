@@ -293,6 +293,25 @@ impl Vault {
 
     /// Every item that is not in the trash (active and archived), most recently changed first.
     /// Served from the index, no decryption.
+    /// Which of `sites` is the website of an item here (once each): the only names an icon may be asked for.
+    pub(super) fn known_sites(&self, sites: &[String]) -> Vec<String> {
+        let mine: std::collections::HashSet<&str> = self
+            .index
+            .values()
+            .filter_map(|e| match e {
+                IndexEntry::Active(s) => s.site.as_deref(),
+                IndexEntry::Trashed { .. } => None,
+            })
+            .collect();
+        let mut out: Vec<String> = Vec::new();
+        for site in sites {
+            if mine.contains(site.as_str()) && !out.contains(site) {
+                out.push(site.clone());
+            }
+        }
+        out
+    }
+
     pub fn list_active(&self) -> Vec<ItemSummary> {
         let mut out: Vec<ItemSummary> = self
             .index

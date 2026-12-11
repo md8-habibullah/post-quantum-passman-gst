@@ -17,6 +17,7 @@ pub mod commands;
 pub mod crypto;
 pub mod disguise;
 pub mod gate;
+pub mod icons;
 pub mod importer;
 pub mod passkey;
 pub mod provider;
@@ -82,6 +83,9 @@ pub fn run() {
             let picker = std::sync::Arc::new(commands::DialogPicker::new(app.handle().clone()));
             let opener = std::sync::Arc::new(commands::PluginOpener::new(app.handle().clone()));
             let state = commands::prepare_state(&dir, picker, opener)?;
+            state
+                .core()
+                .set_icon_fetcher(std::sync::Arc::new(icons::WebIcons));
             #[cfg(any(target_os = "android", target_os = "ios"))]
             state.core().gate().set_biometric(std::sync::Arc::new(
                 gate::biometric::PluginBiometric::new(app.handle().clone()),

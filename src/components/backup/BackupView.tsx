@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cloud, CloudUpload, Crown, KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Cloud, CloudUpload, Crown, KeyRound, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { BackendError, type BackupTargetInput, type BackupTargetView } from "../../backend";
 import { copyText } from "../../lib/clipboard";
 import { relativeTime } from "../../lib/format";
@@ -8,7 +8,8 @@ import { backups, refreshBackups, rowState, setBackups, summarize, type RowState
 import { useStore } from "../../state/store";
 import { reprompt, withMaster } from "../reprompt/Reprompt";
 import { PageBody, PageHeader } from "../shell/PageHeader";
-import { Button } from "../ui/Button";
+import { ActionMenu, menuAnchor, type MenuAnchor, type MenuEntry } from "../ui/ActionMenu";
+import { Button, IconButton } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { useBrandName } from "../../state/brand";
 import { TargetForm } from "./TargetForm";
@@ -29,6 +30,7 @@ const safeWhere = (t: BackupTargetView) => { try { return where(t); } catch { re
 function Row({ t, onEdit, onRemove, busy, onRun }: { t: BackupTargetView; onEdit: () => void; onRemove: () => void; busy: boolean; onRun: () => void }) {
   const h = t.health;
   const state = rowState(h);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
   async function copySecret() {
     const clear = app.get().clipboardClear;
     try {
@@ -48,6 +50,12 @@ function Row({ t, onEdit, onRemove, busy, onRun }: { t: BackupTargetView; onEdit
     }
     catch (e) { pushToast({ kind: "error", text: e instanceof Error ? e.message : "Could not change the master backup." }); }
   }
+  // The two everyday actions are buttons; the rarer ones, and the destructive one, sit behind "more".
+  const more: MenuEntry[] = [
+    ...(t.master ? [] : [{ id: "master", label: "Make master", icon: Crown, run: makeMaster }]),
+    { id: "secret", label: "Copy secret key", icon: KeyRound, run: copySecret },
+    { id: "remove", label: "Remove", icon: Trash2, run: onRemove, tone: "danger", group: true },
+  ];
   return (
     <li className="flex flex-col gap-3 border-b border-hairline px-4 py-4 last:border-b-0">
       <div className="flex items-start gap-3">
@@ -71,10 +79,11 @@ function Row({ t, onEdit, onRemove, busy, onRun }: { t: BackupTargetView; onEdit
       <div className="flex flex-wrap gap-2 pl-[1.375rem]">
         <Button className="min-h-8" icon={<RefreshCw className="size-3.5" />} busy={busy} disabled={!t.enabled} onClick={onRun}>Back up now</Button>
         <Button className="min-h-8" icon={<Pencil className="size-3.5" />} onClick={onEdit}>Edit</Button>
-        {!t.master && <Button className="min-h-8" icon={<Crown className="size-3.5" />} onClick={() => void makeMaster()}>Make master</Button>}
-        <Button className="min-h-8" icon={<KeyRound className="size-3.5" />} onClick={() => void copySecret()}>Copy secret key</Button>
-        <Button className="min-h-8 text-ember" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={onRemove}>Remove</Button>
+        <IconButton label={`More actions for ${t.name}`} size="sm" aria-haspopup="menu" onClick={(e) => setMenu(menuAnchor(e.currentTarget))}>
+          <MoreHorizontal className="size-[18px]" />
+        </IconButton>
       </div>
+      {menu && <ActionMenu anchor={menu} title={t.name} label={`Actions for ${t.name}`} entries={more} onClose={() => setMenu(null)} />}
     </li>
   );
 }

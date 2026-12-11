@@ -25,6 +25,8 @@ export interface ProfileInfo {
   hasPin?: boolean;
   /** Its vault is still open in memory behind the PIN: the PIN opens it right now. Absent otherwise. */
   resumable?: boolean;
+  /** The account's picture as a `data:` address. Absent when it has none. */
+  picture?: string;
 }
 
 /** A PIN is 4 to 64 characters, the same as the app lock's credential (the core checks it, too). */
@@ -59,10 +61,19 @@ export interface DeviceInfo {
   openInSearch: boolean;
   /** How the item list is ordered until another order is picked. */
   listSort: ListSort;
+  /** The list has headings ("Last 7 days", letters, types) that follow its order. Off: one plain list. */
+  listHeadings: boolean;
+  /** Pixels the person dragged the open sidebar and the item list to; `null` is the usual width. */
+  sidebarWidth: number | null;
+  listWidth: number | null;
+  /** The sidebar shows names (`true`) or only icons (`false`); `null` until the person has chosen, then the width decides. */
+  sidebarOpen: boolean | null;
   /** Hexis may ask an app's website, once, whether that app may use its passkeys (Android). On unless switched off. */
   passkeyAppCheck: boolean;
   /** Browsers on this Linux computer may ask Hexis for passkeys (through the Hexis extension). Off unless switched on. */
   browserBridge: boolean;
+  /** Websites' icons beside logins (on unless switched off). */
+  siteIcons: boolean;
 }
 
 /** The core's clock: UTC checked online, not the device date. */
@@ -124,6 +135,8 @@ export interface ItemSummary {
   archived: boolean;
   /** Revealing, copying, editing or cloning this item asks for the master password every time. */
   reprompt: boolean;
+  /** The website of its first address, when an icon can be asked from it. Absent otherwise. */
+  site?: string;
 }
 
 /** What the screen may know about a passkey: everything but the private key, which never leaves the core. */
@@ -593,6 +606,8 @@ export interface Backend {
   createProfile(displayName: string, password: string): Promise<ProfileInfo>;
   selectProfile(id: string): Promise<void>;
   renameProfile(id: string, displayName: string): Promise<ProfileInfo>;
+  /** Choose the open account's picture (an image file as base64), or take it away with null. It is backed up with the vault. */
+  setProfilePicture(image: string | null): Promise<ProfileList>;
   removeProfile(id: string, password: string, confirmation: string): Promise<void>;
   /** Native open dialog opened by the core. `null` when the user cancels. */
   importProfileFile(displayName: string): Promise<ProfileInfo | null>;
@@ -619,6 +634,8 @@ export interface Backend {
   exportVaultFile(password: string): Promise<{ path: string } | null>;
 
   listItems(): Promise<ItemSummary[]>;
+  /** Icons for websites of the open vault's items, as `data:` addresses. null: the site has none. Missing: try later. */
+  siteIcons(sites: string[]): Promise<Record<string, string | null>>;
   getItem(id: string): Promise<ItemView>;
   /** The master password is needed only when the item has `reprompt` (otherwise leave it out); without it `password_required`. */
   revealItem(id: string, password?: string): Promise<ItemDraft>;
@@ -767,6 +784,11 @@ export interface Backend {
   /** Settings > Passkeys: allow or stop the one website request that checks an app. Off, apps get no passkeys. */
   deviceSetPasskeyAppCheck(on: boolean): Promise<DeviceInfo>;
   deviceSetListSort(order: ListSort): Promise<DeviceInfo>;
+  deviceSetSidebarOpen(open: boolean): Promise<DeviceInfo>;
+  /** Websites' icons beside logins. Off, no website is asked for anything. */
+  deviceSetSiteIcons(on: boolean): Promise<DeviceInfo>;
+  deviceSetListHeadings(on: boolean): Promise<DeviceInfo>;
+  deviceSetPaneWidths(sidebar: number | null, list: number | null): Promise<DeviceInfo>;
   clockStatus(): Promise<ClockStatus>;
   /** Checks the time online now (up to about ten seconds). A failure is in `problem`, not an error. */
   clockSync(): Promise<ClockStatus>;

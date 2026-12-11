@@ -25,7 +25,7 @@
 //! The function takes the folder from its caller (`AppCore`); it contains no path of its own.
 
 use crate::storage::files;
-use crate::storage::profiles::{REGISTRY_FILE, VAULTS_DIR, VAULT_FILE};
+use crate::storage::profiles::{PICTURE_FILE, REGISTRY_FILE, VAULTS_DIR, VAULT_FILE};
 use crate::storage::uuid;
 use crate::storage::webview_data;
 use rusqlite::{Connection, OpenFlags};
@@ -163,6 +163,8 @@ fn is_vault_file_name(name: &str) -> bool {
         format!("{VAULT_FILE}-journal"),
         format!("{VAULT_FILE}.part"),
         format!("{VAULT_FILE}.tmp"),
+        PICTURE_FILE.to_string(),
+        format!("{PICTURE_FILE}.tmp"),
     ]
     .iter()
     .any(|k| k == name)
@@ -309,6 +311,10 @@ fn scan(root: &Path, plan: &WipePlan) -> Result<Layout, Refused> {
             } else {
                 l.unknown.push(rel(root, &path));
             }
+        } else if name.strip_suffix(".tmp").unwrap_or(&name) == PICTURE_FILE {
+            // The picture of an account from the single-vault era.
+            plain_file(&path)?;
+            others.push(path);
         } else if webview_data::is_webview_name(&name) {
             // The web view's own storage: removed in the last step, not an unknown file.
         } else {
@@ -552,11 +558,13 @@ mod tests {
         write(&root.join("gate.json.tmp"), b"MARKER-GATE-TMP");
         write(&root.join("app-settings.json"), b"{}");
         write(&root.join("disguise.json"), b"{}");
+        write(&root.join("account-picture.png"), b"MARKER-OLD-PICTURE");
         for id in [ID1, ID2] {
             let v = root.join("vaults").join(id);
             write(&v.join("vault.db"), &vec![0xAB; 150_000]);
             write(&v.join("vault.db-wal"), b"MARKER-WAL");
             write(&v.join("vault.db-shm"), b"MARKER-SHM");
+            write(&v.join("account-picture.png"), b"MARKER-PICTURE");
             write(&v.join("attachments/one.bin"), b"MARKER-ATTACHMENT");
             write(&v.join("attachments/two.bin"), &vec![7u8; 70_000]);
         }

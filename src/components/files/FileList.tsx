@@ -70,14 +70,21 @@ export function FileList({ itemId, emptyText, onChanged }: { itemId: string | nu
     try { await be().fileRename(renaming.id, name); setRenaming(null); await load(); } catch (err) { pushToast({ kind: "error", text: msg(err, "Could not rename the file.") }); }
   }
 
+  // On the Files page adding is the main action. Under an item it is a side matter: one quiet row below the files.
+  const attached = itemId !== null;
+  const addButton = <Button variant={attached ? "quiet" : "key"} icon={<Plus className="size-4" />} busy={busy} onClick={() => void add()}>{busy ? "Encrypting" : "Add files"}</Button>;
+  const limit = `Any file up to ${MAX_FILE_LABEL}. Encrypted before it is stored or backed up.`;
+
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="key" icon={<Plus className="size-4" />} busy={busy} onClick={() => void add()}>{busy ? "Encrypting" : "Add files"}</Button>
-        <p className="text-[0.86em] text-fog">Any file up to {MAX_FILE_LABEL}. Encrypted before it is stored or backed up.</p>
-      </div>
+      {!attached && (
+        <div className="flex flex-wrap items-center gap-3">
+          {addButton}
+          <p className="text-[0.86em] text-fog">{limit}</p>
+        </div>
+      )}
       {files === null ? null : files.length === 0 ? (
-        <p className="rounded-lg bg-pane/60 px-4 py-6 text-center text-mist">{emptyText}</p>
+        !attached && <p className="rounded-lg bg-pane/60 px-4 py-6 text-center text-mist">{emptyText}</p>
       ) : (
         <ul className="surface overflow-hidden rounded-lg">
           {files.map((f) => {
@@ -101,6 +108,15 @@ export function FileList({ itemId, emptyText, onChanged }: { itemId: string | nu
             );
           })}
         </ul>
+      )}
+      {attached && (
+        <div className="surface flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg py-2.5 pr-2.5 pl-4">
+          <p className="min-w-0 flex-1 basis-48">
+            {files?.length === 0 && <span className="block text-[0.93em] text-mist">{emptyText}</span>}
+            <span className="block text-[0.8em] text-fog">{limit}</span>
+          </p>
+          {addButton}
+        </div>
       )}
       <FilePreview file={preview} onClose={() => setPreview(null)} />
       <Sheet open={renaming !== null} onClose={() => setRenaming(null)} title="Rename file" variant="dialog" size="sm">

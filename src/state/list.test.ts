@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ItemSummary } from "../backend";
 import { NO_FILTERS } from "../lib/listView";
+import { NO_FOLDER } from "../lib/folders";
 import { visibleList, type AppState } from "./app";
 
 let n = 0;
@@ -9,52 +10,36 @@ const item = (over: Partial<ItemSummary> = {}): ItemSummary => ({
   createdAt: 1000, updatedAt: 1000, version: 1, archived: false, reprompt: false, ...over,
 });
 
-type View = Pick<AppState, "items" | "filter" | "query" | "filters" | "folder" | "folders" | "deep" | "includeOld" | "device">;
-const view = (over: Partial<View>): View => ({ items: [], filter: "all", query: "", filters: NO_FILTERS, folder: null, folders: [], deep: null, includeOld: false, device: null, ...over });
+type View = Pick<AppState, "items" | "filter" | "query" | "filters" | "folder" | "deep" | "includeOld" | "device">;
+const view = (over: Partial<View>): View => ({ items: [], filter: "all", query: "", filters: NO_FILTERS, folder: null, deep: null, includeOld: false, device: null, ...over });
 const titles = (xs: ItemSummary[]) => xs.map((i) => i.title);
 
-describe("the folder view", () => {
+describe("folders in the list", () => {
   const items = [
     item({ title: "Bank", folder: "Money" }),
     item({ title: "Broker", folder: "Money/Savings" }),
     item({ title: "Mail" }),
     item({ title: "Wi-Fi", folder: "Home" }),
   ];
+  const shown = (over: Partial<View>) => titles(visibleList(view({ items, ...over })).items).sort();
 
-  it("shows the folders first and only the items with no folder at the top level", () => {
-    const m = visibleList(view({ items, device: null }));
-    expect(m.flat).toBe(false);
-    expect(m.folders.map((f) => f.path)).toEqual(["Home", "Money"]);
-    expect(titles(m.items)).toEqual(["Mail"]);
+  it("shows every item, filed or not, when no folder is chosen", () => {
+    expect(shown({})).toEqual(["Bank", "Broker", "Mail", "Wi-Fi"]);
   });
 
-  it("counts what is inside, subfolders included", () => {
-    const money = visibleList(view({ items })).folders.find((f) => f.path === "Money")!;
-    expect(money).toMatchObject({ items: 1, total: 2, folders: 1 });
+  it("a chosen folder shows what is inside it, its subfolders included", () => {
+    expect(shown({ folder: "Money" })).toEqual(["Bank", "Broker"]);
+    expect(shown({ folder: "Money/Savings" })).toEqual(["Broker"]);
   });
 
-  it("opens a folder: its subfolders and its own items", () => {
-    const m = visibleList(view({ items, folder: "Money" }));
-    expect(m.folders.map((f) => f.path)).toEqual(["Money/Savings"]);
-    expect(titles(m.items)).toEqual(["Bank"]);
+  it("\"No folder\" shows the items that are in none", () => {
+    expect(shown({ folder: NO_FOLDER })).toEqual(["Mail"]);
   });
 
-  it("keeps a folder that was made on purpose even though it is empty (All items only)", () => {
-    expect(visibleList(view({ items, folders: ["Later"] })).folders.map((f) => f.path)).toContain("Later");
-    expect(visibleList(view({ items, folders: ["Later"], filter: "logins" })).folders.map((f) => f.path)).not.toContain("Later");
-  });
-
-  it("searching looks through every folder and is flat", () => {
-    const m = visibleList(view({ items, query: "b" }));
-    expect(m.flat).toBe(true);
-    expect(m.folders).toEqual([]);
-    expect(titles(m.items).sort()).toEqual(["Bank", "Broker"]);
-  });
-
-  it("a filter looks through every folder too", () => {
-    const m = visibleList(view({ items: [...items, item({ title: "Fav", favorite: true, folder: "Home" })], filters: { ...NO_FILTERS, favoritesOnly: true } }));
-    expect(m.flat).toBe(true);
-    expect(titles(m.items)).toEqual(["Fav"]);
+  it("searching and filtering stay inside the chosen folder", () => {
+    expect(shown({ query: "b" })).toEqual(["Bank", "Broker"]);
+    expect(shown({ query: "b", folder: "Money/Savings" })).toEqual(["Broker"]);
+    expect(shown({ folder: "Home", filters: { ...NO_FILTERS, favoritesOnly: true } })).toEqual([]);
   });
 });
 

@@ -68,6 +68,7 @@ interface ItemSummary {               // list rows; no secrets
   hasTotp: boolean; codeKeys: string[];   // codeKeys: the keys of the item's one-time codes in order ("totp", "totp#2" …), 0.5.0
   createdAt: number; updatedAt: number; version: number;   // createdAt: 0.4.0, for "Newest first"
   archived: boolean;                  // §5.2; item_list returns active AND archived items, never trashed ones
+  site?: string;                      // host of the first address when an icon can be asked from it (a public name); else absent
 }
 
 type FieldKind = "text" | "url" | "password" | "note" | "totp" | "paragraph";  // paragraph = non-secret multi-line text
@@ -143,6 +144,7 @@ Light validation only (never blocks legitimate data): `card.number` digits, spac
 | `account_pin_remove` | `password` | `ProfileInfo` | removes the PIN (master password verified); a vault waiting behind it is wiped |
 | `vault_change_password` | `oldPassword`, `newPassword` | `void` | re-seals the keyring only (`change_password`) |
 | `item_list` | – | `ItemSummary[]` | active items only, from the in-memory index. The order is not promised: the screen sorts (§13) |
+| `site_icons` | `sites: string[]` (at most 8 are looked at) | `{ [site]: string \| null }` | Website icons as `data:` PNGs: kept ones, and what the sites answer now (the call waits for them; no lock is held). `null`: the site has none. A site that is missing could not be reached, or is not the website of any item here, or `siteIcons` is off. `locked` |
 | `item_get` | `id` | `ItemView` | `in_trash` for trashed items (trash policy lives here, not in the UI) |
 | `item_reveal` | `id`, `password?` | `ItemDraft` | password only for a flagged item (`password_required`), else see §1; `in_trash` refused |
 | `item_begin_edit` | `id`, `password?` | `{ token: string; draft: ItemDraft; version: number }` | same rule |
@@ -179,7 +181,8 @@ Each **profile** is a separate vault with its own master password, key bundle an
 interface ProfileInfo { id: string; displayName: string; createdAt: number; lastUsedAt: number | null;
   demo?: boolean;                      // the built-in vault
   hasPin?: boolean;                    // the account has a PIN (§5.4); absent when false
-  resumable?: boolean }                // its vault is open in memory behind the PIN right now; absent when false
+  resumable?: boolean;                 // its vault is open in memory behind the PIN right now; absent when false
+  picture?: string }                   // `data:image/png;base64,…`, absent when the account has none
 interface ProfileList { profiles: ProfileInfo[]; selectedId: string | null; lastUsedId: string | null }
 interface VaultStatus {                // extended: describes the *selected* profile
   exists: boolean;                     // the selected profile's vault file exists (false when nothing is selected)
@@ -203,6 +206,7 @@ interface VaultStatus {                // extended: describes the *selected* pro
 | `profile_create` | `displayName`, `password` | `ProfileInfo` | validates the name, creates the folder and the vault (min password length 8, Argon2id default params), selects it and leaves it **unlocked**; atomic (nothing is left behind on failure) |
 | `profile_select` | `id` | `void` | takes the current profile out of reach (parked behind its PIN, or wiped when it has none), selects this one (locked, or `resumable` when it was parked); `not_found` |
 | `profile_rename` | `id`, `displayName` | `ProfileInfo` | the selected, unlocked profile only; `profile_name_taken` |
+| `profile_set_picture` | `image: string \| null` (base64 of a PNG, JPEG, GIF, WebP, BMP or ICO, at most 1 MiB of text) | `ProfileList` | The selected, unlocked account's picture; `null` removes it. The core makes it at most 128 px and a PNG. `invalid_input`, `locked` |
 | `profile_remove` | `id`, `password`, `confirmation` | `void` | verifies that profile's master password (Argon2id) even if it is not selected; `confirmation` must equal its display name or `CONFIRM` (`confirmation_mismatch`); deletes only that profile's folder and registry entry (legacy-adopted vault: its files) |
 | `profile_import_file` | `displayName` | `ProfileInfo \| null` | Rust opens the **native open dialog** (the webview never supplies a path), validates the chosen file structurally without any password (SQLite header, `application_id`, `user_version`, key bundle parses), copies it into a new profile folder, selects the profile (locked). `null` if the dialog is cancelled; `unsupported_file` otherwise on a bad file |
 | `vault_export_file` | `password` | `{ path: string } \| null` | password-gated; Rust opens the **native save dialog**, writes a consistent copy of the unlocked vault (SQLite backup, already fully encrypted), file name suggestion `<displayName>-<yyyy-mm-dd>.hexis`. Backup-target connection details marked "this device only" are stripped from the copy |
@@ -495,13 +499,17 @@ Shapes are exactly those of `src/backend/types.ts` / `tauri.ts` (camelCase argum
 | `device_set_theme` | `{ theme: "system" \| "light" \| "dark" }` | `DeviceInfo` | Saves the colour theme in `device.json` (the web view stores nothing) and, on desktop, tells the native window so that the title bar and system dialogs follow. Any other word is a decoding error. |
 | `device_set_open_in_search` | `{ on: boolean }` | `DeviceInfo` | 0.4.0. After the vault opens, the screen puts the cursor in the search box (a phone shows the keyboard). Default off. Saved in `device.json`. |
 | `device_set_list_sort` | `{ order: string }` | `DeviceInfo` | 0.4.0. The order the item list starts in: `updated-desc` (default), `updated-asc`, `created-desc`, `created-asc`, `title-asc`, `title-desc`, `type`, `versions-desc`, `versions-asc`; anything else is `invalid_input`. Saved in `device.json`. |
+| `device_set_sidebar_open` | `{ open: boolean }` | `DeviceInfo` | The sidebar shows names (`true`) or only icons (`false`). `DeviceInfo.sidebarOpen` is `null` until the person has chosen, and the screen then decides from the window's width. Saved in `device.json`. |
+| `device_set_site_icons` | `{ on: boolean }` | `DeviceInfo` | Website icons (`DeviceInfo.siteIcons`, default `true`). Off, `site_icons` answers `{}` and asks nobody. |
+| `device_set_list_headings` | `{ on: boolean }` | `DeviceInfo` | Headings in the item list that follow its order (dates, letters, types), or one plain list. Default off. Saved in `device.json`. |
+| `device_set_pane_widths` | `{ sidebar: number \| null, list: number \| null }` | `DeviceInfo` | The widths in pixels the person dragged the open sidebar and the item list to; `null` is the usual width. Whole numbers from 120 to 1200, anything else is `invalid_input`. Saved in `device.json`. |
 | `device_set_clipboard_clear` | `{ seconds: number }` | `DeviceInfo` | 15, 30 or 60; anything else is `invalid_input`. Saved in `device.json`. (Before 0.3.0 this lived in the web view's local storage; the value is not carried over, so it starts at 30 once.) |
 | `clock_status` | none | `ClockStatus` | `{verified, enabled, skewMs, checkedAgoMs, sources, problem, nowMs}`. `skewMs` is checked UTC minus this device's clock (positive: the device is behind). Starts a background check when one is due. A polling command: it does not count as activity. **Allowed while the gate is closed.** |
 | `clock_sync` | none | `ClockStatus` | Checks now and waits for the answer (about ten seconds at most). `invalid_input` when the check is switched off. A failed check is **not** an error: `problem` says what went wrong. **Allowed while the gate is closed.** |
 | `demo_spawn` | none | `ProfileInfo` | Makes the vault "Hexis123" (15 to 25 items) **only when the app holds no vault** (`invalid_input` otherwise); selects and unlocks it. `demo: true` in the result. |
 | `demo_open` | none | `void` | Selects and unlocks the demo vault without a typed password. `not_found` when there is no demo vault. Never works for another vault. |
 
-`device_set_time_zone`, `device_finish_setup`, `device_set_time_check`, `device_set_theme`, `device_set_clipboard_clear`, `device_set_open_in_search`, `device_set_list_sort`, `demo_spawn` and `demo_open` are **closed** while the gate is closed (deny by default, D19). Only `device_get` is open: the lock screens read the theme from it.
+`device_set_time_zone`, `device_finish_setup`, `device_set_time_check`, `device_set_theme`, `device_set_clipboard_clear`, `device_set_open_in_search`, `device_set_list_sort`, `device_set_sidebar_open`, `device_set_list_headings`, `device_set_pane_widths`, `demo_spawn` and `demo_open` are **closed** while the gate is closed (deny by default, D19). Only `device_get` is open: the lock screens read the theme from it.
 
 Changes to earlier shapes:
 

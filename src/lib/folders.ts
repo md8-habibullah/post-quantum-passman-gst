@@ -91,6 +91,17 @@ export function childFolders(all: readonly string[], items: readonly Pick<ItemSu
 export const itemsIn = <T extends Pick<ItemSummary, "folder">>(items: readonly T[], folder: string | null): T[] =>
   items.filter((i) => (cleanFolder(i.folder) ?? null) === folder);
 
+/** The "No folder" choice: items that are in none. A control character, which no folder name may have, keeps it apart. */
+export const NO_FOLDER = "\u0000none";
+
+/** Is an item in `itemFolder` shown when `chosen` is picked? A folder shows all that is inside it; `null` shows everything. */
+export function inFolder(itemFolder: string | null, chosen: string | null): boolean {
+  if (chosen === null) return true;
+  const path = cleanFolder(itemFolder);
+  if (chosen === NO_FOLDER) return path === null;
+  return path !== null && isInside(path, chosen);
+}
+
 /** The trail of folders from the top to `path`, for a breadcrumb. */
 export function trail(path: string | null): { path: string; name: string }[] {
   if (!path) return [];

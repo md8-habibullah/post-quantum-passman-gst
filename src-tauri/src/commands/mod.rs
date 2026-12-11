@@ -409,6 +409,15 @@ pub async fn profile_rename(
     run(&state, move |c| c.profile_rename(&id, &display_name)).await
 }
 
+/// Choose (or, with `null`, take away) the open account's picture.
+#[tauri::command]
+pub async fn profile_set_picture(
+    state: State<'_, AppState>,
+    image: Option<String>,
+) -> CmdResult<ProfileList> {
+    run(&state, move |c| c.profile_set_picture(image)).await
+}
+
 #[tauri::command]
 pub async fn profile_remove(
     state: State<'_, AppState>,
@@ -512,6 +521,15 @@ pub async fn vault_change_password(
 #[tauri::command]
 pub async fn item_list(state: State<'_, AppState>) -> CmdResult<Vec<ItemSummary>> {
     run(&state, |c| c.item_list()).await
+}
+
+/// The icons of these websites, for the websites of the open vault's own items.
+#[tauri::command]
+pub async fn site_icons(
+    state: State<'_, AppState>,
+    sites: Vec<String>,
+) -> CmdResult<std::collections::BTreeMap<String, Option<String>>> {
+    run(&state, move |c| c.site_icons(sites)).await
 }
 
 // ------------------------------------------------------------------ vault preferences
@@ -862,6 +880,7 @@ pub fn invoke_handler<R: tauri::Runtime>(
         profile_create,
         profile_select,
         profile_rename,
+        profile_set_picture,
         profile_remove,
         profile_import_file,
         vault_export_file,
@@ -874,6 +893,7 @@ pub fn invoke_handler<R: tauri::Runtime>(
         account_pin_remove,
         vault_change_password,
         item_list,
+        site_icons,
         prefs_get,
         prefs_set_generator,
         item_get,
@@ -922,6 +942,10 @@ pub fn invoke_handler<R: tauri::Runtime>(
         device::device_set_open_in_search,
         device::device_set_passkey_app_check,
         device::device_set_list_sort,
+        device::device_set_sidebar_open,
+        device::device_set_site_icons,
+        device::device_set_list_headings,
+        device::device_set_pane_widths,
         device::clock_status,
         device::clock_sync,
         device::demo_spawn,

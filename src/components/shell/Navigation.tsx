@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import { motion } from "motion/react";
-import { Lock, Plus } from "lucide-react";
+import { Lock, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { app, counts, lockVault, setFilter, type Filter } from "../../state/app";
 import { backups, refreshBackups, summarize } from "../../state/backup";
 import { useStore } from "../../state/store";
@@ -10,7 +10,8 @@ import { brand } from "../../state/brand";
 import { VaultMark } from "../lock/VaultMark";
 import { IconButton } from "../ui/Button";
 import { AccountChip } from "./AccountMenu";
-import { NAV_GROUPS, RAIL, TABS } from "./nav";
+import { FolderSection } from "./FolderTree";
+import { NAV_GROUPS, navPlace, RAIL, TABS } from "./nav";
 
 function useCounts() {
   const items = useStore(app, (s) => s.items);
@@ -19,7 +20,7 @@ function useCounts() {
 }
 
 const SPRING = { type: "spring", stiffness: 520, damping: 42 } as const;
-const NO_COUNT: ReadonlySet<Filter> = new Set<Filter>(["files", "generator", "import", "export", "backup", "settings"]);
+const NO_COUNT: ReadonlySet<Filter> = new Set<Filter>(["files", "generator", "backup", "settings"]);
 
 /** Keeps the backup summary fresh while the app is open (cheap read; the core does the work). */
 function useBackupSummary() {
@@ -36,34 +37,41 @@ function useBackupSummary() {
   return summarize(targets);
 }
 
-const TONE_DOT = { none: "bg-fog", ok: "bg-verdigris", busy: "bg-brass-ink", bad: "bg-ember", untested: "bg-brass-ink" } as const;
+export const TONE_DOT = { none: "bg-fog", ok: "bg-verdigris", busy: "bg-brass-ink", bad: "bg-ember", untested: "bg-brass-ink" } as const;
 
-/** Wide layout: sidebar with the account chip, grouped places with counts, and the real backup state. */
-export function Sidebar() {
+/** The open sidebar: the account chip, grouped places with counts, and the real backup state. */
+export function Sidebar({ onCollapse, onPlace }: { onCollapse: () => void; /** A place was chosen (the floating sidebar closes then). */ onPlace?: () => void }) {
   const brandName = useStore(brand, (b) => b.name);
-  const filter = useStore(app, (s) => s.filter);
+  const filter = navPlace(useStore(app, (s) => s.filter));
+  const folder = useStore(app, (s) => s.folder);
   const total = useCounts();
   const summary = useBackupSummary();
+  const go = (f: Filter) => { setFilter(f); onPlace?.(); };
   return (
-    <nav aria-label="Main" className="surface flex h-full flex-col border-y-0 border-l-0 px-3 pt-4 pb-3">
-      <div className="mb-3 flex items-center gap-2.5 px-2.5">
+    <nav aria-label="Main" className="float-panel flex h-full flex-col px-2.5 pt-3 pb-2.5">
+      <div className="mb-2 flex items-center gap-2.5 pl-2.5">
         <VaultMark size={28} />
-        <span className="font-display text-[1.3rem] leading-none font-semibold tracking-[-0.01em]">{brandName}</span>
+        <span className="min-w-0 flex-1 truncate font-display text-[1.3rem] leading-none font-semibold tracking-[-0.01em]">{brandName}</span>
+        <IconButton label="Collapse sidebar" size="sm" data-sidebar-toggle onClick={onCollapse}>
+          <PanelLeftClose className="size-[18px]" />
+        </IconButton>
       </div>
-      <AccountChip className="mb-3 bg-pane/60 shadow-e1" />
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+      <AccountChip className="mb-2 bg-pane/60 shadow-e1" />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {NAV_GROUPS.map((group, gi) => (
-          <ul key={gi} className={`flex flex-col gap-0.5 ${gi > 0 ? "mt-2 border-t border-hairline pt-2" : ""}`}>
+          <Fragment key={gi}>
+          <ul className={`flex flex-col gap-px ${gi > 0 ? "mt-1.5 border-t border-hairline pt-1.5" : ""}`}>
             {group.map((n) => {
-              const on = filter === n.filter;
+              // With a folder chosen, the folder is the lit place, not "All items".
+              const on = filter === n.filter && !(n.filter === "all" && folder !== null);
               const Icon = n.icon;
               return (
                 <li key={n.filter}>
                   <button
                     type="button"
                     aria-current={on ? "page" : undefined}
-                    onClick={() => setFilter(n.filter)}
-                    className={`pressable relative flex min-h-9 w-full items-center gap-3 rounded-sm px-2.5 text-left font-medium transition-colors ${on ? "text-frost" : "text-mist hover:bg-raised/60 hover:text-frost"}`}
+                    onClick={() => go(n.filter)}
+                    className={`pressable relative flex min-h-8 w-full items-center gap-3 rounded-sm px-2.5 text-left pointer-coarse:min-h-9 font-medium transition-colors ${on ? "text-frost" : "text-mist hover:bg-raised/60 hover:text-frost"}`}
                   >
                     {on && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-sm bg-raised shadow-e2" transition={SPRING} />}
                     {on && <motion.span layoutId="nav-edge" className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-brass-ink" transition={SPRING} />}
@@ -75,10 +83,12 @@ export function Sidebar() {
               );
             })}
           </ul>
+          {gi === 1 && <FolderSection onChoose={onPlace} />}
+          </Fragment>
         ))}
       </div>
       <div className="flex flex-col gap-2 pt-3">
-        <button type="button" onClick={() => setFilter("backup")} className="pressable mx-1 flex items-start gap-2.5 rounded-lg bg-pane/70 px-3 py-2.5 text-left shadow-e1 hover:bg-pane">
+        <button type="button" onClick={() => go("backup")} className="pressable mx-1 flex items-start gap-2.5 rounded-lg bg-raised/70 px-3 py-2.5 text-left shadow-e1 hover:bg-raised">
           <span className={`mt-[7px] size-2 shrink-0 rounded-full ${TONE_DOT[summary.tone]}`} aria-hidden />
           <span className="min-w-0">
             <span className="block text-[0.93em] leading-5 font-medium">{summary.title}</span>
@@ -94,17 +104,20 @@ export function Sidebar() {
   );
 }
 
-/** Medium layout: 64px icon rail. */
-export function Rail() {
-  const filter = useStore(app, (s) => s.filter);
+/** The closed sidebar: a 64px rail of icons, with the button that opens it. */
+export function Rail({ onExpand }: { onExpand: () => void }) {
+  const filter = navPlace(useStore(app, (s) => s.filter));
   useBackupSummary();
   const items = useStore(app, (s) => s.items);
   const itemFilterOn = !RAIL.flat().some((n) => n.filter === filter);
   void items;
   return (
-    <nav aria-label="Main" className="surface flex h-full flex-col items-center gap-1 border-y-0 border-l-0 py-4">
+    <nav aria-label="Main" className="float-panel flex h-full flex-col items-center gap-1 py-3">
       <VaultMark size={30} />
-      <AccountChip compact className="mt-3" />
+      <IconButton label="Expand sidebar" className="mt-2" data-sidebar-toggle onClick={onExpand}>
+        <PanelLeftOpen className="size-5" />
+      </IconButton>
+      <AccountChip compact className="mt-1" />
       <div className="no-scrollbar mt-2 min-h-0 flex-1 overflow-y-auto">
         {RAIL.map((group, gi) => (
           <ul key={gi} className={`flex flex-col items-center gap-1 ${gi > 0 ? "mt-2 border-t border-hairline pt-2" : ""}`}>

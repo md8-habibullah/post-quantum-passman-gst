@@ -6,6 +6,7 @@ import { useStore } from "../../state/store";
 import { setLockIntent } from "../../state/ui";
 import type { ProfileInfo } from "../../backend";
 import { Avatar } from "../ui/Avatar";
+import { usePicture } from "./AccountPicture";
 import { Button, IconButton } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { unlockFully } from "../reprompt/Reprompt";
@@ -50,7 +51,7 @@ export function AccountSheet({ open, onClose }: { open: boolean; onClose: () => 
           return (
             <li key={p.id}>
               <button type="button" onClick={() => void switchTo(p.id)} aria-current={on ? "true" : undefined} className={`pressable flex min-h-14 w-full items-center gap-3 rounded-lg px-3 text-left ${on ? "bg-raised shadow-e2" : "hover:bg-raised/60"}`}>
-                <Avatar title={p.displayName} size={38} />
+                <Avatar title={p.displayName} picture={p.picture} size={38} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{p.displayName}</span>
                   <span className="block text-[0.86em] text-mist">{accountNote(p, on, limited, isLabelledDemo(device, p))}</span>
@@ -80,6 +81,7 @@ export function AccountSheet({ open, onClose }: { open: boolean; onClose: () => 
 /** The account chip: who is signed in, and the way to switch. `compact` shows only the avatar. */
 export function AccountChip({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   const profile = useStore(app, (s) => s.profile);
+  const picture = usePicture(profile?.id);
   const limited = useStore(app, (s) => s.limited);
   const [open, setOpen] = useState(false);
   if (!profile) return null;
@@ -92,7 +94,7 @@ export function AccountChip({ compact = false, className = "" }: { compact?: boo
         title={`Account: ${profile.displayName}`}
         className={`pressable flex items-center gap-2.5 rounded-lg text-left hover:bg-raised/60 ${compact ? "p-1" : "w-full px-2 py-1.5"} ${className}`}
       >
-        <Avatar title={profile.displayName} size={compact ? 34 : 34} />
+        <Avatar title={profile.displayName} picture={picture} size={34} />
         {!compact && (
           <>
             <span className="min-w-0 flex-1">
@@ -115,6 +117,7 @@ export function AccountChip({ compact = false, className = "" }: { compact?: boo
 export function AccountBar({ className = "" }: { className?: string }) {
   const compact = useLayout() === "compact";
   const profile = useStore(app, (s) => s.profile);
+  const picture = usePicture(profile?.id);
   const limited = useStore(app, (s) => s.limited);
   const [open, setOpen] = useState(false);
   if (!compact || !profile) return null;
@@ -133,7 +136,7 @@ export function AccountBar({ className = "" }: { className?: string }) {
         title={`Account: ${profile.displayName}`}
         className="pressable relative grid size-10 place-items-center rounded-lg hover:bg-raised/60 pointer-coarse:size-12"
       >
-        <Avatar title={profile.displayName} size={32} />
+        <Avatar title={profile.displayName} picture={picture} size={32} />
         {limited && <span aria-hidden className="absolute right-1 bottom-1 grid size-4 place-items-center rounded-full bg-marine ring-2 ring-pane"><KeyRound className="size-2.5 text-brass-ink" /></span>}
       </button>
       <AccountSheet open={open} onClose={() => setOpen(false)} />

@@ -22,6 +22,8 @@ use unicode_normalization::UnicodeNormalization;
 pub const REGISTRY_FILE: &str = "profiles.json";
 pub const VAULTS_DIR: &str = "vaults";
 pub const VAULT_FILE: &str = "vault.db";
+/// The local copy of an account's picture, beside its vault.
+pub const PICTURE_FILE: &str = "account-picture.png";
 const REGISTRY_VERSION: u64 = 1;
 /// Registry `dir` of the adopted single-vault-era file (`<data dir>/vault.db`).
 pub const LEGACY_DIR: &str = ".";
@@ -46,6 +48,9 @@ pub struct ProfileInfo {
     /// Its vault is still open in memory, locked behind the PIN: the PIN opens it right now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resumable: bool,
+    /// The account's picture as a `data:` address. Absent from the JSON when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -129,6 +134,7 @@ impl Entry {
             demo: false,
             has_pin: self.pin.is_some(),
             resumable: false,
+            picture: None,
         }
     }
 

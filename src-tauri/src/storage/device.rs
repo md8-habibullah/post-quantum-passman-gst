@@ -10,6 +10,10 @@
 //! * `clipboardClear`: how many seconds a copied secret stays on the clipboard (15, 30 or 60).
 //! * `openInSearch`: after the vault opens, put the cursor in the search box (the keyboard comes up on a phone).
 //! * `listSort`: how the item list is ordered until the person picks another order (one of [`SORT_CHOICES`]).
+//! * `listHeadings`: the list has headings that follow its order ("Last 7 days", letters, types). Off, it is one plain list.
+//! * `sidebarWidth`, `listWidth`: pixels the person dragged the open sidebar and the item list to. Absent: the usual width.
+//! * `sidebarOpen`: the sidebar shows names (`true`) or only icons (`false`). Absent until the person presses the button:
+//!   the screen then decides from the width of the window.
 //! * `browserBridge`: browsers on this computer may ask Hexis for passkeys through the Hexis extension (Linux desktop, default off).
 //! * `passkeyAppCheck`: may Hexis ask an app's website, once, whether that app is allowed to use the website's passkeys
 //!   (Android's passkey provider; `ai-docs/PASSKEYS.md`)? On by default. Off, no request leaves the phone and apps get no passkeys.
@@ -58,6 +62,9 @@ pub const SORT_CHOICES: [&str; 9] = [
 ];
 pub const DEFAULT_SORT: &str = "updated-desc";
 
+/// Widths a pane may be saved with. The screen narrows this further to what its window can hold.
+pub const PANE_WIDTHS: std::ops::RangeInclusive<u16> = 120..=1200;
+
 fn lenient_theme<'de, D: Deserializer<'de>>(d: D) -> Result<Theme, D::Error> {
     // an unknown word is "system", not a reason to forget the zone and the other settings
     let v = serde_json::Value::deserialize(d)?;
@@ -81,6 +88,9 @@ pub struct DeviceSettings {
     pub setup_done: bool,
     #[serde(default = "yes")]
     pub time_check: bool,
+    /// Websites' icons beside logins. Off, no website is asked for anything.
+    #[serde(default = "yes")]
+    pub site_icons: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub demo_profile: Option<String>,
     #[serde(default, deserialize_with = "lenient_theme")]
@@ -91,6 +101,14 @@ pub struct DeviceSettings {
     pub open_in_search: bool,
     #[serde(default = "default_sort")]
     pub list_sort: String,
+    #[serde(default)]
+    pub list_headings: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_width: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_width: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_open: Option<bool>,
     #[serde(default = "yes")]
     pub passkey_app_check: bool,
     /// Linux desktop: browsers may ask Hexis for passkeys through the Hexis browser extension (off until switched on).
@@ -108,11 +126,16 @@ impl Default for DeviceSettings {
             time_zone: None,
             setup_done: false,
             time_check: true,
+            site_icons: true,
             demo_profile: None,
             theme: Theme::System,
             clipboard_clear: DEFAULT_CLIPBOARD_CLEAR,
             open_in_search: false,
             list_sort: default_sort(),
+            list_headings: false,
+            sidebar_width: None,
+            list_width: None,
+            sidebar_open: None,
             passkey_app_check: true,
             browser_bridge: false,
         }
@@ -127,6 +150,7 @@ pub struct DeviceInfo {
     pub time_zone: Option<String>,
     pub setup_done: bool,
     pub time_check: bool,
+    pub site_icons: bool,
     pub theme: Theme,
     /// Seconds a copied secret stays on the clipboard: 15, 30 or 60.
     pub clipboard_clear: u32,
@@ -134,6 +158,14 @@ pub struct DeviceInfo {
     pub open_in_search: bool,
     /// The list's default order (one of [`SORT_CHOICES`]).
     pub list_sort: String,
+    /// The list has headings that follow its order.
+    pub list_headings: bool,
+    /// Pixels the person dragged the open sidebar to; `None` is the usual width.
+    pub sidebar_width: Option<u16>,
+    /// The same for the item list.
+    pub list_width: Option<u16>,
+    /// The sidebar shows names (`true`) or only icons (`false`); `None` until the person has chosen.
+    pub sidebar_open: Option<bool>,
     /// Hexis may ask an app's website whether that app may use its passkeys (one request, no vault data).
     pub passkey_app_check: bool,
     /// Browsers on this computer may ask Hexis for passkeys through the Hexis extension (Linux desktop; off until switched on).
@@ -146,10 +178,15 @@ impl From<&DeviceSettings> for DeviceInfo {
             time_zone: s.time_zone.clone(),
             setup_done: s.setup_done,
             time_check: s.time_check,
+            site_icons: s.site_icons,
             theme: s.theme,
             clipboard_clear: s.clipboard_clear,
             open_in_search: s.open_in_search,
             list_sort: s.list_sort.clone(),
+            list_headings: s.list_headings,
+            sidebar_width: s.sidebar_width,
+            list_width: s.list_width,
+            sidebar_open: s.sidebar_open,
             passkey_app_check: s.passkey_app_check,
             browser_bridge: s.browser_bridge,
         }
@@ -198,7 +235,19 @@ pub fn load(dir: &Path) -> DeviceSettings {
     if !SORT_CHOICES.contains(&s.list_sort.as_str()) {
         s.list_sort = default_sort();
     }
+    s.sidebar_width = s.sidebar_width.filter(|w| PANE_WIDTHS.contains(w));
+    s.list_width = s.list_width.filter(|w| PANE_WIDTHS.contains(w));
     s
+}
+
+/// A pane width as the screen may save it (`None` clears it).
+pub fn validate_pane_width(width: Option<u16>) -> Result<Option<u16>, StorageError> {
+    match width {
+        Some(w) if !PANE_WIDTHS.contains(&w) => {
+            Err(StorageError::invalid("That width is out of range."))
+        }
+        _ => Ok(width),
+    }
 }
 
 /// Is `order` one of the list orders the screen offers?
@@ -271,11 +320,16 @@ mod tests {
             time_zone: Some("Asia/Dhaka".into()),
             setup_done: true,
             time_check: false,
+            site_icons: false,
             demo_profile: Some("abc".into()),
             theme: Theme::Dark,
             clipboard_clear: 60,
             open_in_search: true,
             list_sort: "title-desc".into(),
+            list_headings: true,
+            sidebar_width: Some(260),
+            list_width: Some(400),
+            sidebar_open: Some(false),
             passkey_app_check: false,
             browser_bridge: true,
         };

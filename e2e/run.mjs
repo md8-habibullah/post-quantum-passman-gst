@@ -81,6 +81,8 @@ const btn = (p, text) => p.click("button,[role=menuitem],[role=tab],[role=option
 const nav = (p, label) => p.click('nav[aria-label="Main"] button:not([aria-label^="Account:"])', label);
 /** Settings, then one of its pages (a phone shows a list of pages; this runs at desktop width, where they sit on the left). */
 const settingsPage = async (p, name) => { await nav(p, "Settings"); await p.click("nav[aria-label='Settings categories'] button", name); };
+/** Import and Export are links on Settings > Backup and files. */
+const dataPage = async (p, name) => { await settingsPage(p, "Backup and files"); await p.click("section[aria-label='Backup and files'] button", name); };
 const menu = (p, label) => p.click("[role=menuitem]", label);
 const noDialog = (p, timeout = 12000) => p.waitFor(`!document.querySelector('[role=dialog]')`, { timeout, label: "dialog closed" });
 async function reprompt(p, password) { await waitText(p, "Confirm it is you"); await p.typeLabel("Master password", password); await p.press("Enter"); await waitGone(p, "Confirm it is you"); }
@@ -435,7 +437,7 @@ step("rename account (unique check) in Settings", async (p) => {
 step("export vault file, add it as an account, open it", async (p) => {
   rmSync(`${FILES}/export.hexis`, { force: true });
   await picker(null, `${FILES}/export.hexis`);
-  await nav(p, "Export");
+  await dataPage(p, "Export");
   await btn(p, "Export vault file");
   await reprompt(p, MAR_PW);
   await waitText(p, "Saved to");
@@ -464,7 +466,7 @@ step("import Bitwarden JSON and CSV through the UI", async (p) => {
   ] }));
   writeFileSync(`${FILES}/chrome.csv`, "name,url,username,password\nCSV site,https://csv.example,csv-user,csv-pass-qq1\n");
   const pickNext = (path) => fetch(`http://127.0.0.1:${PORT}/e2e/pick-next`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) });
-  await nav(p, "Import");
+  await dataPage(p, "Import");
   await waitText(p, "Choose a file");
   await pickNext(`${FILES}/bw.json`); await btn(p, "Choose a file");
   await waitText(p, "Looks like Bitwarden (JSON)"); await btn(p, "Check the file");

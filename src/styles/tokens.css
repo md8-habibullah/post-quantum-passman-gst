@@ -48,7 +48,7 @@
   --radius-xl: 22px;
   --radius-full: 9999px;
 
-  /* depth comes from surface steps and hairlines; only floating layers (menus, sheets, toasts) carry a neutral shadow.
+  /* depth comes from surface steps, hairlines and soft shadows: panels and cards float a little, menus and sheets more.
      The shadow values are plain variables in `:root` below, not theme tokens: Tailwind copies a theme shadow into every
      utility, which would freeze it, and the two palettes need different shadows. `shadow-e1` and `shadow-e2` are defined
      in base.css. */
@@ -95,6 +95,12 @@
   --frosted-bg: rgb(155 178 185 / 0.1);
   --frosted-ring: rgb(190 230 240 / 0.08);
   --ring-track: rgb(155 178 185 / 0.16);
+  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(226 178 89 / 0.09), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(82 211 184 / 0.09), transparent 62%), linear-gradient(160deg, #0b1b23, #050e13);
+  --panel-hi: rgb(25 48 59 / 0.92);
+  --panel-bg: rgb(14 29 37 / 0.84);
+  --panel-edge: rgb(190 230 240 / 0.09);
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 18px 40px -20px rgb(0 0 0 / 0.8);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.22), 0 10px 24px -18px rgb(0 0 0 / 0.7);
   /* the monogram tiles: lightness of the two gradient stops and of the letters (hue comes from the title) */
   --av-bg1: 25%;
   --av-bg2: 19%;
@@ -155,6 +161,12 @@
   --frosted-bg: rgb(155 178 185 / 0.1);
   --frosted-ring: rgb(190 230 240 / 0.08);
   --ring-track: rgb(155 178 185 / 0.16);
+  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(226 178 89 / 0.09), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(82 211 184 / 0.09), transparent 62%), linear-gradient(160deg, #0b1b23, #050e13);
+  --panel-hi: rgb(25 48 59 / 0.92);
+  --panel-bg: rgb(14 29 37 / 0.84);
+  --panel-edge: rgb(190 230 240 / 0.09);
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.35), 0 18px 40px -20px rgb(0 0 0 / 0.8);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.22), 0 10px 24px -18px rgb(0 0 0 / 0.7);
   --av-bg1: 25%;
   --av-bg2: 19%;
   --av-fg: 80%;
@@ -206,6 +218,12 @@
   --frosted-bg: rgb(16 48 60 / 0.06);
   --frosted-ring: rgb(16 48 60 / 0.1);
   --ring-track: rgb(16 48 60 / 0.14);
+  --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(217 162 58 / 0.2), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(10 115 96 / 0.15), transparent 62%), linear-gradient(160deg, #e9f0f2, #d5e2e5);
+  --panel-hi: rgb(255 255 255 / 0.88);
+  --panel-bg: rgb(244 248 249 / 0.8);
+  --panel-edge: rgb(255 255 255 / 0.92);
+  --shadow-panel: 0 1px 2px rgb(15 38 48 / 0.07), 0 18px 40px -20px rgb(15 38 48 / 0.34);
+  --shadow-card: 0 1px 2px rgb(15 38 48 / 0.05), 0 10px 24px -18px rgb(15 38 48 / 0.32);
   --av-bg1: 90%;
   --av-bg2: 84%;
   --av-fg: 26%;
@@ -254,6 +272,12 @@
     --frosted-bg: rgb(16 48 60 / 0.06);
     --frosted-ring: rgb(16 48 60 / 0.1);
     --ring-track: rgb(16 48 60 / 0.14);
+    --ground: radial-gradient(70rem 50rem at 0% 0%, rgb(217 162 58 / 0.2), transparent 62%), radial-gradient(80rem 55rem at 100% 100%, rgb(10 115 96 / 0.15), transparent 62%), linear-gradient(160deg, #e9f0f2, #d5e2e5);
+    --panel-hi: rgb(255 255 255 / 0.88);
+    --panel-bg: rgb(244 248 249 / 0.8);
+    --panel-edge: rgb(255 255 255 / 0.92);
+    --shadow-panel: 0 1px 2px rgb(15 38 48 / 0.07), 0 18px 40px -20px rgb(15 38 48 / 0.34);
+    --shadow-card: 0 1px 2px rgb(15 38 48 / 0.05), 0 10px 24px -18px rgb(15 38 48 / 0.32);
     --av-bg1: 90%;
     --av-bg2: 84%;
     --av-fg: 26%;

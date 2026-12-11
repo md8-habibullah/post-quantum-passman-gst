@@ -1,8 +1,10 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { ArrowDownUp, ChevronDown } from "lucide-react";
 import { TYPE_LABEL, type ItemType, type ListSort } from "../../backend";
 import { activeFilterCount, CHANGED_LABEL, LIST_SORTS, NO_FILTERS, SORT_LABEL, tagsIn, type ChangedWithin, type ListFilters } from "../../lib/listView";
-import { app, setFilters, setIncludeOld, setListSort } from "../../state/app";
+import { app, setFilters, setIncludeOld, setListHeadings, setListSort } from "../../state/app";
 import { useStore } from "../../state/store";
+import { ActionMenu, menuAnchor, type MenuAnchor, type MenuEntry } from "../ui/ActionMenu";
 import { Button } from "../ui/Button";
 import { Field, Select, Switch, TextInput } from "../ui/Inputs";
 import { TYPE_META, TYPE_ORDER } from "./typeMeta";
@@ -15,6 +17,27 @@ export function OldVersionsTick() {
       <input type="checkbox" checked={on} onChange={(e) => setIncludeOld(e.target.checked)} className="size-4.5 shrink-0 accent-[var(--color-brass-ink)] pointer-coarse:size-5.5" />
       Include earlier versions
     </label>
+  );
+}
+
+/** The order of the list, said in words, one press from changing it. Headings are the person's choice too. */
+export function SortButton() {
+  const sort = useStore(app, (s) => s.device?.listSort ?? "updated-desc");
+  const headings = useStore(app, (s) => s.device?.listHeadings === true);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const entries: MenuEntry[] = [
+    ...LIST_SORTS.map((s) => ({ id: s, label: SORT_LABEL[s], checked: s === sort, run: () => setListSort(s) })),
+    { id: "headings", label: "Show headings", checked: headings, toggle: true, group: true, run: () => setListHeadings(!headings) },
+  ];
+  return (
+    <>
+      <button type="button" aria-haspopup="menu" aria-label={`Sort: ${SORT_LABEL[sort]}`} onClick={(e) => setMenu(menuAnchor(e.currentTarget))} className="pressable -mr-1.5 inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-[0.86em] font-medium text-mist hover:bg-raised/60 hover:text-frost pointer-coarse:min-h-11">
+        <ArrowDownUp className="size-3.5" aria-hidden />
+        {SORT_LABEL[sort]}
+        <ChevronDown className="size-3.5" aria-hidden />
+      </button>
+      {menu && <ActionMenu anchor={menu} title="Sort the list" label="Sort the list" entries={entries} onClose={() => setMenu(null)} />}
+    </>
   );
 }
 

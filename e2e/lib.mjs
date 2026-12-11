@@ -73,6 +73,8 @@ export const noDialog = (p, timeout = 12000) => p.waitFor(`!document.querySelect
 export async function reprompt(p, password) { await waitText(p, "Confirm it is you"); await p.typeLabel("Master password", password); await p.press("Enter"); await waitGone(p, "Confirm it is you"); }
 /** Settings, then one of its pages (these scripts run at desktop width, where the pages sit in a column on the left). */
 export const settingsPage = async (p, name) => { await nav(p, "Settings"); await p.click("nav[aria-label='Settings categories'] button", name); };
+/** Import and Export are links on Settings > Backup and files. */
+export const dataPage = async (p, name) => { await settingsPage(p, "Backup and files"); await p.click("section[aria-label='Backup and files'] button", name); };
 /**
  * A start with no accounts. A brand-new install shows the time zone page, then the demo vault with its welcome sheet; after
  * an erase the zone is remembered, so the demo vault opens at once with no sheet. Either way the demo vault ends up open.

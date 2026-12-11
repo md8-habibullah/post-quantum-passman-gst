@@ -31,6 +31,7 @@ pub mod session;
 pub mod uuid;
 pub mod vault;
 mod vault_drive;
+mod vault_icons;
 pub mod webview_data;
 
 #[cfg(test)]
