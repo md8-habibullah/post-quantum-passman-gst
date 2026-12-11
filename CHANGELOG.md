@@ -45,6 +45,7 @@ Hexis 1.1.0: autofill in Linux browsers and on Android, a password report, backu
 
 ### Changed
 
+* **Updated libraries.** The KeePass reader (0.17.0 to 0.18.7, with its fixes for reading unusual files), the list of website endings used to match sites, the zip reader, SHA-2 and the build tools.
 * **Copied secrets are handled better.** A copied password or code is now taken off the clipboard when Hexis closes, not only after the timer, and is marked so that clipboard history leaves it out. One-time codes are cleared too; before, they stayed.
 * **No memory dumps on Linux.** If Hexis crashes, the system no longer keeps a copy of its memory, which would hold your open vault. The Security settings now say that with a PIN, *Lock* keeps the key in memory until the lock timer ends.
 * **A new colour scheme.** Blue on neutral grey, in light and dark, replaces the gold. Boxes you can type in have an edge you can see, and a button that cannot be pressed is plain grey.
