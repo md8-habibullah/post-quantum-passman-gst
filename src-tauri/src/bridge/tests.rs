@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
-const PW: &str = "correct horse battery staple";
+pub(super) const PW: &str = "correct horse battery staple";
 
 fn fast() -> SessionConfig {
     SessionConfig {
@@ -26,14 +26,14 @@ fn fast() -> SessionConfig {
     }
 }
 
-struct Fx {
-    dir: tempfile::TempDir,
-    core: Arc<AppCore>,
-    bridge: Arc<Bridge>,
+pub(super) struct Fx {
+    pub(super) dir: tempfile::TempDir,
+    pub(super) core: Arc<AppCore>,
+    pub(super) bridge: Arc<Bridge>,
 }
 
 /// A core with one account, and the bridge switched on in the settings (the socket itself is not opened).
-fn fx() -> Fx {
+pub(super) fn fx() -> Fx {
     let f = bare();
     f.core.profile_create("Ana", PW.into()).unwrap();
     f
@@ -68,21 +68,21 @@ fn line(id: &str, op: &str, origin: &str, request: &str) -> String {
         .to_string()
 }
 
-fn submit(bridge: &Arc<Bridge>, line: String) -> JoinHandle<String> {
+pub(super) fn submit(bridge: &Arc<Bridge>, line: String) -> JoinHandle<String> {
     let b = Arc::clone(bridge);
     std::thread::spawn(move || b.submit_line(&line, &|| true))
 }
 
-fn parsed(text: &str) -> Value {
+pub(super) fn parsed(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or_else(|e| panic!("not JSON ({e}): {text}"))
 }
 
-fn answer_of(h: JoinHandle<String>) -> Value {
+pub(super) fn answer_of(h: JoinHandle<String>) -> Value {
     parsed(&h.join().unwrap())
 }
 
 /// The request the window would show, once one is there.
-fn front_of(bridge: &Bridge) -> View {
+pub(super) fn front_of(bridge: &Bridge) -> View {
     let limit = Instant::now() + Duration::from_secs(5);
     let mut after = 0;
     loop {
@@ -1721,9 +1721,15 @@ mod on_linux {
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')));
 
-        // both manifests ask for the same thing: the native messaging permission, and pages only on https (or localhost)
+        // both manifests ask for the same thing: native messaging, the tab whose button was pressed (for autofill, never
+        // websites in general), and the passkey scripts only on https (or localhost)
         for m in [&chromium, &firefox] {
-            assert_eq!(m["permissions"], json!(["nativeMessaging"]));
+            assert_eq!(
+                m["permissions"],
+                json!(["nativeMessaging", "activeTab", "scripting"])
+            );
+            assert!(m.get("host_permissions").is_none());
+            assert_eq!(m["action"]["default_popup"], "popup.html");
             for script in m["content_scripts"].as_array().unwrap() {
                 assert_eq!(
                     script["matches"],

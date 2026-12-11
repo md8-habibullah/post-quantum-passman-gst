@@ -1,4 +1,4 @@
-// Hexis: the switch for the passkey provider. Installed by scripts/android_patch_manifest.py.
+// Hexis: the switches for the passkey provider and the autofill service. Installed by scripts/android_patch_manifest.py.
 //
 // Settings > Passkeys in Hexis calls three commands (src-tauri/src/commands/passkey_provider.rs):
 //
@@ -8,6 +8,13 @@
 //                 switched off, so a phone where nobody asked for passkeys never lists Hexis as a provider)
 //   openSettings  open the system's own passkey settings, where the person still has to choose Hexis themselves; an app
 //                 cannot choose itself, and that is the point
+//
+// Settings > Autofill calls three more (src-tauri/src/commands/autofill_service.rs):
+//
+//   autofillStatus        { supported, enabled, chosen }: the phone has autofill, our service is switched on, and the person has
+//                         chosen it as the phone's autofill service
+//   setAutofillEnabled    switch the autofill service on or off (it ships switched off)
+//   openAutofillSettings  the system's screen for choosing the autofill service; the person chooses there
 //
 // No permission is needed for any of it.
 
@@ -19,6 +26,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.view.autofill.AutofillManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -80,6 +88,51 @@ class ProviderPlugin(private val activity: Activity) : Plugin(activity) {
         if (opened) invoke.resolve() else invoke.reject("The system settings could not be opened.")
     }
 
+    private fun autofill() = ComponentName(activity.packageName, AUTOFILL_CLASS)
+
+    private fun autofillManager(): AutofillManager? = activity.getSystemService(AutofillManager::class.java)
+
+    private fun currentAutofill(): JSObject {
+        val manager = autofillManager()
+        val ok = manager?.isAutofillSupported == true
+        val on = ok && activity.packageManager.getComponentEnabledSetting(autofill()) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val chosen = on && manager?.hasEnabledAutofillServices() == true
+        return JSObject().put("supported", ok).put("enabled", on).put("chosen", chosen)
+    }
+
+    @Command
+    fun autofillStatus(invoke: Invoke) {
+        invoke.resolve(currentAutofill())
+    }
+
+    @Command
+    fun setAutofillEnabled(invoke: Invoke) {
+        val args = invoke.parseArgs(ProviderSwitchArgs::class.java)
+        if (autofillManager()?.isAutofillSupported != true) {
+            invoke.reject("This phone has no autofill.")
+            return
+        }
+        try {
+            val state = if (args.on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            activity.packageManager.setComponentEnabledSetting(autofill(), state, PackageManager.DONT_KILL_APP)
+            invoke.resolve(currentAutofill())
+        } catch (e: Exception) {
+            invoke.reject("The autofill switch could not be changed.")
+        }
+    }
+
+    @Command
+    fun openAutofillSettings(invoke: Invoke) {
+        val request = Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + activity.packageName))
+        val opened = try {
+            activity.startActivity(request)
+            true
+        } catch (e: Exception) {
+            tryStart(Intent(android.provider.Settings.ACTION_SETTINGS))
+        }
+        if (opened) invoke.resolve() else invoke.reject("The system settings could not be opened.")
+    }
+
     private fun tryOpenFromCredentialManager(): Boolean {
         return try {
             androidx.credentials.CredentialManager.create(activity).createSettingsPendingIntent().send()
@@ -100,5 +153,6 @@ class ProviderPlugin(private val activity: Activity) : Plugin(activity) {
 
     private companion object {
         const val SERVICE_CLASS = "__PROVIDER_PACKAGE__.HexisCredentialProviderService"
+        const val AUTOFILL_CLASS = "__PROVIDER_PACKAGE__.HexisAutofillService"
     }
 }

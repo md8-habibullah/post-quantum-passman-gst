@@ -1392,4 +1392,5 @@ mod gate_ipc;
 mod pictures_ipc;
 mod pin_ipc;
 mod provider_ipc;
+mod report_ipc;
 mod scan_ipc;

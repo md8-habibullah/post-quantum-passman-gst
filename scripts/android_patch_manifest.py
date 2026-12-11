@@ -39,6 +39,11 @@ What it does, from assets/disguise/presets.json (the single source of truth for 
 * app/hexis.pro, copied from scripts/android/hexis.pro: R8 keep rules. Without them the release APK crashed the app on the
   first camera frame, because ML Kit creates its component registrars by reflection and R8 had removed their constructors.
 
+* The autofill service (ai-docs/AUTOFILL.md §7): in the manifest a `<service>` (`HexisAutofillService`, switched OFF until
+  Settings > Autofill switches it on; `BIND_AUTOFILL_SERVICE` keeps every app but the system from binding it), an
+  `<activity>` for its sheet (`AutofillActivity`, not exported), res/xml/hexis_autofill_service.xml, and a `<queries>` entry for
+  apps with a launcher icon, so that the service can read the signing certificate of the app on screen (no permission).
+
 * The passkey provider (Android 14 and later; ai-docs/PASSKEYS.md): in the manifest a `<service>` for Android's Credential Manager
   (`HexisCredentialProviderService`, switched OFF until Settings > Passkeys in Hexis switches it on; the permission
   `BIND_CREDENTIAL_PROVIDER_SERVICE` keeps every app but the system from binding it) and an `<activity>` for the sheet
@@ -119,7 +124,15 @@ KEEP_RULES_NAME = "hexis.pro"
 PROVIDER_PACKAGE = "dev.habibullah.hexis.provider"
 PROVIDER_SERVICE = PROVIDER_PACKAGE + ".HexisCredentialProviderService"
 PROVIDER_ACTIVITY = PROVIDER_PACKAGE + ".PasskeyActivity"
-PROVIDER_KOTLIN = ("ProviderNative.kt", "HexisCredentialProviderService.kt", "PasskeyActivity.kt", "ProviderPlugin.kt")
+PROVIDER_KOTLIN = (
+    "ProviderNative.kt", "HexisSheet.kt", "HexisCredentialProviderService.kt", "PasskeyActivity.kt", "ProviderPlugin.kt",
+    "HexisAutofillService.kt", "AutofillActivity.kt",
+)
+AUTOFILL_SERVICE = PROVIDER_PACKAGE + ".HexisAutofillService"
+AUTOFILL_ACTIVITY = PROVIDER_PACKAGE + ".AutofillActivity"
+AUTOFILL_XML_NAME = "hexis_autofill_service"
+ACTION_AUTOFILL = "android.service.autofill.AutofillService"
+META_AUTOFILL = "android.autofill"
 # Copying with the "sensitive" mark; src-tauri/src/clipboard.rs registers the plugin by this package and class name.
 CLIPBOARD_PACKAGE = "dev.habibullah.hexis.clipboard"
 PROVIDER_XML_NAME = "hexis_credential_provider"
@@ -542,6 +555,7 @@ def patch_manifest(root: ET.Element, presets: list[Preset]) -> tuple[list[str], 
     # 4. permissions and features that libraries add but that Hexis does not need (removal markers, never a grant)
     root_nl = child_nl[: -len(unit)] if child_nl.endswith(unit) else "\n    "  # newline + the indentation of <application> itself
     anchor_el = application
+    patch_queries(root, anchor_el, root_nl, unit, changes)
     for perm in UNUSED_PERMISSIONS:
         have = [e for e in root.findall("uses-permission") if e.get(A + "name") == perm]
         if any(e.get(T + "node") == "remove" for e in have):
@@ -738,39 +752,91 @@ def _fix_attributes(elem: ET.Element, want: dict[str, str], label: str, changes:
             changes.append(f"fix {label}: {key.replace(A, 'android:').replace(T, 'tools:')}={value or chr(34) * 2}")
 
 
-def patch_provider_entries(application: ET.Element, child_nl: str, unit: str, changes: list[str]) -> None:
-    """The `<service>` and the `<activity>` of the passkey provider: added when missing, repaired when they differ."""
-    service = next((e for e in application.findall("service") if e.get(A + "name") == PROVIDER_SERVICE), None)
+def autofill_service_attributes() -> dict[str, str]:
+    return {
+        A + "name": AUTOFILL_SERVICE,
+        # Off in the manifest: Settings > Autofill switches it on (ProviderPlugin.kt).
+        A + "enabled": "false",
+        # Exported so that the system can bind it, and only the system can: the permission is held by the platform alone.
+        A + "exported": "true",
+        # The real name, not the disguise: the system's list of autofill services must say which app it is.
+        A + "label": "@string/app_label_" + ORIGINAL_ID,
+        A + "icon": "@mipmap/ic_launcher",
+        A + "permission": "android.permission.BIND_AUTOFILL_SERVICE",
+    }
+
+
+def autofill_activity_attributes() -> dict[str, str]:
+    return {**provider_activity_attributes(), A + "name": AUTOFILL_ACTIVITY}
+
+
+def patch_service(application: ET.Element, name: str, attributes: dict[str, str], action: str, meta: str, resource: str,
+                  what: str, child_nl: str, unit: str, changes: list[str]) -> None:
+    """A `<service>` the system binds by an intent action: added when missing, repaired when it differs."""
+    service = next((e for e in application.findall("service") if e.get(A + "name") == name), None)
     if service is None:
-        service = ET.Element("service", provider_service_attributes())
+        service = ET.Element("service", attributes)
         filt = ET.SubElement(service, "intent-filter")
-        ET.SubElement(filt, "action", {A + "name": ACTION_CREDENTIAL_PROVIDER})
-        ET.SubElement(service, "meta-data", {A + "name": META_CREDENTIAL_PROVIDER, A + "resource": "@xml/" + PROVIDER_XML_NAME})
+        ET.SubElement(filt, "action", {A + "name": action})
+        ET.SubElement(service, "meta-data", {A + "name": meta, A + "resource": "@xml/" + resource})
         _append_to_application(application, service, child_nl, unit)
-        changes.append("add the passkey provider <service> (switched off until Settings > Passkeys)")
-    else:
-        _fix_attributes(service, provider_service_attributes(), "the passkey provider service", changes)
-        if not any(filter_has(f, "action", ACTION_CREDENTIAL_PROVIDER) for f in service.findall("intent-filter")):
-            filt = ET.SubElement(service, "intent-filter")
-            ET.SubElement(filt, "action", {A + "name": ACTION_CREDENTIAL_PROVIDER})
-            format_subtree(service, child_nl, unit)
-            changes.append("fix the passkey provider service: add its intent filter")
-        metas = [m for m in service.findall("meta-data") if m.get(A + "name") == META_CREDENTIAL_PROVIDER]
-        if not any(m.get(A + "resource") == "@xml/" + PROVIDER_XML_NAME for m in metas):
-            for m in metas:
-                remove_child(service, m)
-            ET.SubElement(service, "meta-data", {A + "name": META_CREDENTIAL_PROVIDER, A + "resource": "@xml/" + PROVIDER_XML_NAME})
-            format_subtree(service, child_nl, unit)
-            changes.append("fix the passkey provider service: point its meta-data at the provider description")
-    activity = next((e for e in application.findall("activity") if e.get(A + "name") == PROVIDER_ACTIVITY), None)
+        changes.append(f"add the {what} <service> (switched off until it is turned on in the app)")
+        return
+    _fix_attributes(service, attributes, f"the {what} service", changes)
+    if not any(filter_has(f, "action", action) for f in service.findall("intent-filter")):
+        filt = ET.SubElement(service, "intent-filter")
+        ET.SubElement(filt, "action", {A + "name": action})
+        format_subtree(service, child_nl, unit)
+        changes.append(f"fix the {what} service: add its intent filter")
+    metas = [m for m in service.findall("meta-data") if m.get(A + "name") == meta]
+    if not any(m.get(A + "resource") == "@xml/" + resource for m in metas):
+        for m in metas:
+            remove_child(service, m)
+        ET.SubElement(service, "meta-data", {A + "name": meta, A + "resource": "@xml/" + resource})
+        format_subtree(service, child_nl, unit)
+        changes.append(f"fix the {what} service: point its meta-data at its description")
+
+
+def patch_sheet(application: ET.Element, attributes: dict[str, str], what: str, child_nl: str, unit: str, changes: list[str]) -> None:
+    activity = next((e for e in application.findall("activity") if e.get(A + "name") == attributes[A + "name"]), None)
     if activity is None:
-        _append_to_application(application, ET.Element("activity", provider_activity_attributes()), child_nl, unit)
-        changes.append("add the passkey sheet <activity> (not exported)")
+        _append_to_application(application, ET.Element("activity", attributes), child_nl, unit)
+        changes.append(f"add the {what} sheet <activity> (not exported)")
     else:
-        _fix_attributes(activity, provider_activity_attributes(), "the passkey sheet", changes)
+        _fix_attributes(activity, attributes, f"the {what} sheet", changes)
         for filt in activity.findall("intent-filter"):  # a sheet that answers intents from anywhere would be an entry point
             remove_child(activity, filt)
-            changes.append("fix the passkey sheet: remove an intent filter")
+            changes.append(f"fix the {what} sheet: remove an intent filter")
+
+
+def patch_provider_entries(application: ET.Element, child_nl: str, unit: str, changes: list[str]) -> None:
+    """The `<service>` and the `<activity>` of the passkey provider and of autofill."""
+    patch_service(application, PROVIDER_SERVICE, provider_service_attributes(), ACTION_CREDENTIAL_PROVIDER,
+                  META_CREDENTIAL_PROVIDER, PROVIDER_XML_NAME, "passkey provider", child_nl, unit, changes)
+    patch_sheet(application, provider_activity_attributes(), "passkey", child_nl, unit, changes)
+    patch_service(application, AUTOFILL_SERVICE, autofill_service_attributes(), ACTION_AUTOFILL,
+                  META_AUTOFILL, AUTOFILL_XML_NAME, "autofill", child_nl, unit, changes)
+    patch_sheet(application, autofill_activity_attributes(), "autofill", child_nl, unit, changes)
+
+
+def patch_queries(root: ET.Element, anchor: ET.Element, nl: str, unit: str, changes: list[str]) -> None:
+    """Let the app see apps that have a launcher icon: autofill reads the signing certificate of the app on screen."""
+    for queries in root.findall("queries"):
+        for intent in queries.findall("intent"):
+            if filter_has(intent, "action", ACTION_MAIN) and filter_has(intent, "category", CATEGORY_LAUNCHER):
+                return
+    queries = root.find("queries")
+    intent = ET.Element("intent")
+    ET.SubElement(intent, "action", {A + "name": ACTION_MAIN})
+    ET.SubElement(intent, "category", {A + "name": CATEGORY_LAUNCHER})
+    if queries is None:
+        queries = ET.Element("queries")
+        queries.append(intent)
+        _insert_before(root, anchor, queries, nl)
+    else:
+        queries.append(intent)
+    format_subtree(queries, nl, unit)
+    changes.append("add a <queries> entry for apps with a launcher icon (autofill reads their signing certificate)")
 
 
 # The words of the passkey sheet (res/values/hexis_provider_strings.xml). Every id that a Kotlin file uses must be here, and
@@ -802,6 +868,18 @@ PROVIDER_STRINGS = (
     ("hexis_passkey_no_lock", "This phone has no fingerprint or screen lock set up, so Hexis needs your master password for every passkey."),
     ("hexis_passkey_continue", "Continue"),
     ("hexis_passkey_verify_title", "Confirm it is you"),
+    ("hexis_fill_with", "Fill with Hexis"),
+    ("hexis_fill_title", "Fill a login"),
+    ("hexis_fill_failed", "Nothing was filled"),
+    ("hexis_fill_unlock_text", "Type your master password to see your logins. A fingerprint cannot open a locked vault."),
+    ("hexis_fill_checking", "Looking for logins saved for this\u2026"),
+    ("hexis_fill_no_boxes", "Hexis found no sign-in box to fill here."),
+    ("hexis_fill_on_site", "On the website %1$s"),
+    ("hexis_fill_in_app", "In the app %1$s"),
+    ("hexis_fill_none_web", "No login is saved for this website."),
+    ("hexis_fill_none_app", "No login can be filled in this app. Hexis fills an app only when the app\u2019s website says the app is its own."),
+    ("hexis_fill_only_same_site", "None is saved for this exact address. Choose one only if you trust this page."),
+    ("hexis_fill_saved_for", "Saved for %1$s"),
 )
 PROVIDER_NOTE = "Generated by scripts/android_patch_manifest.py from scripts/android/. Do not edit."
 
@@ -859,6 +937,11 @@ def plan_provider(plan: Plan, layout: Layout, repo: Path, namespace: str) -> Non
         '    </capabilities>\n'
         '</credential-provider>\n',
         "the description of the passkey provider (passkeys only; no passwords)",
+    )
+    plan_text_file(
+        plan, layout.project, res / "xml" / f"{AUTOFILL_XML_NAME}.xml",
+        xml + '<autofill-service xmlns:android="http://schemas.android.com/apk/res/android" />\n',
+        "the description of the autofill service",
     )
     rows = "\n".join(f'    <string name="{name}">{android_string(text)}</string>' for name, text in PROVIDER_STRINGS)
     plan_text_file(plan, layout.project, res / "values" / "hexis_provider_strings.xml", xml + "<resources>\n" + rows + "\n</resources>\n", "the words of the passkey sheet")

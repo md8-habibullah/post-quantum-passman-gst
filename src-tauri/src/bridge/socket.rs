@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 /// How many requests are handled at once. A flood gets the browser's own flow.
 const MAX_CONNECTIONS: usize = 16;
@@ -187,10 +188,11 @@ fn peer_gone(stream: &UnixStream) -> bool {
 fn handle(bridge: &Bridge, mut stream: UnixStream) -> io::Result<()> {
     let line = read_line(&stream)?;
     let alive_stream = stream.try_clone()?;
-    let mut answer = bridge.submit_line(&line, &|| !peer_gone(&alive_stream));
-    answer.push('\n');
+    // an autofill answer holds a password: wiped once it is sent
+    let answer = Zeroizing::new(bridge.submit_line(&line, &|| !peer_gone(&alive_stream)));
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    stream.write_all(answer.as_bytes())
+    stream.write_all(answer.as_bytes())?;
+    stream.write_all(b"\n")
 }
 
 /// The folder and the socket must be ours, as the app checked when it made them. The browser's side checks again before it says

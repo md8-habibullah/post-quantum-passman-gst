@@ -1,18 +1,36 @@
 {
   "manifest_version": 3,
-  "name": "Hexis passkeys",
-  "version": "0.1.0",
-  "description": "Use the passkeys kept in the Hexis app on this computer, on any website.",
+  "name": "Hexis",
+  "version": "0.2.0",
+  "description": "Fill passwords and use passkeys kept in the Hexis app on this computer.",
   "icons": {
     "32": "icon-32.png",
     "64": "icon-64.png",
     "128": "icon-128.png"
   },
   "permissions": [
-    "nativeMessaging"
+    "nativeMessaging",
+    "activeTab",
+    "scripting"
   ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Fill a login with Hexis",
+    "default_icon": {
+      "32": "icon-32.png",
+      "64": "icon-64.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      }
+    }
+  },
   "background": {
     "scripts": [
+      "fill.js",
       "background.js"
     ]
   },

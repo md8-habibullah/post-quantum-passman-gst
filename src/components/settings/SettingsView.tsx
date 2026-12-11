@@ -1,16 +1,17 @@
 import { useEffect, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, Clock, CloudUpload, Download, Files, Fingerprint, Globe, Info, Keyboard, ListFilter, LockKeyhole, Palette, ShieldCheck, SunMoon, Upload, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clock, CloudUpload, Download, Files, Fingerprint, Globe, Info, Keyboard, ListFilter, LockKeyhole, Palette, ShieldAlert, ShieldCheck, SunMoon, TextCursorInput, Upload, UsersRound, type LucideIcon } from "lucide-react";
 import { plural } from "../../lib/format";
 import { useLayout } from "../../lib/layout";
 import { zoneLabel } from "../../lib/zones";
 import { app } from "../../state/app";
+import { autofillService, refreshAutofillService } from "../../state/autofillService";
 import { backups, summarize } from "../../state/backup";
 import { bridge, refreshBridge } from "../../state/bridge";
 import { useBackHandler } from "../../state/back";
 import { useBrandName } from "../../state/brand";
 import { passkeyProvider, refreshPasskeyProvider } from "../../state/passkeyProvider";
 import { useStore } from "../../state/store";
-import { setSettingsPage, ui, type SettingsPageId } from "../../state/ui";
+import { setSettingsPage, takeKeepSettingsPage, ui, type SettingsPageId } from "../../state/ui";
 import { AccountBar } from "../shell/AccountMenu";
 import { SETTINGS_CHILDREN } from "../shell/nav";
 import { IconButton } from "../ui/Button";
@@ -23,7 +24,9 @@ import { DisguiseGroup } from "./Disguise";
 import { HelpPage } from "./HelpPage";
 import { ListPage } from "./ListPage";
 import { Group, LinkRow } from "./parts";
+import { AutofillPage } from "./AutofillPage";
 import { PasskeysPage } from "./PasskeysPage";
+import { ReportPage } from "./ReportPage";
 import { SecurityPage } from "./SecurityPage";
 import { ThemePage } from "./ThemePage";
 
@@ -37,10 +40,12 @@ interface Category {
 
 const CATEGORIES: Category[] = [
   { id: "security", title: "Security", icon: ShieldCheck, about: "Your master password, the clipboard and locking the vault." },
+  { id: "report", title: "Password report", icon: ShieldAlert, about: "Passwords that are easy to guess, or used on more than one login." },
   { id: "list", title: "Vault list", icon: ListFilter, about: "Open straight into search, and how items are ordered." },
   { id: "applock", title: "App lock", icon: LockKeyhole, about: "A passcode before the account list, and when open vaults lock by themselves." },
+  { id: "autofill", title: "Autofill", icon: TextCursorInput, about: "Fill saved logins into apps and browsers on this phone." },
   { id: "passkeys", title: "Passkeys", icon: Fingerprint, about: "Sign in to websites and apps with the passkeys in this vault." },
-  { id: "browsers", title: "Browsers", icon: Globe, about: "Sign in to websites in your browser with the passkeys in this vault." },
+  { id: "browsers", title: "Browsers", icon: Globe, about: "Passkeys and saved logins in the browsers on this computer." },
   { id: "accounts", title: "Accounts", icon: UsersRound, about: "The vaults on this device." },
   { id: "time", title: "Date and time", icon: Clock, about: "Hexis saves every time in UTC and writes it in your zone. Changing the zone changes only how times look." },
   { id: "theme", title: "Theme", icon: SunMoon, about: "Light, dark, or the same as your device." },
@@ -60,10 +65,13 @@ function useSummaries(): Record<SettingsPageId, string> {
   const name = useBrandName();
   const passkeys = useStore(passkeyProvider, (s) => s);
   const browsers = useStore(bridge, (s) => s.status);
+  const autofill = useStore(autofillService, (s) => s);
   return {
     security: `Clipboard clears after ${clipboardClear} seconds`,
+    report: "Weak and repeated passwords",
     list: device?.openInSearch ? "Opens in search" : "Opens at the list",
     applock: gate?.enabled ? "Passcode on" : "Passcode off",
+    autofill: !autofill?.enabled ? "Off" : autofill.chosen ? "On" : "Not chosen in Android yet",
     passkeys: passkeys?.enabled ? "On" : "Off",
     browsers: browsers?.enabled ? "On" : "Off",
     accounts: plural(profiles.length, "account"),
@@ -92,8 +100,10 @@ function BackupPage() {
 function PageContent({ id }: { id: SettingsPageId }): ReactNode {
   switch (id) {
     case "security": return <SecurityPage />;
+    case "report": return <ReportPage />;
     case "list": return <ListPage />;
     case "applock": return <AppLockGroup heading={false} />;
+    case "autofill": return <AutofillPage />;
     case "passkeys": return <PasskeysPage />;
     case "browsers": return <BrowsersPage />;
     case "accounts": return <AccountsGroup heading={false} />;
@@ -140,14 +150,20 @@ export function SettingsView() {
   const passkeysSupported = useStore(passkeyProvider, (s) => s?.supported === true);
   // The Browsers page exists only on a Linux computer, where browsers can reach Hexis through its extension.
   const browsersSupported = useStore(bridge, (s) => s.status?.supported === true);
-  useEffect(() => { void refreshPasskeyProvider(); void refreshBridge(); }, []);
-  const categories = CATEGORIES.filter((c) => (c.id !== "passkeys" || passkeysSupported) && (c.id !== "browsers" || browsersSupported));
+  // The Autofill page exists only on an Android phone (on a computer, filling lives under Browsers).
+  const autofillSupported = useStore(autofillService, (s) => s?.supported === true);
+  useEffect(() => { void refreshPasskeyProvider(); void refreshBridge(); void refreshAutofillService(); }, []);
+  const categories = CATEGORIES.filter((c) => (c.id !== "passkeys" || passkeysSupported) && (c.id !== "browsers" || browsersSupported) && (c.id !== "autofill" || autofillSupported));
   const active = categories.find((c) => c.id === (page ?? (compact ? null : "security"))) ?? null;
 
   // The Back button closes an open page before it leaves Settings.
   useBackHandler(compact && page !== null, () => setSettingsPage(null));
-  // Leaving Settings for anywhere but one of its own sub-pages starts the next visit from the list.
-  useEffect(() => () => { if (!SETTINGS_CHILDREN.has(app.get().filter)) setSettingsPage(null); }, []);
+  // Leaving Settings for anywhere but one of its own sub-pages starts the next visit from the list. The filter is still
+  // "settings" when React only remounts this view (development), and then nothing is reset.
+  useEffect(() => () => {
+    const to = app.get().filter;
+    if (!takeKeepSettingsPage() && to !== "settings" && !SETTINGS_CHILDREN.has(to)) setSettingsPage(null);
+  }, []);
 
   if (compact) {
     if (active) return <PageBox category={active} back onBack={() => setSettingsPage(null)} />;

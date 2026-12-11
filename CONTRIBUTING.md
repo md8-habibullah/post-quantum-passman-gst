@@ -104,7 +104,7 @@ all avoidable, so each is now a rule:
    it is unfamiliar, pin the exact version, and record it in `ARCHITECTURE.md` §2. Prefer no new dependency. Many
    RustCrypto crates changed major versions in 2026: do not code them from memory.
 7. **No background activity.** No timers, polling, tray icon, notification or foreground service. Sync runs on
-   four triggers only (unlock, a saved change, leaving the app, the device coming back online). `scripts/check_no_notifications.py` enforces part of this.
+   four triggers only (unlock, a saved change, leaving the app, the device coming back online). `scripts/check_no_notifications.py` enforces part of this (the only Android services it allows are the passkey provider and the autofill service, which only the system can start).
 8. **Docs move with the code.** If behaviour, a command, an error code or a limit changes, update the matching file
    in `ai-docs/` in the same pull request, and say plainly in `CHANGELOG_AND_STATE.md` what you did **not** verify.
 9. **Say what you could not test.** "Not run on a device" is a fine thing to write; an unverified claim is not.
@@ -187,13 +187,15 @@ Before either store, and again for every new submission:
    and `extension/dist/hexis-passkeys-firefox.zip` (ignored by git). Nothing is minified or compiled, so the zip is also the source a
    reviewer may ask for.
 2. Raise `"version"` in **both** `extension/manifest.chromium.json` and `extension/manifest.firefox.json` (the extension's version is its
-   own, 0.1.0 now, not Hexis's), because a store refuses a version it has seen. Run the script again (it also checks that the two
+   own, 0.2.0 now, not Hexis's), because a store refuses a version it has seen. Run the script again (it also checks that the two
    manifests and the file list agree). The app embeds these exact files, so a changed manifest is a changed app: it goes out in a Hexis
    release too.
 3. Have a privacy policy to point at (`PRIVACY.md`, published on the site) and the plain facts for the forms: the extension sends a
    website's passkey request and the page's address to the Hexis program on the same computer through the browser's native messaging, never
-   to a server; it keeps nothing. Its permission is `nativeMessaging`, and its scripts run on every `https` page and on `localhost`,
-   because any website may ask for a passkey.
+   to a server; when its toolbar button is pressed it sends the tab's address, and puts the username and password Hexis answers with into
+   that page; it keeps nothing. Its permissions are `nativeMessaging`, `activeTab` and `scripting` (the last two are autofill: only the
+   tab whose button was pressed), and its passkey scripts run on every `https` page and on `localhost`, because any website may ask for a
+   passkey.
 
 **Firefox (addons.mozilla.org).** The add-on id is already in the manifest (`hexis-passkeys@habibullah.dev`), which a Manifest V3 add-on
 needs before it can be signed.
@@ -232,8 +234,8 @@ needs before it can be signed.
    only after that release is out**: until then the store's id is not one the host allows, and the store item cannot reach Hexis. People
    who already connected a browser press *Connect again* (Settings > Browsers marks the old registration), which rewrites the host manifest.
 4. Fill in the listing (description, at least one screenshot, the icon is inside the package), the *Privacy* tab (the single purpose: lets
-   the Hexis app on this computer answer a website's passkey request; a reason for `nativeMessaging` and for running on every `https`
-   page; the data-use answers; the privacy policy address) and the *Distribution* tab (public or unlisted). A reviewer sees nothing
+   the Hexis app on this computer sign you in to websites, with passkeys and saved logins; a reason for `nativeMessaging`, `activeTab`,
+   `scripting` and for running on every `https` page; the data-use answers; the privacy policy address) and the *Distribution* tab (public or unlisted). A reviewer sees nothing
    without Hexis installed and an account, so give test instructions (the install command and the steps); expect questions about the
    broad page access.
 5. *Submit for Review*, wait, then publish (a staged approval reverts to a draft after 30 days).

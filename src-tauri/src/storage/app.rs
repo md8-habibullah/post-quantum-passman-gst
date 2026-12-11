@@ -32,11 +32,13 @@ use super::session::passkeys::{
 };
 use super::session::{PurgePlan, Session, SessionConfig};
 use super::uuid;
+use super::vault::autofill::{FillMatch, Filled};
 use super::vault::passkeys::{PasskeyMatch, Suggestion};
 use super::vault::search::SearchHit;
 use crate::crypto::{now_millis, VaultKeyBundle};
 use crate::gate::GateCore;
 use crate::passkey::json::{CreateRequest, GetRequest};
+use crate::report::PasswordReport;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -948,6 +950,11 @@ impl AppCore {
         self.session()?.item_reveal(id, password)
     }
 
+    /// Weak and repeated passwords of the open vault.
+    pub fn password_report(&self, password: Option<String>) -> Result<PasswordReport> {
+        self.session()?.password_report(password)
+    }
+
     pub fn item_begin_edit(&self, id: &str, password: Option<String>) -> Result<BeginEdit> {
         self.session()?.item_begin_edit(id, password)
     }
@@ -1098,6 +1105,27 @@ impl AppCore {
         password: Option<String>,
     ) -> Result<ItemSummary> {
         self.session()?.scan_apply(text, choice, password)
+    }
+
+    /// The sign-ins saved for a page (`ai-docs/AUTOFILL.md`).
+    pub fn fill_matches(&self, origin: &str) -> Result<Vec<FillMatch>> {
+        self.session()?.fill_matches(origin)
+    }
+
+    /// The websites to ask about an Android app that wants a login filled.
+    pub fn fill_app_hosts(&self, package: &str, family: Option<&str>) -> Result<Vec<String>> {
+        self.session()?.fill_app_hosts(package, family)
+    }
+
+    /// The username and password of one sign-in saved for that page.
+    pub fn fill_values(
+        &self,
+        origin: &str,
+        item_id: &str,
+        slot: u32,
+        password: Option<String>,
+    ) -> Result<Filled> {
+        self.session()?.fill_values(origin, item_id, slot, password)
     }
 
     /// The logins a new passkey for this request probably belongs on.

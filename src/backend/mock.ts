@@ -9,6 +9,7 @@ import { joinUrls, MAX_URLS, urlsOf } from "../lib/urls";
 import { DEMO_NAME, DEMO_PASSWORD, demoSeeds } from "./mockDemo";
 import { cleanFolder, folderProblem, FOLDER_SEP, isInside } from "../lib/folders";
 import { MockGate, makeLongEquation } from "./mockGate";
+import { mockReport } from "./mockReport";
 import { SIGN_IN, slotsOf } from "../lib/instances";
 import {
   BackendError,
@@ -25,6 +26,7 @@ import {
   type BackupTargetInput,
   type BackupTargetView,
   type BridgeAction,
+  type FillMatch,
   type BridgeBrowser,
   type BridgeLogin,
   type BridgeMatch,
@@ -667,6 +669,9 @@ function clockView(): ClockStatus {
 export const gate = new MockGate();
 gate.onWipe = () => { profiles.length = 0; selectedId = null; wipeAll(); pins.clear(); demoId = null; };
 let providerOn = false; // the preview's passkey provider switch
+let autofillOn = false; // the preview's autofill switch
+let autofillChosen = false; // and whether "Android" was told to use it
+const autofillNow = () => ({ supported: true, enabled: autofillOn, chosen: autofillOn && autofillChosen });
 let appSettings: AppSettings = { lockAfterMinutes: 5, lockAfterLeaveSeconds: 300 };
 // "After leaving the app": the preview follows the same rule as the core (the vault and, when on, the gate lock when the time away runs out).
 let leaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -757,7 +762,7 @@ export function simulatePasskeySaved(id: string, rpId = "example.com", userName 
 // ---- browsers on a Linux computer (the preview pretends to be one, so the page and the request sheet can be reviewed) ----
 interface BridgeAsk {
   id: string;
-  kind: "get" | "create";
+  kind: "get" | "create" | "fill";
   origin: string;
   deadline: number;
   rpId: string;
@@ -766,6 +771,7 @@ interface BridgeAsk {
   verification: BridgeVerification;
 }
 let bridgeAsks: BridgeAsk[] = [];
+let bridgeFill = false;
 let bridgeVersion = 0;
 let bridgeWake: Array<() => void> = [];
 const bridgeBrowsers: BridgeBrowser[] = [
@@ -806,6 +812,7 @@ function bridgeStatusNow(): BridgeStatus {
   return {
     supported: true,
     enabled: on,
+    fill: on && bridgeFill,
     listening: on,
     error: null,
     browsers: bridgeBrowsers.map((b) => ({ ...b })),
@@ -815,13 +822,30 @@ function bridgeStatusNow(): BridgeStatus {
     firefoxId: "hexis-passkeys@habibullah.dev",
   };
 }
-/** DEV deep link and browser tests only: a website asks for a passkey (sign in, or save a new one). */
-export function simulateBridgeRequest(kind: "get" | "create", opts: { origin?: string; rpId?: string; userName?: string; verification?: BridgeVerification; timeoutMs?: number } = {}): string {
+/** DEV deep link and browser tests only: a website asks for a passkey (sign in, or save a new one), or the Hexis button asks for a login. */
+export function simulateBridgeRequest(kind: "get" | "create" | "fill", opts: { origin?: string; rpId?: string; userName?: string; verification?: BridgeVerification; timeoutMs?: number } = {}): string {
   const origin = opts.origin ?? "https://example.com";
   const id = `req-${crypto.randomUUID().slice(0, 12)}`;
   bridgeAsks.push({ id, kind, origin, deadline: Date.now() + (opts.timeoutMs ?? 60_000), rpId: opts.rpId ?? new URL(origin).hostname, rpName: opts.rpId ?? new URL(origin).hostname, userName: opts.userName ?? "ana@example.com", verification: opts.verification ?? "preferred" });
   bridgeChanged();
   return id;
+}
+/** A simple stand-in for the core's matching (`src-tauri/src/autofill.rs`), enough to show the sheet in the preview. */
+function fillMatches(a: BridgeAsk): FillMatch[] {
+  const bare = (h: string) => h.replace(/^www\./, "");
+  const page = bare(new URL(a.origin).hostname);
+  const out: FillMatch[] = [];
+  for (const st of items().values()) {
+    if (st.deleted || st.archived || st.draft.type !== "login") continue;
+    const hosts = (st.draft.fields.url ?? "").split("\n").filter(Boolean).map((u) => {
+      try { return bare(new URL(u.includes("://") ? u : `https://${u}`).hostname); } catch { return ""; }
+    });
+    const exact = hosts.includes(page);
+    const savedFor = exact ? page : hosts.find((h) => h && (page.endsWith(`.${h}`) || h.endsWith(`.${page}`)));
+    if (!savedFor) continue;
+    out.push({ itemId: st.id, slot: 1, title: st.draft.title, username: st.draft.fields.username || null, savedFor, exact, hasPassword: !!st.draft.fields.password, reprompt: st.draft.reprompt });
+  }
+  return out.sort((x, y) => Number(y.exact) - Number(x.exact) || x.title.localeCompare(y.title));
 }
 function bridgeMatches(a: BridgeAsk): BridgeMatch[] {
   const out: BridgeMatch[] = [];
@@ -984,6 +1008,12 @@ export const previewBackend: Backend = {
   },
   async getItem(id) { items(); await delay(50); return view(active(id)); },
   async revealItem(id, password) { const s = active(id); await gateItem(s, password); return clone(s.draft); },
+  async passwordReport(password) {
+    requireUnlocked();
+    if (password !== undefined) await verify(password);
+    else if (limited) err("password_required", "Enter your master password to check your passwords.");
+    return mockReport([...items().values()], password !== undefined);
+  },
   async beginEdit(id, password) {
     const s = active(id); await gateItem(s, password);
     const token = crypto.randomUUID();
@@ -1158,12 +1188,26 @@ export const previewBackend: Backend = {
     return { supported: true, enabled: providerOn };
   },
   async passkeyProviderOpenSettings() { /* the system's own screen: nothing to open in a browser preview */ },
+  async autofillServiceStatus() { return autofillNow(); },
+  async autofillServiceSet(on) {
+    if (limited) err("master_required", "Type your master password to do this. This vault was opened with the PIN.");
+    autofillOn = on === true;
+    return autofillNow();
+  },
+  async autofillServiceOpenSettings() { autofillChosen = true; /* the preview pretends the person picked Hexis there */ },
   async bridgeStatus() { return bridgeStatusNow(); },
   async bridgeSet(on) {
     requireFull();
     device = { ...device, browserBridge: on === true };
-    if (!on) { bridgeAsks = []; }
+    if (!on) { bridgeAsks = []; bridgeFill = false; }
     bridgeChanged();
+    return bridgeStatusNow();
+  },
+  async bridgeSetFill(on) {
+    requireFull();
+    if (on && !device.browserBridge) err("invalid_input", "Switch on Hexis for browsers first.");
+    bridgeFill = on === true;
+    if (!on) { bridgeAsks = bridgeAsks.filter((a) => a.kind !== "fill"); bridgeChanged(); }
     return bridgeStatusNow();
   },
   async bridgeRegister(ids) {
@@ -1190,6 +1234,7 @@ export const previewBackend: Backend = {
     const a = bridgeAsk(id);
     if (!unlocked) err("locked", "Unlock Hexis first.");
     await delay(40);
+    if (a.kind === "fill") return { kind: "fill", origin: a.origin, matches: fillMatches(a) };
     if (a.kind === "get") return { kind: "get", origin: a.origin, rpId: a.rpId, verification: a.verification, matches: bridgeMatches(a) };
     const suggestions = suggest({ accounts: [a.userName], sites: [a.rpId], names: [a.rpName], secret: null });
     const taken = new Set(suggestions.map((x) => x.id));
@@ -1209,6 +1254,12 @@ export const previewBackend: Backend = {
     };
     if (action.kind === "decline" || action.kind === "cancel") return end();
     if (!unlocked) err("locked", "Unlock Hexis first.");
+    if ((action.kind === "fill") !== (a.kind === "fill")) err("invalid_input", "That answer does not fit the request.");
+    if (action.kind === "fill") {
+      if (!fillMatches(a).some((x) => x.itemId === action.itemId)) err("invalid_input", "That login is not saved for this website.");
+      await gateItem(active(action.itemId), action.password);
+      return end({ target: { itemId: action.itemId, slot: action.slot }, password: action.password !== undefined });
+    }
     if ((action.kind === "use") !== (a.kind === "get")) err("invalid_input", a.kind === "get" ? "That is not a sign-in request." : "That is not a save request.");
     if (a.verification === "required" && action.password === undefined) err("password_required", "This website requires your master password.");
     if (action.kind === "use") {

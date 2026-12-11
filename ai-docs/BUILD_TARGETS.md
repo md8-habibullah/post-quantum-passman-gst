@@ -73,7 +73,7 @@ JDK 21 is required: Gradle and the Android Gradle plugin do not run on newer JDK
 ```
 npm ci
 npm run tauri android init -- --ci --skip-targets-install       # creates src-tauri/gen/android
-python3 scripts/android_patch_manifest.py src-tauri/gen/android # disguise aliases + icons + DisguisePlugin.kt + ClipboardPlugin.kt + manifest markers
+python3 scripts/android_patch_manifest.py src-tauri/gen/android # disguise aliases + icons + plugins + passkey provider + autofill service + manifest markers
 mkdir -p src-tauri/gen/android/app/src/main/java/dev/habibullah/hexis/securescreen
 cp scripts/android/SecureScreenPlugin.kt src-tauri/gen/android/app/src/main/java/dev/habibullah/hexis/securescreen/
 python3 scripts/check_no_notifications.py                       # no POST_NOTIFICATIONS, no foreground service, no tray crate

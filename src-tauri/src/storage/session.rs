@@ -32,10 +32,14 @@ use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 // Import state and the plaintext export (slice Q4). A child module, so it can reach `Unlocked`.
+#[path = "session_autofill.rs"]
+mod autofill;
 #[path = "session_import.rs"]
 pub mod import;
 #[path = "session_passkey.rs"]
 pub mod passkeys;
+#[path = "session_report.rs"]
+mod report;
 use self::import::ImportStash;
 
 pub const MIN_PASSWORD_CHARS: usize = 8;

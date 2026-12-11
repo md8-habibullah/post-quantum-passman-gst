@@ -72,6 +72,15 @@ impl AppCore {
         relock(&self.device).browser_bridge
     }
 
+    /// Let the browser button fill saved passwords (`ai-docs/AUTOFILL.md`).
+    pub fn device_set_browser_fill(&self, on: bool) -> Result<DeviceInfo> {
+        self.device_update(|d| d.browser_fill = on)
+    }
+
+    pub fn browser_fill(&self) -> bool {
+        relock(&self.device).browser_fill
+    }
+
     /// May Hexis ask an app's website whether that app may use its passkeys? Off: no request is made and apps get no passkeys.
     pub fn device_set_passkey_app_check(&self, on: bool) -> Result<DeviceInfo> {
         self.device_update(|d| d.passkey_app_check = on)

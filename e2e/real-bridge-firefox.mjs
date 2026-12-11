@@ -103,7 +103,8 @@ step("Firefox starts with the extension as a temporary add-on", async () => {
     ["browser.aboutwelcome.enabled", false], ["network.proxy.type", 0], ["app.normandy.enabled", false], ["browser.newtabpage.enabled", false],
   ].map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
   site = await startSite(PAGE_PORT);
-  ff = spawn(FIREFOX, ["--headless", "--marionette", "--no-remote", "--profile", PROFILE, "about:blank"], { stdio: ["ignore", "ignore", "ignore"], env: { ...process.env, HOME, XDG_RUNTIME_DIR: RUN, MOZ_HEADLESS: "1" } });
+  // MOZ_REMOTE_ALLOW_SYSTEM_ACCESS lets this test press the toolbar button; only this throw-away Firefox has it
+  ff = spawn(FIREFOX, ["--headless", "--marionette", "--no-remote", "--profile", PROFILE, "about:blank"], { stdio: ["ignore", "ignore", "ignore"], env: { ...process.env, HOME, XDG_RUNTIME_DIR: RUN, MOZ_HEADLESS: "1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } });
   await mn.connect();
   await mn.send("WebDriver:NewSession", { capabilities: { alwaysMatch: {} } });
   const added = await mn.send("Addon:Install", { path: `${DATA}/extension/firefox`, temporary: true });
@@ -160,6 +161,39 @@ step("Cancel and another website's name end in Firefox the way the browser's own
   check("a page cannot create a passkey for a name that is not its own, and no sheet opened", wrong.ok === false && !(await dialog()), JSON.stringify(wrong));
   const lie = await rogue(request("get", "bank.example", "https://evil.example"));
   check("a program on the socket claiming another website's name is refused at once", lie.includes("fallback") && lie.includes("invalid_request"), lie);
+});
+
+step("autofill in Firefox: the toolbar button, the Fill sheet, the boxes in the page", async () => {
+  const secret = "Fill-me-in-Firefox-7";
+  await ok("bridge_set_fill", { on: true });
+  await ok("item_create", { draft: { type: "login", title: "Local shop", fields: { username: "ana@example.com", password: secret, url: SITE } } });
+  await mn.send("WebDriver:Navigate", { url: `${SITE}/` });
+  await mn.run(`document.body.insertAdjacentHTML("beforeend", '<form onsubmit="return false"><input id="user" autocomplete="username"><input id="pass" type="password"></form>'); return true;`);
+  // what a click on the toolbar button does (the same call the keyboard shortcut makes): it grants the add-on this tab
+  const press = async () => {
+    await mn.send("Marionette:SetContext", { value: "chrome" });
+    try {
+      await mn.run(`
+        const { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+        const extension = ExtensionParent.GlobalManager.extensionMap.get("hexis-passkeys@habibullah.dev");
+        ExtensionParent.apiManager.global.browserActionFor(extension).triggerAction(Services.wm.getMostRecentWindow("navigator:browser"));
+        return true;`);
+    } finally {
+      await mn.send("Marionette:SetContext", { value: "content" });
+    }
+  };
+  const boxes = () => mn.run(`return [document.getElementById("user").value, document.getElementById("pass").value];`);
+  await press();
+  await sheetOpen("Fill a login");
+  const t = await dialog();
+  check("the sheet names the page and the login saved for it", t.includes("localhost") && t.includes(`Port ${PAGE_PORT}`) && t.includes("Local shop"), t);
+  check("the boxes are empty until Fill", (await boxes()).join("") === "");
+  await sheetClick("Fill");
+  await noSheet();
+  let got = [];
+  for (let i = 0; i < 50 && got[1] !== secret; i++) { await sleep(150); got = await boxes(); }
+  check("Firefox put the username and password into the page", got[0] === "ana@example.com" && got[1] === secret, JSON.stringify(got));
+  await ok("bridge_set_fill", { on: false });
 });
 
 step("switching the bridge off closes the socket", async () => {

@@ -482,6 +482,34 @@ export interface PasskeyProviderStatus {
   enabled: boolean;
 }
 
+/** Android's autofill. `enabled`: our service is switched on. `chosen`: the person picked Hexis in the system's settings. */
+export interface AutofillServiceStatus {
+  supported: boolean;
+  enabled: boolean;
+  chosen: boolean;
+}
+
+/** Why a password is on the report as weak: a very common one, under 8 characters, made of the login's own words, or a pattern. */
+export type Weakness = "common" | "short" | "personal" | "guessable";
+
+/** One sign-in as the password report names it (`slot` 1 is the login's first). Never holds a password. */
+export interface ReportLogin {
+  itemId: string;
+  slot: number;
+  title: string;
+  username: string | null;
+}
+
+export interface PasswordReport {
+  /** How many passwords were looked at. */
+  checked: number;
+  /** Logins left out because they ask for the master password. */
+  skipped: number;
+  weak: (ReportLogin & { reason: Weakness })[];
+  /** Each group shares one password, across at least two logins. */
+  reused: ReportLogin[][];
+}
+
 /** One browser Hexis can be connected to (Settings > Browsers). */
 export interface BridgeBrowser {
   id: string;
@@ -499,6 +527,8 @@ export interface BridgeBrowser {
 export interface BridgeStatus {
   supported: boolean;
   enabled: boolean;
+  /** The second switch: the browser button may fill passwords. */
+  fill: boolean;
   listening: boolean;
   /** Why Hexis could not open its socket, when the switch is on and it is not open. */
   error: string | null;
@@ -514,8 +544,8 @@ export interface BridgeStatus {
 /** The request the window shows. Nothing secret: the website and the kind of request. */
 export interface BridgeRequest {
   id: string;
-  /** `get`: sign in. `create`: save a new passkey. */
-  kind: "get" | "create";
+  /** `get`: sign in. `create`: save a new passkey. `fill`: the person pressed the Hexis button on a sign-in page. */
+  kind: "get" | "create" | "fill";
   /** The page that asked, as the browser says it (`https://example.com`). */
   origin: string;
   /** Milliseconds until the request gives up. */
@@ -546,6 +576,21 @@ export interface BridgeLogin {
   reprompt: boolean;
 }
 
+/** A saved sign-in that belongs to the page (the password itself stays in the core until Fill). */
+export interface FillMatch {
+  itemId: string;
+  /** Which of the login's sign-ins (1 is the first). */
+  slot: number;
+  title: string;
+  username: string | null;
+  /** The host of the saved address that fits the page. */
+  savedFor: string;
+  /** Saved for this very address, not only for the same site. */
+  exact: boolean;
+  hasPassword: boolean;
+  reprompt: boolean;
+}
+
 /** `required`: the website will not accept a sign-in without verification, which here is the master password. */
 export type BridgeVerification = "required" | "preferred" | "discouraged";
 
@@ -561,12 +606,14 @@ export type BridgeOptions =
       verification: BridgeVerification;
       suggestions: LoginSuggestion[];
       others: BridgeLogin[];
-    };
+    }
+  | { kind: "fill"; origin: string; matches: FillMatch[] };
 
 /** What the person chose in the window. */
 export type BridgeAction =
   | { kind: "use"; itemId: string; key: string; password?: string }
   | { kind: "create"; target: { existing: string } | { new: { title: string | null } }; password?: string }
+  | { kind: "fill"; itemId: string; slot: number; password?: string }
   /** Let the browser use its own passkey flow for this page. */
   | { kind: "decline" }
   /** Stop: the page is told the person did not allow it. */
@@ -666,6 +713,8 @@ export interface Backend {
   /** The master password is needed only when the item has `reprompt` (otherwise leave it out); without it `password_required`. */
   revealItem(id: string, password?: string): Promise<ItemDraft>;
   beginEdit(id: string, password?: string): Promise<EditSession>;
+  /** Weak and repeated passwords. Without the master password, logins that ask for it are left out; a vault opened with the PIN answers `password_required`. */
+  passwordReport(password?: string): Promise<PasswordReport>;
   createItem(draft: ItemDraft): Promise<ItemSummary>;
   updateItem(id: string, token: string, expectedVersion: number, draft: ItemDraft): Promise<ItemSummary>;
   trashItem(id: string): Promise<void>;
@@ -761,10 +810,18 @@ export interface Backend {
   passkeyProviderSet(on: boolean): Promise<PasskeyProviderStatus>;
   /** Open Android's own passkey settings, where Hexis is chosen as a provider. */
   passkeyProviderOpenSettings(): Promise<void>;
+  // autofill on an Android phone (everywhere else `supported` is false; computers fill through `bridge…`)
+  autofillServiceStatus(): Promise<AutofillServiceStatus>;
+  /** Switch the service on or off. Needs the master password. */
+  autofillServiceSet(on: boolean): Promise<AutofillServiceStatus>;
+  /** Open Android's own screen for choosing the autofill service. */
+  autofillServiceOpenSettings(): Promise<void>;
   // browsers on a Linux computer (everywhere else `supported` is false and nothing else works)
   bridgeStatus(): Promise<BridgeStatus>;
   /** The switch. Needs the master password to have opened this vault (not only the PIN). */
   bridgeSet(on: boolean): Promise<BridgeStatus>;
+  /** The autofill switch. Needs the browsers' switch and the master password. */
+  bridgeSetFill(on: boolean): Promise<BridgeStatus>;
   /** Connect Hexis to the chosen browsers (by id). Needs the master password. */
   bridgeRegister(ids: string[]): Promise<BridgeStatus>;
   /** Disconnect the chosen browsers; none given means all. Needs the master password. */

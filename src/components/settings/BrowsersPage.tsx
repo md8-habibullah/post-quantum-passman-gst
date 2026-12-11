@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Copy, Globe } from "lucide-react";
 import { copyText } from "../../lib/clipboard";
 import { pushToast } from "../../state/app";
-import { bridge, registerBrowsers, setBridge, unregisterBrowsers } from "../../state/bridge";
+import { bridge, registerBrowsers, setBridge, setBridgeFill, unregisterBrowsers } from "../../state/bridge";
 import { useStore } from "../../state/store";
 import { withMaster } from "../reprompt/Reprompt";
 import { Button } from "../ui/Button";
@@ -11,11 +11,11 @@ import { Group, Row } from "./parts";
 
 /** What stays true whichever way the switch is set. Plain words; each line is a rule the code keeps. */
 const RULES = [
-  "Each request opens in Hexis and waits for you. Nothing is signed or saved until you choose here.",
-  "The website's address comes from the browser, not from the page. A page can use only the passkeys of the website it is on.",
-  "The private key stays in Hexis. The extension and its helper only carry the request and the answer.",
+  "Each request opens in Hexis and waits for you. Nothing is signed, saved or filled until you choose here.",
+  "The website's address comes from the browser, not from the page. A page gets only what is saved for the website it is on.",
+  "A passkey's private key stays in Hexis. A password goes to the page only when you press Fill, and nothing is submitted for you.",
   "A website that requires verification gets it from your master password, typed in this window each time.",
-  "While the app lock is closed, Hexis answers nothing and the browser uses its own passkey screen.",
+  "While the app lock is closed, Hexis answers nothing.",
   "Hexis makes and uses ES256 passkeys, the kind nearly every website offers.",
   "Hexis must be open. When it is not, the browser uses its own passkey screen.",
 ];
@@ -35,7 +35,7 @@ async function copy(text: string, what: string) {
   }
 }
 
-/** Linux: let the browsers on this computer ask Hexis for passkeys, through the Hexis extension. */
+/** Linux: let the browsers on this computer ask Hexis for passkeys and logins, through the Hexis extension. */
 export function BrowsersPage() {
   const status = useStore(bridge, (s) => s.status);
   const [busy, setBusy] = useState<string | null>(null);
@@ -67,6 +67,21 @@ export function BrowsersPage() {
             checked={status.enabled}
             onChange={(on) => void run("switch", "Use your master password to change what browsers may ask Hexis.", () => setBridge(on), on ? "Browsers can now ask Hexis for passkeys." : "Browsers no longer ask Hexis.")}
             label="Use Hexis for passkeys in browsers"
+          />
+        </Row>
+        <Row
+          title="Fill passwords from the browser"
+          description={
+            status.enabled
+              ? "On a sign-in page, press the Hexis button in the browser's toolbar (or Alt Shift H). Hexis asks you here first. If the browser already had the extension, reload it once."
+              : "Turn on the switch above first."
+          }
+        >
+          <Switch
+            checked={status.fill}
+            disabled={!status.enabled}
+            onChange={(on) => void run("fill", "Use your master password to change what browsers may ask Hexis.", () => setBridgeFill(on), on ? "The browser button can now fill logins." : "The browser button no longer fills logins.")}
+            label="Fill passwords from the browser"
           />
         </Row>
         {status.error && (

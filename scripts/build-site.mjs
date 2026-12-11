@@ -288,6 +288,9 @@ function homeBody() {
   <dl>
     <div><dt>Sync and backup</dt><dd>Several targets at once (S3, WebDAV or a folder): a master, mirrors, a health indicator for each, and restore into a new vault.</dd></div>
     <div><dt>Items</dt><dd>Logins, cards, identities, SSH keys, notes and media, with one-time codes, folders, tags and favourites.</dd></div>
+    <div><dt>Autofill</dt><dd>In Linux browsers from the toolbar button, on Android from the sign-in box. Only logins saved for that website are offered, nothing is filled until you confirm, and nothing is submitted. New on Android, and not yet tried on a real phone.</dd></div>
+    <div><dt>Password report</dt><dd>Weak and repeated passwords, found on your device. Nothing is sent anywhere.</dd></div>
+    <div><dt>Linux browsers</dt><dd>Firefox and Chromium-family browsers can use the passkeys in your vault through the Hexis extension.</dd></div>
     <div><dt>History and trash</dt><dd>Every edit is kept as an immutable version. Deleted items wait in a trash with a two-step permanent delete.</dd></div>
     <div><dt>Several accounts</dt><dd>Independent vaults on one device, each with its own master password and backup targets.</dd></div>
     <div><dt>Encrypted drive</dt><dd>Files up to 50 MB, chunked and authenticated, attachable to items.</dd></div>

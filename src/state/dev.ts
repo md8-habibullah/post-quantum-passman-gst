@@ -9,7 +9,7 @@ import type { BridgeVerification, ItemType, Theme } from "../backend";
 
 /** ?theme=light|dark|system (works with every screen)  &removed=1 (the last screen of "Remove Hexis from this device")
  *  ?vault=unlocked|locked|picker|gate  &gate=pin|password|grid (credential 24680, 2468x / abcd / 12589)  &panic=1  &disguise=<preset id>  &lower=1
- *    &page=<settings page: security|list|applock|passkeys|browsers|accounts|time|theme|appearance|data|help|about>
+ *    &page=<settings page: security|report|list|applock|autofill|passkeys|browsers|accounts|time|theme|appearance|data|help|about>
  *    &account=<name>  &filter=trash|codes|settings|…  &open=<n>  &sheet=new|edit|reprompt|scan  &type=<item type>  &otherdevice=1 (the open item gets a copy from another device)  &passkey=1 (the open item gets two passkeys)
  *    &bridge=get|create (a website in a browser asks for a passkey; switches the browser bridge on)  &verify=required|preferred  &site=<https origin> */
 export async function devBootstrap(): Promise<void> {
@@ -66,10 +66,10 @@ export async function devBootstrap(): Promise<void> {
   if (sheet === "reprompt") void reprompt({ reason: "Show the secrets for “GitHub” for 20 seconds.", confirmLabel: "Reveal", run: async () => undefined });
 }
 
-/** &bridge=get|create: switch the browser bridge on and let a website ask for a passkey (needs an open vault). */
+/** &bridge=get|create|fill: switch the browser bridge on and let a website ask for a passkey or a login (needs an open vault). */
 async function startBridgeDemo(q: URLSearchParams): Promise<void> {
   const ask = q.get("bridge");
-  if (ask !== "get" && ask !== "create") return;
+  if (ask !== "get" && ask !== "create" && ask !== "fill") return;
   const site = q.get("site") ?? "https://example.com";
   if (ask === "get") {
     // a sign-in needs a passkey for the website: put one on the first login
@@ -77,6 +77,7 @@ async function startBridgeDemo(q: URLSearchParams): Promise<void> {
     if (login) { simulatePasskeySaved(login.id, new URL(site).hostname); await refresh(); }
   }
   await be().bridgeSet(true);
+  if (ask === "fill") await be().bridgeSetFill(true);
   await refreshDevice();
   simulateBridgeRequest(ask, { origin: site, verification: (q.get("verify") as BridgeVerification | null) ?? "preferred" });
 }

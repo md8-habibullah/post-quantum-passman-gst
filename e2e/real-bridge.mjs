@@ -70,7 +70,7 @@ step("the switch opens a private socket and writes the extension; Connect regist
   check("the folder is private to the user and the socket is closed to others", modeOf(`${RUN}/hexis`) === "700" && modeOf(SOCKET) === "600", `${modeOf(`${RUN}/hexis`)} ${modeOf(SOCKET)}`);
   check("both extension folders were written", existsSync(`${DATA}/extension/chromium/manifest.json`) && existsSync(`${DATA}/extension/firefox/manifest.json`));
   const manifest = JSON.parse(readFileSync(`${DATA}/extension/chromium/manifest.json`, "utf8"));
-  check("the Chromium copy has the key that fixes its id, no more permission than native messaging, and runs on websites", manifest.key && manifest.permissions.length === 1 && manifest.permissions[0] === "nativeMessaging" && manifest.content_scripts.length >= 1, JSON.stringify(manifest.permissions));
+  check("the Chromium copy has the key that fixes its id, may reach only native messaging and the tab its button is pressed on, and runs on websites", manifest.key && manifest.permissions.join() === "nativeMessaging,activeTab,scripting" && !("host_permissions" in manifest) && manifest.content_scripts.length >= 1, JSON.stringify(manifest.permissions));
   check("the Firefox copy names its add-on id", JSON.parse(readFileSync(`${DATA}/extension/firefox/manifest.json`, "utf8")).browser_specific_settings?.gecko?.id === "hexis-passkeys@habibullah.dev");
   check("the page names the two folders", (await text(ui)).includes(`${DATA}/extension/chromium`) && (await text(ui)).includes(`${DATA}/extension/firefox`));
   await ui.click("button", "Connect"); // Firefox is listed first

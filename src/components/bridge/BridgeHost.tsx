@@ -1,31 +1,28 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Fingerprint, KeyRound, Plus, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fingerprint, KeyRound, Plus } from "lucide-react";
 import { BackendError, type BridgeAction, type BridgeLogin, type BridgeMatch, type BridgeOptions, type BridgeRequest, type LoginSuggestion } from "../../backend";
 import { originParts } from "../../lib/origin";
 import { app, be, pushToast, refresh, syncAfterCoreLock } from "../../state/app";
-import { bridge, listenForRequests, markHandled, refreshBridge } from "../../state/bridge";
+import { bridge, listenForRequests, refreshBridge } from "../../state/bridge";
 import { useStore } from "../../state/store";
-import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
-import { Field, Select, TextInput } from "../ui/Inputs";
+import { Select } from "../ui/Inputs";
 import { Sheet } from "../ui/Sheet";
+import { FillSheet } from "./FillSheet";
+import { ChoiceRow, PasswordAsk, Site, dismiss, end, messageOf, useArmed, useSecondsLeft } from "./parts";
 
 /**
- * A website in a browser on this computer asks for a passkey (Settings > Browsers). The core queues each request; this
- * component listens while the switch is on and shows the one in front: a sheet over an open vault, or a note over the lock
- * screen. Nothing is signed or saved until the person chooses here.
+ * A browser on this computer asks for something (Settings > Browsers): a website wants a passkey, or the person pressed the
+ * Hexis button to fill a login. The core queues each request; this component listens while the switch is on and shows the one
+ * in front: a sheet over an open vault, or a note over the lock screen. Nothing is signed, saved or filled until the person
+ * chooses here.
  */
-
-/** A click right after the sheet appears is ignored: a key the person was pressing for something else must not allow a request. */
-const ARM_MS = 700;
 
 const REASON: Record<LoginSuggestion["reasons"][number], string> = {
   account: "Same account",
   site: "Same website",
   name: "Same name",
 };
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : "That did not work. Try again.");
 
 export function BridgeHost() {
   const phase = useStore(app, (s) => s.phase);
@@ -42,109 +39,38 @@ export function BridgeHost() {
   useEffect(() => (listening ? listenForRequests() : undefined), [listening]);
 
   if (!front || !listening) return null;
-  return phase === "ready" ? <RequestSheet key={front.id} request={front} /> : <WaitingNote key={front.id} request={front} />;
-}
-
-// ------------------------------------------------------------------ answering
-
-/** Ends the request the quick way (Cancel, Use another way): nothing here can fail in a way the person could fix. */
-async function end(request: BridgeRequest, action: Extract<BridgeAction, { kind: "decline" | "cancel" }>) {
-  markHandled(request.id);
-  bridge.set((s) => (s.front?.id === request.id ? { ...s, front: null } : s));
-  try {
-    await be().bridgeAnswer(request.id, action);
-  } catch {
-    // the request had ended already: there is nothing left to answer
-  }
+  if (phase !== "ready") return <WaitingNote key={front.id} request={front} />;
+  return front.kind === "fill" ? <FillSheet key={front.id} request={front} /> : <RequestSheet key={front.id} request={front} />;
 }
 
 /** A banner over the lock screen: a website is waiting, and the lock screen is where Hexis opens. */
 function WaitingNote({ request }: { request: BridgeRequest }) {
   const { host } = originParts(request.origin);
+  const fill = request.kind === "fill";
+  const asks = fill ? "Your browser asks for a login for this page." : request.kind === "get" ? "wants to sign you in with a passkey." : "wants to save a passkey.";
   return (
     <div role="status" className="surface-float fixed inset-x-4 top-[calc(0.75rem+var(--safe-top))] z-[80] mx-auto flex max-w-[36rem] flex-wrap items-center gap-x-4 gap-y-3 rounded-xl px-4 py-3">
-      <Fingerprint className="size-5 shrink-0 text-accent-ink" aria-hidden />
+      {fill ? <KeyRound className="size-5 shrink-0 text-accent-ink" aria-hidden /> : <Fingerprint className="size-5 shrink-0 text-accent-ink" aria-hidden />}
       <p className="min-w-0 flex-1 basis-56">
-        <span className="font-semibold break-all">{host}</span> {request.kind === "get" ? "wants to sign you in with a passkey." : "wants to save a passkey."} Unlock Hexis to answer.
+        <span className="font-semibold break-all">{host}</span>{fill ? ": " : " "}{asks} Unlock Hexis to answer.
       </p>
       <div className="flex gap-2">
-        <Button variant="ghost" onClick={() => void end(request, { kind: "decline" })}>Use another way</Button>
+        {!fill && <Button variant="ghost" onClick={() => void end(request, { kind: "decline" })}>Use another way</Button>}
         <Button onClick={() => void end(request, { kind: "cancel" })}>Cancel</Button>
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ the sheet
+// ------------------------------------------------------------------ the passkey sheet
 
-/** One choice in a list: who it is, why it fits, and a mark that it is the one picked. */
-function ChoiceRow({ selected, onSelect, title, avatarTitle, subtitle, note, locked, icon }: {
-  selected: boolean;
-  onSelect: () => void;
-  title: string;
-  /** The login the tile stands for, when the line above it names someone else (the account at the website). */
-  avatarTitle?: string;
-  subtitle?: string | null;
-  note?: string;
-  locked?: boolean;
-  icon?: ReactNode;
-}) {
-  return (
-    <li role="presentation">
-      <button
-        type="button"
-        role="radio"
-        aria-checked={selected}
-        onClick={onSelect}
-        className={`pressable flex w-full items-center gap-3 rounded-lg p-3 text-left shadow-e1 transition-colors ${selected ? "bg-hover ring-2 ring-accent-ink/70" : "bg-pane/70 ring-1 ring-hairline hover:bg-raised"}`}
-      >
-        {icon ?? <Avatar title={avatarTitle ?? title} size={38} />}
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 truncate font-semibold">
-            <span className="truncate">{title}</span>
-            {locked && <KeyRound className="size-4 shrink-0 text-fog" aria-label="Asks for the master password" />}
-          </span>
-          {subtitle && <span className="block truncate text-mist">{subtitle}</span>}
-          {note && <span className="mt-0.5 block text-small text-fog">{note}</span>}
-        </span>
-      </button>
-    </li>
-  );
-}
-
-/** The website is the one thing to check, so it is the title of the request. */
-function Site({ request, lead }: { request: BridgeRequest; lead: string }) {
-  const { host, port, secure, local } = originParts(request.origin);
-  return (
-    <div className="flex flex-col gap-1.5 pt-1">
-      <p className="font-display text-title leading-[1.15] font-medium tracking-[-0.005em] break-all">{host}</p>
-      <p className="text-mist">{lead}</p>
-      {(port || !secure) && (
-        <p className="flex items-center gap-1.5 text-small text-fog">
-          {!secure && <TriangleAlert className="size-4 shrink-0" aria-hidden />}
-          {local ? "A page on this computer, not a website." : request.origin}
-          {local && port ? ` Port ${port}.` : ""}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function useSecondsLeft(request: BridgeRequest): number {
-  const arrivedAt = useStore(bridge, (s) => s.arrivedAt);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return Math.max(0, Math.ceil((request.remainingMs - (now - arrivedAt)) / 1000));
-}
+type PasskeyOptions = Exclude<BridgeOptions, { kind: "fill" }>;
 
 function RequestSheet({ request }: { request: BridgeRequest }) {
   const formId = useId();
-  const [options, setOptions] = useState<BridgeOptions | null>(null);
+  const [options, setOptions] = useState<PasskeyOptions | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [armed, setArmed] = useState(false);
+  const armed = useArmed();
   const [pick, setPick] = useState<string | null>(null); // "<itemId>/<key>" to sign in, an item id or "new" to save
   const [password, setPassword] = useState("");
   const [askPassword, setAskPassword] = useState(false);
@@ -155,16 +81,11 @@ function RequestSheet({ request }: { request: BridgeRequest }) {
   const seconds = useSecondsLeft(request);
 
   useEffect(() => {
-    const t = setTimeout(() => setArmed(true), ARM_MS);
-    return () => clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
     let live = true;
     be()
       .bridgeOptions(request.id)
       .then((o) => {
-        if (!live) return;
+        if (!live || o.kind === "fill") return;
         setOptions(o);
         setPick(firstChoice(o));
       })
@@ -201,8 +122,7 @@ function RequestSheet({ request }: { request: BridgeRequest }) {
     setError(null);
     try {
       await be().bridgeAnswer(request.id, action);
-      markHandled(request.id);
-      bridge.set((s) => (s.front?.id === request.id ? { ...s, front: null } : s));
+      dismiss(request.id);
       const { host } = originParts(request.origin);
       if (action.kind === "create") {
         await refresh().catch(() => undefined);
@@ -281,28 +201,15 @@ function RequestSheet({ request }: { request: BridgeRequest }) {
         )}
 
         {showPassword && (
-          <div key={shake} className={shake > 0 ? "animate-shake" : ""}>
-            <Field
-              label="Master password"
-              error={error}
-              hint={required ? "This website requires it." : itemAsks ? "This login asks for it every time." : "Needed for this."}
-            >
-              {({ id, describedBy, invalid }) => (
-                <TextInput
-                  id={id}
-                  ref={input}
-                  data-autofocus
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  disabled={busy}
-                  invalid={invalid}
-                  aria-describedby={describedBy}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              )}
-            </Field>
-          </div>
+          <PasswordAsk
+            value={password}
+            onChange={setPassword}
+            inputRef={input}
+            error={error}
+            hint={required ? "This website requires it." : itemAsks ? "This login asks for it every time." : "Needed for this."}
+            disabled={busy}
+            shake={shake}
+          />
         )}
         {error && !needsPassword && <p role="alert" className="text-small text-ember">{error}</p>}
 
@@ -319,7 +226,7 @@ function RequestSheet({ request }: { request: BridgeRequest }) {
 }
 
 /** What is picked first: the only passkey, or the first; for a new passkey, a login that is clearly the same account or website. */
-function firstChoice(o: BridgeOptions): string | null {
+function firstChoice(o: PasskeyOptions): string | null {
   if (o.kind === "get") {
     const m = o.matches[0];
     return m ? `${m.itemId}/${m.key}` : null;

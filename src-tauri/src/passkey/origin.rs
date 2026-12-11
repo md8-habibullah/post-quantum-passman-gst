@@ -92,7 +92,7 @@ struct Target {
 }
 
 /// `AA:BB:…` (any case, with or without colons) as 32 bytes.
-fn fingerprint_bytes(text: &str) -> Option<[u8; 32]> {
+pub(crate) fn fingerprint_bytes(text: &str) -> Option<[u8; 32]> {
     let hex: String = text.chars().filter(|c| *c != ':').collect();
     if hex.len() != 64 {
         return None;

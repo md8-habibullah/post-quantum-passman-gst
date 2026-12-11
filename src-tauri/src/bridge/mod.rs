@@ -14,6 +14,8 @@
 //!   merely opened the socket: the most such a program gets is a prompt in the window, naming the website it claims.
 //! * It is **off** until Settings > Browsers switches it on: with it off no socket exists and the extension falls back to
 //!   the browser's own passkey flow.
+//! * **Autofill** (`ai-docs/AUTOFILL.md`) goes the same way, behind a switch of its own: the extension asks for the page's
+//!   sign-in, and a username and password leave only after the person presses Fill in the window.
 
 pub mod wire;
 
@@ -25,6 +27,8 @@ pub mod install;
 #[cfg(unix)]
 pub mod socket;
 
+#[cfg(test)]
+mod fill_tests;
 #[cfg(test)]
 mod tests;
 
@@ -51,7 +55,7 @@ const SEEN_IDS: usize = 512;
 #[serde(rename_all = "camelCase")]
 pub struct View {
     pub id: String,
-    /// `get` (sign in) or `create` (save a new passkey).
+    /// `get` (sign in), `create` (save a new passkey) or `fill` (a username and password).
     pub kind: &'static str,
     /// The page that asked, as the extension says it (`https://example.com`).
     pub origin: String,
@@ -86,6 +90,13 @@ pub enum Action {
         target: Value,
         password: Option<String>,
     },
+    /// Autofill: give the page this sign-in (`slot` 1 is the login's first username and password).
+    #[serde(rename_all = "camelCase")]
+    Fill {
+        item_id: String,
+        slot: u32,
+        password: Option<String>,
+    },
     /// Let the browser use its own passkey flow for this page.
     Decline,
     /// Stop: the page is told the person did not allow it.
@@ -105,6 +116,11 @@ impl std::fmt::Debug for Action {
             Action::Create { target, password } => {
                 write!(f, "Create({target}, password {})", typed(password))
             }
+            Action::Fill {
+                item_id,
+                slot,
+                password,
+            } => write!(f, "Fill({item_id}, {slot}, password {})", typed(password)),
             Action::Decline => f.write_str("Decline"),
             Action::Cancel => f.write_str("Cancel"),
         }
@@ -174,6 +190,8 @@ pub struct Status {
     pub supported: bool,
     /// The switch.
     pub enabled: bool,
+    /// The second switch: the browser button may fill passwords.
+    pub fill: bool,
     /// The socket is open right now.
     pub listening: bool,
     /// Why the socket could not be opened, when the switch is on and it is not open.
@@ -300,6 +318,14 @@ impl Bridge {
         }
     }
 
+    /// The façade operation that lists what a passkey request can use.
+    fn options_op(kind: Kind) -> &'static str {
+        match kind {
+            Kind::Create => "createOptions",
+            _ => "getOptions",
+        }
+    }
+
     fn caller(origin: &str) -> Value {
         json!({"kind": "page", "origin": origin})
     }
@@ -349,6 +375,9 @@ impl Bridge {
         if !self.core.browser_bridge() {
             return wire::answer_fallback(&id, "disabled");
         }
+        if kind == Kind::Fill && !self.core.browser_fill() {
+            return wire::answer_fallback(&id, "fill_off");
+        }
         if self.core.gate().is_closed() {
             return wire::answer_fallback(&id, "app_locked");
         }
@@ -362,11 +391,10 @@ impl Bridge {
         // Look at the request before bothering the person, while the vault is open: a request this page may not make (another
         // website's name, a name many sites share, something that is not a passkey request) goes to the browser's own flow, which
         // reports it in its own words; a sign-in with no passkey here for this website goes there too, with no prompt at all.
-        if !self.locked() {
-            let op = match kind {
-                Kind::Get => "getOptions",
-                Kind::Create => "createOptions",
-            };
+        // A fill is never looked at here: it always waits for the person, so that a program asking on its own cannot even
+        // learn whether a login is saved for a website.
+        if kind != Kind::Fill && !self.locked() {
+            let op = Self::options_op(kind);
             match self.run(
                 op,
                 json!({"request": request, "caller": Self::caller(&origin)}),
@@ -513,12 +541,12 @@ impl Bridge {
         if self.locked() {
             return Err(Failure::new("locked", "Unlock Hexis first."));
         }
-        let op = match kind {
-            Kind::Get => "getOptions",
-            Kind::Create => "createOptions",
-        };
+        if kind == Kind::Fill {
+            let matches = self.core.fill_matches(&origin)?;
+            return Ok(json!({"kind": kind.as_str(), "origin": origin, "matches": matches}));
+        }
         let mut data = match self.run(
-            op,
+            Self::options_op(kind),
             json!({"request": request, "caller": Self::caller(&origin)}),
         ) {
             Ok(d) => d,
@@ -542,6 +570,26 @@ impl Bridge {
         let reply = match action {
             Action::Decline => wire::answer_fallback(id, "declined"),
             Action::Cancel => wire::answer_cancelled(id),
+            Action::Fill {
+                item_id,
+                slot,
+                password,
+            } => {
+                if kind != Kind::Fill {
+                    return Err(Failure::new("invalid_input", "That is not a fill request."));
+                }
+                if !self.core.browser_fill() {
+                    wire::answer_fallback(id, "fill_off")
+                } else {
+                    // any problem stays in the window: the request keeps waiting
+                    let filled = self.core.fill_values(&origin, &item_id, slot, password)?;
+                    wire::answer_filled(
+                        id,
+                        filled.username.as_ref().map(|v| v.as_str()),
+                        filled.password.as_ref().map(|v| v.as_str()),
+                    )
+                }
+            }
             Action::Use {
                 item_id,
                 key,
@@ -592,8 +640,8 @@ impl Bridge {
         }
         let v: Value = serde_json::from_str(request).unwrap_or(Value::Null);
         let wanted = match kind {
-            Kind::Get => &v["userVerification"],
             Kind::Create => &v["authenticatorSelection"]["userVerification"],
+            _ => &v["userVerification"],
         };
         if wanted == "required" {
             return Err(Failure::new(
@@ -681,6 +729,7 @@ impl Bridge {
             });
         Status {
             supported: cfg!(target_os = "linux") && env.is_some(),
+            fill: enabled && self.core.browser_fill(),
             enabled,
             listening,
             error: self.extras().error.clone(),
@@ -719,11 +768,45 @@ impl Bridge {
             self.write_extension();
             self.extras().error = None;
         } else {
+            // filling passwords does not come back by itself when browsers are switched on again
+            self.core.device_set_browser_fill(false)?;
             self.core.device_set_browser_bridge(false)?;
             self.stop();
             self.extras().error = None;
         }
         Ok(self.status())
+    }
+
+    /// The autofill switch. It needs the browsers' switch, and writes the extension again so that it can fill.
+    pub fn set_fill(&self, on: bool) -> Result<Status, Failure> {
+        if on {
+            if !self.core.browser_bridge() {
+                return Err(Failure::new(
+                    "invalid_input",
+                    "Switch on Hexis for browsers first.",
+                ));
+            }
+            self.write_extension();
+        }
+        self.core.device_set_browser_fill(on)?;
+        if !on {
+            self.end_fills();
+        }
+        Ok(self.status())
+    }
+
+    /// Answer every waiting fill with "switched off".
+    fn end_fills(&self) {
+        let ids: Vec<String> = self
+            .guard()
+            .queue
+            .iter()
+            .filter(|p| p.kind == Kind::Fill)
+            .map(|p| p.id.clone())
+            .collect();
+        for id in ids {
+            self.send(&id, wire::answer_fallback(&id, "fill_off"));
+        }
     }
 
     /// Start up with the saved setting: listen when it is on. A problem is kept for the page to show, not raised.
@@ -736,6 +819,8 @@ impl Bridge {
             if let (Some(env), Ok(program)) = (self.env(), install::current_program()) {
                 let _ = install::repair_launcher(&env.data_dir, &program);
             }
+            // a newer Hexis carries a newer extension: the folder the browser loads follows it
+            self.write_extension();
             if let Err(e) = self.start() {
                 self.extras().error = Some(format!(
                     "Hexis could not open its private socket for browsers: {e}"

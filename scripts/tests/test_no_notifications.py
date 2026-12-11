@@ -1,4 +1,5 @@
-"""Tests of scripts/check_no_notifications.py: the passkey provider is the one <service> it lets through.
+"""Tests of scripts/check_no_notifications.py: the passkey provider and the autofill service are the only <service> elements it
+lets through.
 
 Standard library only. Each case writes a small AndroidManifest.xml into a temporary project and runs the real check on it.
 """
@@ -21,6 +22,19 @@ PROVIDER = """
             android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+        </service>
+"""
+
+
+AUTOFILL = """
+        <service
+            android:name="dev.habibullah.hexis.provider.HexisAutofillService"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
             </intent-filter>
         </service>
 """
@@ -53,13 +67,13 @@ class ProviderServiceTests(unittest.TestCase):
         other = PROVIDER.replace("HexisCredentialProviderService", "SyncService")
         found = problems_for(manifest(other))
         self.assertEqual(len(found), 1)
-        self.assertIn("not the Hexis credential provider service", found[0])
+        self.assertIn("not the Hexis credential provider or autofill service", found[0])
 
     def test_a_look_alike_class_name_fails(self):
         for name in ("com.evil.HexisCredentialProviderService", "dev.habibullah.hexis.provider.HexisCredentialProviderService2"):
             lookalike = PROVIDER.replace("dev.habibullah.hexis.provider.HexisCredentialProviderService", name)
             found = problems_for(manifest(lookalike))
-            self.assertTrue(any("not the Hexis credential provider service" in p for p in found), (name, found))
+            self.assertTrue(any("not the Hexis credential provider or autofill service" in p for p in found), (name, found))
 
     def test_a_second_copy_of_the_provider_fails(self):
         found = problems_for(manifest(PROVIDER + PROVIDER))
@@ -98,6 +112,22 @@ class ProviderServiceTests(unittest.TestCase):
             manifest(PROVIDER, '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />')
         )
         self.assertTrue(any("FOREGROUND_SERVICE" in p for p in found), found)
+
+
+class AutofillServiceTests(unittest.TestCase):
+    def test_the_plain_autofill_service_is_allowed_next_to_the_provider(self):
+        self.assertEqual(problems_for(manifest(PROVIDER + AUTOFILL)), [])
+
+    def test_it_is_allowed_only_in_exactly_that_shape(self):
+        for broken, complaint in (
+            (AUTOFILL.replace("BIND_AUTOFILL_SERVICE", "BIND_CREDENTIAL_PROVIDER_SERVICE"), "not guarded by android.permission.BIND_AUTOFILL_SERVICE"),
+            (AUTOFILL.replace('android:enabled="false"', 'android:enabled="false" android:foregroundServiceType="dataSync"'), "foregroundServiceType"),
+            (AUTOFILL.replace("</intent-filter>", '<action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>'), "intent filter must answer to"),
+            (AUTOFILL.replace("HexisAutofillService", "HexisAutofillService2"), "not the Hexis credential provider or autofill service"),
+            (AUTOFILL + AUTOFILL, "2 times"),
+        ):
+            found = problems_for(manifest(broken))
+            self.assertTrue(any(complaint in p for p in found), (complaint, found))
 
 
 if __name__ == "__main__":

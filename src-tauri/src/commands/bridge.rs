@@ -48,6 +48,17 @@ pub async fn bridge_set(state: State<'_, AppState>, on: bool) -> Reply<Status> {
     .await
 }
 
+/// The autofill switch (`ai-docs/AUTOFILL.md`): may the browser button fill passwords?
+#[tauri::command]
+pub async fn bridge_set_fill(state: State<'_, AppState>, on: bool) -> Reply<Status> {
+    let (bridge, core) = (state.bridge().clone(), state.core());
+    blocking(move || {
+        core.require_full()?;
+        bridge.set_fill(on)
+    })
+    .await
+}
+
 /// Tell the chosen browsers (by id) where Hexis is. Writes the small files described in `bridge::install`.
 #[tauri::command]
 pub async fn bridge_register(state: State<'_, AppState>, ids: Vec<String>) -> Reply<Status> {

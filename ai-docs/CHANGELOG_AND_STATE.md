@@ -2,6 +2,40 @@
 
 Update this file after every major milestone. Newest entries first.
 
+## Update (2026-12-11, after the redesign): password report, not released
+
+The first "later" item of `REDESIGN_PLAN.html`. The other two are not started: a recovery key (the owner's decision) and an outside security review.
+
+**Added.** Settings > Password report, also in Ctrl K (D69): weak and repeated passwords, found in the core (`report.rs`), with the new dependency `zxcvbn` 3.1.2. Ask-again logins are checked only with the master password, and a PIN-opened vault gives no report without it.
+
+**Also fixed.** Opening a given Settings page from elsewhere (for example Help from the shortcuts sheet) landed on the first page in development builds.
+
+**Known mismatch.** The strength meter in the editor still uses the app's own simple estimate, so it can call a password "Fair" that the report lists as very common.
+
+**Checked.** `scripts/verify_all.sh` passed: type check, 242 frontend tests, production build, 197 script tests, 30 extension tests, `cargo fmt`, `cargo clippy --all-targets -D warnings`, 1229 Rust tests (3 ignored). 28 browser suites, 27 passing, with the new `real-report` (16 checks, real core, desktop and phone widths). An arm64 debug APK was built.
+
+**Still failing, as before:** the two duplicate-count checks in `import-ui` (preview only; `real-import` passes).
+
+**NOT verified.** The report on a phone or in the real desktop window, and its speed on a vault with hundreds of logins.
+
+## Update (2026-12-11, redesign step 4): autofill, not released
+
+This is the last step of the build order in `REDESIGN_PLAN.html`.
+
+**Added** (the list for users is in `CHANGELOG.md` under Unreleased; the design, rules and limits are `AUTOFILL.md`).
+
+* Autofill in Linux browsers (D67): the toolbar button or Alt+Shift+H, then Fill in the Hexis window. The extension is now "Hexis" 0.2.0 and asks for `activeTab` and `scripting`. Its own switch in Settings > Browsers, off by default.
+* Autofill on Android (D68): an `AutofillService`, "Fill with Hexis", then the login in a native sheet that shares its unlock screens with passkeys (`HexisSheet.kt`). Which boxes and which website is decided in Rust (`provider/screen.rs`). Settings > Autofill, off by default.
+* `check_no_notifications.py` now allows a second `<service>` (autofill) in exactly one shape, and the Android manifest declares `<queries>` for apps with a launcher icon (not a permission).
+
+**Different from the plan.** The plan said that pressing the browser button fills both boxes. It also takes one click on Fill in Hexis, because any program of the same user can open the app's browser socket.
+
+**Checked.** `scripts/verify_all.sh` passed: type check, 242 frontend tests, production build, 197 script tests, 30 extension tests, `cargo fmt`, `cargo clippy --all-targets -D warnings`, 1218 Rust tests (3 ignored). 27 browser suites, 26 passing, including `real-fill` 28, `real-bridge` 61, `real-bridge-firefox` 18 (with a real fill), `run` 93, `bridge-ui` 47 and `real-multi-s3` 25. An arm64 debug APK was built; in its merged manifest both services are off, both sheets are not exported and the permissions are unchanged. Settings > Autofill was looked at in headless Chromium at phone and desktop widths.
+
+**Still failing, as before:** the two duplicate-count checks in `import-ui` (preview only; `real-import` passes).
+
+**NOT verified.** Android: nothing on a phone or emulator, so not whether the suggestion appears, what each browser really sends, whether the boxes get filled, the sheet's screens (passkey ones included, since their unlock code moved), or an app checked against a real website. No release (R8) APK was built with this change. Linux: no real desktop window (including whether Hyprland lets Hexis come to the front), Brave, Chrome, Edge, Vivaldi, real websites, the Alt+Shift+H shortcut, a signed Firefox add-on or a store build.
+
 ## Update (2026-12-11, redesign step 3): security and data, not released
 
 **Added** (the list for users is in `CHANGELOG.md` under Unreleased).

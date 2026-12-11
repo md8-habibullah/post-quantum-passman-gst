@@ -218,11 +218,14 @@ class ManifestTests(Base):
         self.apply()
         text = self.manifest.read_text(encoding="utf-8")
         after = parse(self.manifest)
-        # the passkey provider's service and sheet are added on purpose: ProviderTests checks them
-        added = [e for e in after.find("application") if e.get(A + "name") in (apm.PROVIDER_SERVICE, apm.PROVIDER_ACTIVITY)]
-        self.assertEqual(len(added), 2)
+        # the services and sheets of passkeys and autofill, and the <queries> entry, are added on purpose: ProviderTests checks them
+        ours = (apm.PROVIDER_SERVICE, apm.PROVIDER_ACTIVITY, apm.AUTOFILL_SERVICE, apm.AUTOFILL_ACTIVITY)
+        added = [e for e in after.find("application") if e.get(A + "name") in ours]
+        self.assertEqual(len(added), 4)
         for e in added:
             after.find("application").remove(e)
+        for queries in after.findall("queries"):
+            after.remove(queries)
         self.assertTrue(text.startswith('<?xml version="1.0" encoding="utf-8" ?>\n<manifest'), text[:80])
         self.assertTrue(text.endswith("</manifest>\n"))
         self.assertIn('xmlns:android="http://schemas.android.com/apk/res/android"', text)
@@ -285,10 +288,13 @@ class ManifestTests(Base):
                 self.assertNotIn("android.permission", p.read_text(encoding="utf-8"), p)
                 self.assertNotIn("POST_NOTIFICATIONS", p.read_text(encoding="utf-8"), p)
                 self.assertNotIn("FOREGROUND_SERVICE", p.read_text(encoding="utf-8"), p)
-        # the only service is the passkey provider, which only the platform may bind (a permission the app does not hold)
+        # the only services are passkeys and autofill, which only the platform may bind (permissions the app does not hold)
         services = parse(self.manifest).find("application").findall("service")
-        self.assertEqual([e.get(A + "name") for e in services], [apm.PROVIDER_SERVICE])
-        self.assertEqual(services[0].get(A + "permission"), "android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE")
+        self.assertEqual(
+            [(e.get(A + "name"), e.get(A + "permission")) for e in services],
+            [(apm.PROVIDER_SERVICE, "android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"),
+             (apm.AUTOFILL_SERVICE, "android.permission.BIND_AUTOFILL_SERVICE")],
+        )
 
     def test_the_new_elements_are_indented_like_the_rest(self):
         self.apply()
@@ -662,12 +668,13 @@ class ProviderTests(Base):
         self.apply()
         used = set()
         for name in apm.PROVIDER_KOTLIN:
-            used |= set(re.findall(r"R\.string\.(hexis_passkey_\w+)", (REPO / "scripts/android" / name).read_text(encoding="utf-8")))
+            used |= set(re.findall(r"R\.string\.(hexis_\w+)", (REPO / "scripts/android" / name).read_text(encoding="utf-8")))
         strings = ET.parse(self.res / "values" / "hexis_provider_strings.xml").getroot()
         defined = {e.get("name"): e.text for e in strings}
         self.assertEqual(used, set(defined), "a string a Kotlin file uses is missing, or one nobody uses is still defined")
         self.assertEqual(len(defined), len(apm.PROVIDER_STRINGS), "duplicate string ids")
-        for name in ("hexis_passkey_sign_in_title", "hexis_passkey_save_title", "hexis_passkey_save_for"):
+        for name in ("hexis_passkey_sign_in_title", "hexis_passkey_save_title", "hexis_passkey_save_for",
+                     "hexis_fill_on_site", "hexis_fill_in_app", "hexis_fill_saved_for"):
             self.assertIn("%1$s", defined[name], name)
 
     def test_the_provider_description_offers_passkeys_and_nothing_else(self):
@@ -677,6 +684,53 @@ class ProviderTests(Base):
         self.assertEqual([c.get("name") for c in root.iter("capability")], ["androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL"])
         theme = ET.parse(self.res / "values" / "hexis_provider_themes.xml").getroot()
         self.assertEqual(theme.find("style").get("name"), "Theme.Hexis.PasskeySheet")
+
+    def test_the_autofill_service_is_off_and_only_the_system_may_bind_it(self):
+        self.apply()
+        application = parse(self.manifest).find("application")
+        svc = next(e for e in application.findall("service") if e.get(A + "name") == apm.AUTOFILL_SERVICE)
+        self.assertEqual(svc.get(A + "enabled"), "false", "off until Settings > Autofill switches it on")
+        self.assertEqual(svc.get(A + "exported"), "true")
+        self.assertEqual(svc.get(A + "permission"), "android.permission.BIND_AUTOFILL_SERVICE")
+        self.assertEqual(svc.get(A + "label"), "@string/app_label_original", "the system lists the real name, not a disguise")
+        actions = [a.get(A + "name") for f in svc.findall("intent-filter") for a in f.findall("action")]
+        self.assertEqual(actions, ["android.service.autofill.AutofillService"])
+        meta = svc.find("meta-data")
+        self.assertEqual((meta.get(A + "name"), meta.get(A + "resource")), ("android.autofill", "@xml/hexis_autofill_service"))
+        # no compatibility mode: browsers are read through the autofill framework only
+        described = ET.parse(self.res / "xml" / "hexis_autofill_service.xml").getroot()
+        self.assertEqual((described.tag, len(described), described.attrib), ("autofill-service", 0, {}))
+        sheet = next(e for e in application.findall("activity") if e.get(A + "name") == apm.AUTOFILL_ACTIVITY)
+        self.assertEqual(sheet.get(A + "exported"), "false")
+        self.assertEqual(sheet.findall("intent-filter"), [])
+        self.assertEqual(sheet.get(A + "excludeFromRecents"), "true")
+        plugin = self.kt("ProviderPlugin.kt").read_text(encoding="utf-8")
+        self.assertIn(f'"{apm.AUTOFILL_SERVICE}"', plugin)
+
+    def test_apps_with_an_icon_are_visible_once_and_no_more_is_asked(self):
+        self.apply()
+        self.apply()
+        root = parse(self.manifest)
+        queries = root.findall("queries")
+        self.assertEqual(len(queries), 1)
+        intents = queries[0].findall("intent")
+        self.assertEqual(len(intents), 1)
+        self.assertEqual(
+            [(e.tag, e.get(A + "name")) for e in intents[0]],
+            [("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")],
+        )
+        self.assertNotIn("QUERY_ALL_PACKAGES", self.manifest.read_text(encoding="utf-8"))
+
+    def test_a_screen_is_described_and_filled_only_through_the_core(self):
+        # the rules live in src-tauri/src/provider/screen.rs: the Kotlin side must not choose boxes or logins itself
+        service = (REPO / "scripts/android/HexisAutofillService.kt").read_text(encoding="utf-8")
+        sheet = (REPO / "scripts/android/AutofillActivity.kt").read_text(encoding="utf-8")
+        self.assertIn('Bridge.call(this, "autofillLook"', service)
+        for op in ("autofillList", "autofillFill"):
+            self.assertIn(f'Bridge.call(this, "{op}"', sheet)
+            self.assertNotIn(op, service, "the vault is not read before the person taps the suggestion")
+        self.assertNotIn("AutofillValue", service, "the service never holds a value")
+        self.assertNotIn("SaveInfo", service.split("package ", 1)[1], "nothing typed is saved")
 
     def test_the_browser_allowlist_is_the_repositorys_own_snapshot(self):
         self.apply()

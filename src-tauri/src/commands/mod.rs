@@ -10,6 +10,7 @@
 //! trashed items expose only id, title and deletion time.
 
 use crate::crypto;
+use crate::report::PasswordReport;
 use crate::storage::session::passkeys::{ScanChoice, ScanReply};
 use crate::storage::{
     AppCore, BackupTargetInput, BackupTargetView, BackupTestResult, BeginEdit, ExportedFile,
@@ -25,6 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::State;
 
+pub mod autofill_service;
 pub mod bridge;
 pub mod device;
 pub mod disguise;
@@ -580,6 +582,14 @@ pub async fn item_reveal(
 }
 
 #[tauri::command]
+pub async fn password_report(
+    state: State<'_, AppState>,
+    password: Option<String>,
+) -> CmdResult<PasswordReport> {
+    run(&state, move |c| c.password_report(password)).await
+}
+
+#[tauri::command]
 pub async fn item_begin_edit(
     state: State<'_, AppState>,
     id: String,
@@ -923,6 +933,7 @@ pub fn invoke_handler<R: tauri::Runtime>(
         prefs_set_generator,
         item_get,
         item_reveal,
+        password_report,
         item_begin_edit,
         item_create,
         item_update,
@@ -983,6 +994,7 @@ pub fn invoke_handler<R: tauri::Runtime>(
         bridge::bridge_register,
         bridge::bridge_unregister,
         bridge::bridge_wait,
+        bridge::bridge_set_fill,
         bridge::bridge_options,
         bridge::bridge_answer,
         disguise::disguise_get,
@@ -1011,6 +1023,9 @@ pub fn invoke_handler<R: tauri::Runtime>(
         passkey_provider::passkey_provider_status,
         passkey_provider::passkey_provider_set,
         passkey_provider::passkey_provider_open_settings,
+        autofill_service::autofill_service_status,
+        autofill_service::autofill_service_set,
+        autofill_service::autofill_service_open_settings,
         importer::import_pick,
         importer::import_pick_keyfile,
         importer::inspect_csv_headers,
