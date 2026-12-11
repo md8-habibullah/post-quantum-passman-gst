@@ -45,9 +45,14 @@ pub struct ProfileInfo {
     /// This account has a quick-unlock PIN (`storage/quick.rs`). Absent from the JSON when it has none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_pin: bool,
-    /// Its vault is still open in memory, locked behind the PIN: the PIN opens it right now.
+    /// The PIN opens this account right now: its vault is still open in memory behind the PIN, or it was closed and
+    /// the PIN-wrapped key kept on this device opens it (`pin_start`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resumable: bool,
+    /// The PIN also opens this account after Hexis was closed (a PIN-wrapped key and its device secret exist). Absent
+    /// from the JSON when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pin_start: bool,
     /// The account's picture as a `data:` address. Absent from the JSON when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
@@ -59,6 +64,9 @@ pub struct ProfileList {
     pub profiles: Vec<ProfileInfo>,
     pub selected_id: Option<String>,
     pub last_used_id: Option<String>,
+    /// This device has a system key store, so a PIN can also open an account after Hexis was closed. Absent when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pin_start_supported: bool,
 }
 
 // ------------------------------------------------------------------ display names
@@ -134,6 +142,7 @@ impl Entry {
             demo: false,
             has_pin: self.pin.is_some(),
             resumable: false,
+            pin_start: false,
             picture: None,
         }
     }
@@ -347,6 +356,7 @@ impl Registry {
             profiles,
             selected_id: selected.map(str::to_string),
             last_used_id,
+            pin_start_supported: false,
         }
     }
 

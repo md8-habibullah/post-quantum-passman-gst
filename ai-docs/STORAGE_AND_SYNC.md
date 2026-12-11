@@ -227,6 +227,10 @@ Code: `storage/profiles.rs` (registry and display names), `storage/files.rs` (at
 
 Further deviations: the `ProfileList` / `VaultStatus.profile` shapes, the error codes `profile_name_taken` and `unsupported_file`, and everything else in `IPC_CONTRACT.md` §5 are as written there. Where behaviour is stricter or more specific than the contract, it is listed in `IPC_CONTRACT.md` §5.3.
 
+### The PIN's saved key (2026-12-12, D70) [impl]
+
+`vaults/<id>/pin-start.json` (up to 8 KB) holds the vault key sealed under the account PIN and a device secret, the Argon2id salt and cost, the count of wrong tries and the time before which the next try is refused. It is **device-local state like `profiles.json`**: it is not an object of the backup layout (§2), is never queued, uploaded, pulled or reconciled, is not part of `vault_export_file`, account export or clone, and is not listed in `.bak`/journal handling. The erase scanner knows the name (and its `.tmp`) so it is wiped with the vault. The device secret is **not in any file**: it lives in the system key store under (application = hexis, kind = pin-start, profile = id). Restoring a backup onto another device gives that device no saved key, so its PIN starts as a PIN with no cold start until it is set again there. The file is written with the same atomic write as the other files, and the count is written **before** each PIN try.
+
 ## 10. Phase 4a: backup targets, single-writer replication, restore [impl]
 
 Code: `src-tauri/src/storage/backup/` (`types`, `remote`, `s3`, `webdav`, `folder`, `dbops`, `probe`, `replicator`, `vault_ext`, `restore`, and since R3a `pull` and `pull_apply`), wired through `session.rs`, `app.rs` and `commands/mod.rs`. Wire shapes and per-command behaviour: `IPC_CONTRACT.md` §6 and §6.1. This section is the storage side.
@@ -468,7 +472,7 @@ The `.meta` object is an addition so a restore can learn names and owners withou
 **`device.json`** (data folder, owner-only 0600, atomic replace; read at start, never an error: a missing, unreadable, oversized (over 4 KiB) or damaged file is the defaults). Plaintext JSON:
 
 ```json
-{"timeZone": "Asia/Dhaka", "setupDone": true, "timeCheck": true, "theme": "system", "clipboardClear": 30, "passkeyAppCheck": true, "browserBridge": false, "demoProfile": "<uuid>"}
+{"timeZone": "Asia/Dhaka", "setupDone": true, "timeCheck": true, "theme": "system", "clipboardClear": 30, "passkeyAppCheck": true, "browserBridge": false, "settingsFrozen": true, "demoProfile": "<uuid>"}
 ```
 
 * `timeZone`: the IANA name from the first page, only used to *show* UTC times and to read times the person types. Absent until chosen.
@@ -478,6 +482,7 @@ The `.meta` object is an addition so a restore can learn names and owners withou
 * `clipboardClear`: seconds a copied secret stays on the clipboard, 15, 30 (default) or 60. Added 2026-11-25; before that it was web view storage and is not carried over.
 * `passkeyAppCheck`: whether the passkey provider may fetch a website's list of allowed apps (`https://<site>/.well-known/assetlinks.json`) to answer a native app (D47). On by default; off means apps get no passkey and the provider makes no request. A browser is not affected. Added 2026-11-25; an older build ignores the key, and a file without it reads as on.
 * `browserBridge`: Linux desktop only. Whether browsers on this computer may ask Hexis for passkeys through the Hexis extension (D52). Off by default; on opens the private socket at start. Never synced, like every device setting. Added 2026-11-25; an older build ignores the key, and a file without it reads as off.
+* `settingsFrozen`: Settings are frozen (D71, `ARCHITECTURE.md` §5.3). Absent when false. Not secret, and not a defence against someone who can edit files. The erase clears it, so a wiped device never starts frozen with no account to unfreeze it.
 * `demoProfile`: the id of the demo vault while one exists. It stays inside the core; `DeviceInfo` (what the screen reads) has no such field.
 
 It leaks a place name, a colour preference, a few switches and a random id; no name, item or key. **It survives the erase on purpose** (D30): the wipe only knows its fixed list of files, and `forget_demo_if_any` clears just the demo id. A reset therefore opens straight into a fresh demo vault with no zone page.

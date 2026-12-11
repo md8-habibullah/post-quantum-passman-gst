@@ -7,12 +7,13 @@ import { Button, IconButton } from "../ui/Button";
 import { Segmented, Switch } from "../ui/Inputs";
 import { PasswordText } from "./FieldRows";
 
-const TOGGLES: { key: keyof Pick<GenOptions, "lower" | "upper" | "digits" | "symbols" | "avoidAmbiguous">; label: string }[] = [
-  { key: "lower", label: "Lowercase letters" },
-  { key: "upper", label: "Uppercase letters" },
+/** `label` is the switch's name; `short` is what shows beside it (two to a row), `hint` a small line under it. `wide` takes a whole row. */
+const TOGGLES: { key: keyof Pick<GenOptions, "lower" | "upper" | "digits" | "symbols" | "avoidAmbiguous">; label: string; short?: string; hint?: string; wide?: boolean }[] = [
+  { key: "lower", label: "Lowercase letters", short: "Lowercase" },
+  { key: "upper", label: "Uppercase letters", short: "Uppercase" },
   { key: "digits", label: "Numbers" },
   { key: "symbols", label: "Symbols" },
-  { key: "avoidAmbiguous", label: "Avoid look-alike characters (0 O 1 l I)" },
+  { key: "avoidAmbiguous", label: "Avoid look-alike characters (0 O 1 l I)", short: "Avoid look-alike characters", hint: "0 O 1 l I", wide: true },
 ];
 
 /**
@@ -20,7 +21,7 @@ const TOGGLES: { key: keyof Pick<GenOptions, "lower" | "upper" | "digits" | "sym
  * The settings are the vault's: every place that shows the generator starts from what was chosen last (password or word
  * passphrase and its choices), and a change is remembered in the vault and synced with it.
  */
-export function PasswordGenerator({ onUse, actionLabel = "Use this password", onClose, onRoll }: { onUse: (pw: string) => void; actionLabel?: string; onClose?: () => void; /** Told every password as it is made, for a box that should hold it at once. */ onRoll?: (pw: string) => void }) {
+export function PasswordGenerator({ onUse, actionLabel = "Use this password", onClose, onRoll, plain = false }: { onUse: (pw: string) => void; actionLabel?: string; onClose?: () => void; /** Told every password as it is made, for a box that should hold it at once. */ onRoll?: (pw: string) => void; /** On a phone, no card around it: it already is the whole screen. */ plain?: boolean }) {
   const remembered = useStore(app, (s) => s.generator);
   // With every character type switched off there is nothing to generate and nothing worth remembering: it is only shown.
   const [unusable, setUnusable] = useState<GenOptions | null>(null);
@@ -61,15 +62,15 @@ export function PasswordGenerator({ onUse, actionLabel = "Use this password", on
   const slider = phrase.on
     ? { label: "Words", value: phrase.words, min: PHRASE_MIN, max: PHRASE_MAX, set: (words: number) => changePhrase({ words }) }
     : { label: "Length", value: opts.length, min: GEN_LENGTH_MIN, max: GEN_LENGTH_MAX, set: (length: number) => change({ length }) };
-  const toggles = phrase.on
+  const toggles: { label: string; short?: string; hint?: string; wide?: boolean; checked: boolean; set: (v: boolean) => void }[] = phrase.on
     ? [
-        { label: "Capital first letters", checked: phrase.capitalize, set: (v: boolean) => changePhrase({ capitalize: v }) },
-        { label: "Add a number", checked: phrase.number, set: (v: boolean) => changePhrase({ number: v }) },
+        { label: "Capital first letters", short: "Capitalize", checked: phrase.capitalize, set: (v) => changePhrase({ capitalize: v }) },
+        { label: "Add a number", checked: phrase.number, set: (v) => changePhrase({ number: v }) },
       ]
-    : TOGGLES.map((t) => ({ label: t.label, checked: opts[t.key], set: (v: boolean) => change({ [t.key]: v }) }));
+    : TOGGLES.map((t) => ({ label: t.label, short: t.short, hint: t.hint, wide: t.wide, checked: opts[t.key], set: (v: boolean) => change({ [t.key]: v }) }));
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg bg-pane/80 p-4 shadow-e1">
+    <div className={`flex flex-col gap-3 rounded-lg bg-pane/80 p-3 shadow-e1 min-[720px]:p-4 ${plain ? "max-[719px]:bg-transparent max-[719px]:p-0 max-[719px]:shadow-none" : ""}`}>
       {onClose && (
         <div className="-mb-1 flex items-center justify-between gap-3">
           <p className="font-medium text-mist">Password generator</p>
@@ -78,22 +79,17 @@ export function PasswordGenerator({ onUse, actionLabel = "Use this password", on
           </button>
         </div>
       )}
-      <div className="self-start">
-        <Segmented label="What to generate" value={phrase.on ? "phrase" : "password"} onChange={(v) => changePhrase({ on: v === "phrase" })} options={[{ value: "password", label: "Password" }, { value: "phrase", label: "Passphrase" }]} />
-      </div>
-      <div className="flex items-start gap-2">
-        <div className="min-h-[3rem] min-w-0 flex-1 rounded-sm bg-raised px-3 py-2.5 shadow-e1" aria-live="polite">
+      <Segmented block label="What to generate" value={phrase.on ? "phrase" : "password"} onChange={(v) => changePhrase({ on: v === "phrase" })} options={[{ value: "password", label: "Password" }, { value: "phrase", label: "Passphrase" }]} />
+      <div className="flex items-start gap-1.5">
+        <div className="min-h-11 min-w-0 flex-1 rounded-sm bg-raised px-3 py-2 shadow-e1" aria-live="polite">
           {error ? <span className="text-ember">{error}</span> : <PasswordText value={value} />}
         </div>
         <IconButton label="Generate another" onClick={() => roll(opts)}>
           <RefreshCw className="size-4" />
         </IconButton>
       </div>
-      <div>
-        <label htmlFor="gen-length" className="flex items-baseline justify-between font-medium text-mist">
-          {slider.label}
-          <span className="font-mono text-frost tabular-nums">{slider.value}</span>
-        </label>
+      <div className="flex items-center gap-3">
+        <label htmlFor="gen-length" className="shrink-0 font-medium text-mist">{slider.label}</label>
         <input
           id="gen-length"
           type="range"
@@ -101,8 +97,9 @@ export function PasswordGenerator({ onUse, actionLabel = "Use this password", on
           max={slider.max}
           value={slider.value}
           onChange={(e) => slider.set(Number(e.target.value))}
-          className="mt-2 h-6 w-full accent-[var(--color-accent-ink)] pointer-coarse:h-9"
+          className="h-6 min-w-0 flex-1 accent-[var(--color-accent-ink)] pointer-coarse:h-8"
         />
+        <span className="w-7 shrink-0 text-right font-mono text-frost tabular-nums">{slider.value}</span>
       </div>
       {phrase.on && (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -110,10 +107,13 @@ export function PasswordGenerator({ onUse, actionLabel = "Use this password", on
           <Segmented label="Between words" value={phrase.separator} onChange={(separator) => changePhrase({ separator })} options={SEPARATORS.map((s) => ({ value: s, label: s === " " ? "Space" : s }))} />
         </div>
       )}
-      <ul className="flex flex-col gap-1">
+      <ul className="grid grid-cols-2 gap-x-5">
         {toggles.map((t) => (
-          <li key={t.label} className="flex min-h-9 items-center justify-between gap-4 pointer-coarse:min-h-12">
-            <span>{t.label}</span>
+          <li key={t.label} className={`flex min-h-10 items-center justify-between gap-3 pointer-coarse:min-h-11 ${t.wide ? "col-span-2" : ""}`}>
+            <span className="min-w-0">
+              {t.short ?? t.label}
+              {t.hint && <span className="block font-mono text-small leading-4 text-fog">{t.hint}</span>}
+            </span>
             <Switch label={t.label} checked={t.checked} onChange={t.set} />
           </li>
         ))}

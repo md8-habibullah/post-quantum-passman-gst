@@ -64,7 +64,9 @@ function Picker({ onAdd }: { onAdd: () => void }) {
           </li>
         ))}
       </ul>
-      <Button block icon={<Plus className="size-4" />} onClick={onAdd} className="min-h-11">Add account</Button>
+      {device?.settingsFrozen
+        ? <p className="text-center text-small text-fog">Settings are frozen, so no account can be added. Unfreeze them from the account menu first.</p>
+        : <Button block icon={<Plus className="size-4" />} onClick={onAdd} className="min-h-11">Add account</Button>}
     </div>
   );
 }
@@ -72,6 +74,8 @@ function Picker({ onAdd }: { onAdd: () => void }) {
 function UnlockForm({ busyExternal, onUnlocked }: { busyExternal: boolean; onUnlocked: () => void }) {
   const profile = useStore(app, (s) => s.profile);
   const profileCount = useStore(app, (s) => s.profiles.length);
+  // With Settings frozen no account can be added, so a single account has nothing to switch to.
+  const canSwitch = useStore(app, (s) => s.profiles.length > 1 || s.device?.settingsFrozen !== true);
   const [password, setPassword] = useState("");
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,16 +107,18 @@ function UnlockForm({ busyExternal, onUnlocked }: { busyExternal: boolean; onUnl
     }
   }
 
-  const another = (
+  const another = !pinAvailable && !canSwitch ? null : (
     <div className="mt-4 flex flex-col items-center gap-1 border-t border-hairline pt-3">
       {pinAvailable && (
         <Button variant="ghost" icon={<KeyRound className="size-4" />} onClick={() => { setMaster(!master); setNotice(null); }}>
           {master ? "Use the PIN instead" : "Use the master password instead"}
         </Button>
       )}
-      <Button variant="ghost" icon={<UsersRound className="size-4" />} onClick={() => void showPicker()}>
-        {profileCount > 1 ? `Not ${profile?.displayName ?? "you"}? Choose another account` : "Add or switch account"}
-      </Button>
+      {canSwitch && (
+        <Button variant="ghost" icon={<UsersRound className="size-4" />} onClick={() => void showPicker()}>
+          {profileCount > 1 ? `Not ${profile?.displayName ?? "you"}? Choose another account` : "Add or switch account"}
+        </Button>
+      )}
     </div>
   );
 

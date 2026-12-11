@@ -171,7 +171,9 @@ Exactly 128 bytes: `mlkem_seed[64] ‖ x25519_secret[32] ‖ vrk_commit[32]`, wh
 
 **change_password(bundle, old, new, new_params)** → new bundle: open keyring with old password; new salt; new `PK'`; re-seal the **same** keyring contents with keyring `version+1`. `wrappedRootKey` and `publicKeys` are unchanged, so no vault data is re-encrypted.
 
-**Not implemented yet [plan]:** VRK rotation, recovery key recipient, quick-unlock blob (Phase 3: `wrapKey = HKDF(Argon2id(PIN, salt) ‖ keystoreSecret)` sealing the VRK, with attempt limiting outside the crypto layer).
+**Not implemented yet [plan]:** VRK rotation, recovery key recipient.
+
+**pin_wrap (D70, `crypto/pin_wrap.rs`) [impl 2026-12-12]:** seals the existing VaultRootKey so an account PIN can open it after a restart. `pin_key = Argon2id(NFKC(PIN), salt32, gate params)`; `KEK = HKDF-SHA512(salt = device_secret(32), ikm = pin_key, info = "passman/v1\0pin-wrap\0" ‖ profile_id ‖ 0x00 ‖ binding)`, `binding = SHA-256("passman/v1\0pin-binding\0" ‖ wrappedRootKey envelope)`; the VRK bytes are sealed with XChaCha20-Poly1305 (24-byte random nonce) under the object id `_pinwrap`. Any wrong input (PIN, device secret, profile, binding, a flipped bit) gives `KeyMismatch`, indistinguishable from each other. The file (`PinWrapped`, `deny_unknown_fields`, 4 KB cap, format 1) holds the salt, the KDF parameters and the envelope; never the PIN, `pin_key`, the device secret or the VRK in clear. The device secret is random per account and exists only in the device's key store. Attempt limiting is outside the crypto layer (`storage/app/pin_start_api.rs`). The wrap adds no new key: the VRK it opens is the one the master password opens, so a master password change does not touch it.
 
 ## 11. TOTP [impl]
 

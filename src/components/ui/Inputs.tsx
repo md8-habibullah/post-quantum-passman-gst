@@ -2,7 +2,7 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type Selec
 import { motion } from "motion/react";
 
 const base =
-  "w-full rounded-sm border bg-raised px-3 text-frost shadow-e1 outline-none transition-colors placeholder:text-fog hover:border-mist focus:border-accent-ink focus:bg-hover/60 min-h-10 pointer-coarse:min-h-12 pointer-coarse:text-base";
+  "w-full rounded-sm border bg-raised px-3 text-frost shadow-e1 outline-none transition-colors placeholder:text-fog hover:border-mist focus:border-accent-ink focus:bg-hover/60 min-h-10 pointer-coarse:min-h-11 pointer-coarse:text-base";
 
 interface FieldProps {
   label: string;
@@ -97,16 +97,18 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 
 /** Segmented control with a gliding thumb (shared layout animation). */
 export function Segmented<T extends string | number>({
-  value, onChange, options, label,
+  value, onChange, options, label, block = false,
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: string }[];
   label: string;
+  /** Fill the row, every option the same width. */
+  block?: boolean;
 }) {
   const group = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="relative inline-flex rounded-sm border border-edge bg-raised p-0.5 shadow-e1">
+    <div role="radiogroup" aria-label={label} className={`relative rounded-sm border border-edge bg-raised p-0.5 shadow-e1 ${block ? "flex w-full" : "inline-flex"}`}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -116,7 +118,7 @@ export function Segmented<T extends string | number>({
             role="radio"
             aria-checked={on}
             onClick={() => onChange(o.value)}
-            className={`relative z-10 min-h-8 rounded-[6px] px-3.5 font-medium transition-colors pointer-coarse:min-h-11 ${on ? "text-frost" : "text-mist hover:text-frost"}`}
+            className={`relative z-10 min-h-8 rounded-[6px] px-3.5 font-medium transition-colors pointer-coarse:min-h-10 ${block ? "flex-1" : ""} ${on ? "text-frost" : "text-mist hover:text-frost"}`}
           >
             {on && <motion.span layoutId={`seg-${group}`} className="absolute inset-0 -z-10 rounded-[6px] bg-hover" transition={{ duration: 0.12, ease: [0.2, 0.8, 0.2, 1] }} />}
             {o.label}

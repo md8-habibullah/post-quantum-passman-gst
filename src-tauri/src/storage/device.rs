@@ -14,6 +14,8 @@
 //! * `sidebarWidth`, `listWidth`: pixels the person dragged the open sidebar and the item list to. Absent: the usual width.
 //! * `sidebarOpen`: the sidebar shows names (`true`) or only icons (`false`). Absent until the person presses the button:
 //!   the screen then decides from the width of the window.
+//! * `settingsFrozen`: Settings are frozen (D71): everything keeps working as configured, nothing in Settings can be changed
+//!   until the master password unfreezes it. A device-wide switch; the erase clears it.
 //! * `browserBridge`: browsers on this computer may ask Hexis for passkeys through the Hexis extension (Linux desktop, default off).
 //! * `passkeyAppCheck`: may Hexis ask an app's website, once, whether that app is allowed to use the website's passkeys
 //!   (Android's passkey provider; `ai-docs/PASSKEYS.md`)? On by default. Off, no request leaves the phone and apps get no passkeys.
@@ -117,6 +119,13 @@ pub struct DeviceSettings {
     /// Linux desktop: the browser button may fill saved passwords (`ai-docs/AUTOFILL.md`). Off until switched on.
     #[serde(default)]
     pub browser_fill: bool,
+    /// Settings are frozen (`storage/freeze.rs`). Off until someone freezes them.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub settings_frozen: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 fn yes() -> bool {
@@ -142,6 +151,7 @@ impl Default for DeviceSettings {
             passkey_app_check: true,
             browser_bridge: false,
             browser_fill: false,
+            settings_frozen: false,
         }
     }
 }
@@ -176,6 +186,8 @@ pub struct DeviceInfo {
     pub browser_bridge: bool,
     /// Whether a folder can be chosen as a backup here (not on Android).
     pub folder_backups: bool,
+    /// Settings are frozen: they keep working as set, and nothing in them can be changed until the master password unfreezes them.
+    pub settings_frozen: bool,
 }
 
 impl From<&DeviceSettings> for DeviceInfo {
@@ -196,6 +208,7 @@ impl From<&DeviceSettings> for DeviceInfo {
             passkey_app_check: s.passkey_app_check,
             browser_bridge: s.browser_bridge,
             folder_backups: cfg!(not(target_os = "android")),
+            settings_frozen: s.settings_frozen,
         }
     }
 }
@@ -340,6 +353,7 @@ mod tests {
             passkey_app_check: false,
             browser_bridge: true,
             browser_fill: true,
+            settings_frozen: true,
         };
         store(dir.path(), &s).unwrap();
         assert_eq!(load(dir.path()), s);

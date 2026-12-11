@@ -25,7 +25,7 @@ Decisions:
 
 ### Two stages, never mixed
 * **Stage 1 (optional, Settings toggle):** unlocks only the app shell and shows the account/vault list. It holds no key and unlocks no secret. **Stage 2:** opening any vault, or re-opening after the inactivity timer, **always** needs the full master password. Keys live only in RAM and are `zeroize`d when the vault locks or the app closes or backgrounds.
-* **Nothing wraps or caches the `VaultRootKey`** in the Android Keystore or a Linux keyring. This removes the earlier preview-only "quick unlock PIN / biometric for the vault" path from the UI and from `IPC_CONTRACT.md`. A fingerprint can only pass Stage 1.
+* **Nothing wraps or caches the `VaultRootKey`** in the Android Keystore or a Linux keyring, **except** the account PIN of D70 (2026-12-12: sealed under the PIN and a device secret held in the key store, limited vault, rate limited; `ARCHITECTURE.md` §5.2). This removes the earlier preview-only "quick unlock PIN / biometric for the vault" path from the UI and from `IPC_CONTRACT.md`. A fingerprint can only pass Stage 1.
 * Inactivity lock timer: configurable (1, 5, 15 or 30 minutes; there is no "never"), enforced in Rust, not in the webview.
 
 ### Credentials (Argon2id hashes only, never plaintext)

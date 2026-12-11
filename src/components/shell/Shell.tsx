@@ -135,7 +135,7 @@ export function Shell() {
             <motion.div
               key="detail-page"
               data-compact-detail
-              className="absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-pane pt-[var(--safe-top)]"
+              className="absolute inset-0 z-20 bg-pane"
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}

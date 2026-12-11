@@ -189,10 +189,14 @@ impl VaultRootKey {
         )
     }
 
-    /// Raw key access for wrapping (quick unlock, Phase 3). Crate-private on purpose.
-    #[allow(dead_code)]
+    /// Raw key access, for wrapping it under a PIN and a device secret (`pin_wrap.rs`). Crate-private on purpose.
     pub(crate) fn secret(&self) -> &SecretKey32 {
         &self.0
+    }
+
+    /// A key that was just opened from a PIN wrap (`pin_wrap::unwrap`). Crate-private on purpose.
+    pub(crate) fn from_secret(secret: SecretKey32) -> Self {
+        Self(secret)
     }
 }
 

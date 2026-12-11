@@ -4,7 +4,7 @@ Single source of truth for the boundary in `ARCHITECTURE.md` §4. The React UI (
 
 Conventions: JSON over Tauri IPC; **camelCase** on the wire (`#[serde(rename_all = "camelCase")]`); JS passes camelCase arguments (Tauri maps them to snake_case Rust parameters); timestamps are UTC milliseconds; ids are lowercase UUIDv4. Every error is `{ "code": string, "message": string }` (the message is safe to show; it never contains secrets).
 
-Error codes: `locked` · `no_vault` · `vault_exists` · `wrong_password` · `not_found` · `in_trash` · `not_in_trash` · `version_conflict` · `invalid_input` · `confirmation_mismatch` · `token_invalid` · `storage` · `crypto` · `profile_name_taken` · `unsupported_file` · `passkey_unsupported` · `passkey_excluded` · `network` · `remote`.
+Error codes: `locked` · `no_vault` · `vault_exists` · `wrong_password` · `not_found` · `in_trash` · `not_in_trash` · `version_conflict` · `invalid_input` · `confirmation_mismatch` · `token_invalid` · `storage` · `crypto` · `profile_name_taken` · `unsupported_file` · `passkey_unsupported` · `passkey_excluded` · `network` · `remote` · `frozen` (D71: Settings are frozen).
 The passkey provider (§14) also answers `app_locked` and `app_check_off`, which only it uses.
 
 ## 1. Re-prompt rule (enforced in Rust)
@@ -142,7 +142,7 @@ Light validation only (never blocks legitimate data): `card.number` digits, spac
 | `vault_create` | – | – | **removed** in this revision: vaults are created through `profile_create` (§5.1) |
 | `vault_unlock` | `password` | `void` | `wrong_password` / `no_vault`; builds the in-memory index |
 | `vault_lock` | – | `void` | the Lock button. An account **without** a PIN: drops the VaultRootKey, index and edit tokens (zeroized). An account **with** a PIN (§5.4): the vault stays open in memory, out of reach (every command answers `locked`), and its PIN shows it again; read `vault_status().resumable` to see which |
-| `vault_lock_all` | – | `void` | "Log out": every open vault is wiped, those waiting behind a PIN too; the saved accounts stay (§5.4) |
+| `vault_lock_all` | – | `void` | "Log out": every open vault is wiped, those waiting behind a PIN too, and every PIN's saved key and device secret is deleted (§5.4); the saved accounts stay |
 | `vault_unlock_pin` | `pin` | `void` | the selected account's PIN, while its vault waits behind it. `wrong_pin` (message: "That PIN is not right. Tries left: n."), `pin_locked` (the 5th wrong one wiped the vault), `locked` (nothing waits any more: use the master password). The vault is then **limited** (§5.4) |
 | `vault_elevate` | `password` | `void` | the master password, typed in a limited vault: it stops being limited until the next lock. `wrong_password`; `locked` |
 | `account_pin_set` | `password`, `pin` | `ProfileInfo` | gives the selected, unlocked account a PIN or changes it (4 to 64 characters, `invalid_input` otherwise); the master password is verified (`wrong_password`) |
@@ -187,7 +187,8 @@ Each **profile** is a separate vault with its own master password, key bundle an
 interface ProfileInfo { id: string; displayName: string; createdAt: number; lastUsedAt: number | null;
   demo?: boolean;                      // the built-in vault
   hasPin?: boolean;                    // the account has a PIN (§5.4); absent when false
-  resumable?: boolean;                 // its vault is open in memory behind the PIN right now; absent when false
+  pinStart?: boolean;                  // the PIN also opens it after Hexis was closed (saved key on this device); absent when false
+  resumable?: boolean;                 // the PIN opens it right now: open in memory behind it, or from its saved key; absent when false
   picture?: string }                   // `data:image/png;base64,…`, absent when the account has none
 interface ProfileList { profiles: ProfileInfo[]; selectedId: string | null; lastUsedId: string | null }
 interface VaultStatus {                // extended: describes the *selected* profile
@@ -226,6 +227,7 @@ interface VaultStatus {                // extended: describes the *selected* pro
 * **Wipe.** A parked vault is wiped with every other open one by the inactivity timer, leaving the app too long, `gate_close`, `vault_lock_all`, exit, `profile_remove`, `account_pin_remove` and the app reset; and by the fifth wrong PIN in a row (`pin_locked`). The count of wrong PINs restarts only after a right PIN or when a shown vault is parked; Lock, or choosing the same account again, while it is already parked does **not** restart it (a regression test pins this: it was the one way to get unlimited tries).
 * **Storage.** The PIN is an Argon2id hash in the account's entry in `profiles.json` (`pin`), so the wipe that removes the registry removes it. No command returns it. No other file holds it (a test scans the data folder for the PIN text).
 * **Error codes added:** `wrong_pin`, `pin_locked`, `master_required`. Messages are fixed sentences; the typed PIN is never echoed.
+* **A PIN after a restart (2026-12-12, D70; rules in `ARCHITECTURE.md` §5.2).** When the device has a key store, `account_pin_set` also saves the PIN-sealed vault key and a device secret. Then `ProfileInfo.pinStart` is true, `ProfileInfo.resumable` is true for every account the PIN can open now (parked in memory **or** from its saved key), `ProfileList.pinStartSupported` says the device has a key store, and `vault_status` of a closed account with a saved key answers `unlocked:false, resumable:true`. `vault_unlock_pin` then opens the account from nothing (limited, as above). New codes: `pin_wait` (message "Wait 30 seconds before the next try. Tries left: 2."; the try was refused or not counted, the screen counts down), `pin_unavailable` (no key store answer, or the saved key or secret is gone; the saved key is deleted; use the master password). `pin_locked` now also deletes the saved key and the device secret. `vault_lock_all` ("Log out") deletes every saved PIN key and secret; `vault_lock` and the timers do not. `account_pin_remove`, `profile_remove` and the app reset delete them too. A device without a key store never sets `pinStart`, and a PIN there works only while the vault is open in memory, as in D45.
 * The gate's allow-list does not include any of the new commands: with the app lock closed they answer `locked`, like every vault command.
 
 ### 5.2 Archive and clone
@@ -506,7 +508,7 @@ Shapes are exactly those of `src/backend/types.ts` / `tauri.ts` (camelCase argum
 
 | Command | Arguments | Result | Notes |
 |---|---|---|---|
-| `device_get` | none | `DeviceInfo` | `{timeZone: string \| null, setupDone: boolean, timeCheck: boolean, theme: "system" \| "light" \| "dark", clipboardClear: 15 \| 30 \| 60, openInSearch: boolean, listSort: ListSort}` (the last two are 0.4.0, §13). `timeZone` is `null` until the first page is answered. `theme` is what Settings > Theme chose (default `system`: follow the device); `clipboardClear` is how many seconds a copied secret stays on the clipboard (default 30). Never carries the demo vault's id. **Allowed while the gate is closed** (the gate screen writes times in the zone and is drawn in the chosen theme). |
+| `device_get` | none | `DeviceInfo` | `{timeZone: string \| null, setupDone: boolean, timeCheck: boolean, theme: "system" \| "light" \| "dark", clipboardClear: 15 \| 30 \| 60, openInSearch: boolean, listSort: ListSort, settingsFrozen: boolean}` (`listSort` and `openInSearch` are 0.4.0, §13; `settingsFrozen` is D71 and is always present, false by default). `timeZone` is `null` until the first page is answered. `theme` is what Settings > Theme chose (default `system`: follow the device); `clipboardClear` is how many seconds a copied secret stays on the clipboard (default 30). Never carries the demo vault's id. **Allowed while the gate is closed** (the gate screen writes times in the zone and is drawn in the chosen theme). |
 | `device_set_time_zone` | `{ zone: string }` | `DeviceInfo` | An IANA name such as `Asia/Dhaka`. The core checks the **shape** only (1 to 64 characters, letters, digits, `_ + - /`, no empty, dotted or leading-dash part); `invalid_input` otherwise. The webview's own time library decides whether the name is a real zone before it sends it. |
 | `device_finish_setup` | none | `DeviceInfo` | The first-run welcome was seen: `setupDone` becomes `true`. |
 | `device_set_time_check` | `{ on: boolean }` | `DeviceInfo` | Switches the online time check. Off, the core makes no request at all. On, a check starts in the background. |
@@ -525,7 +527,7 @@ Shapes are exactly those of `src/backend/types.ts` / `tauri.ts` (camelCase argum
 
 **Clipboard (D63).** `clipboard_copy` `{ text: string, secret: boolean }` → `void`. Puts `text` on the system clipboard from the core. With `secret` it is marked for clipboard history and cleared after `clipboardClear` seconds, when the app closes and when the device is erased, if the clipboard still holds it. `storage` when the clipboard cannot be used or the text is over 1 MiB. Closed while the gate is closed. There is no command that reads the clipboard.
 
-`device_set_time_zone`, `device_finish_setup`, `device_set_time_check`, `device_set_theme`, `device_set_clipboard_clear`, `device_set_open_in_search`, `device_set_list_sort`, `device_set_sidebar_open`, `device_set_list_headings`, `device_set_pane_widths`, `demo_spawn` and `demo_open` are **closed** while the gate is closed (deny by default, D19). Only `device_get` is open: the lock screens read the theme from it.
+`settings_freeze`, `settings_unfreeze`, `device_set_time_zone`, `device_finish_setup`, `device_set_time_check`, `device_set_theme`, `device_set_clipboard_clear`, `device_set_open_in_search`, `device_set_list_sort`, `device_set_sidebar_open`, `device_set_list_headings`, `device_set_pane_widths`, `demo_spawn` and `demo_open` are **closed** while the gate is closed (deny by default, D19). Only `device_get` is open: the lock screens read the theme from it.
 
 Changes to earlier shapes:
 
@@ -647,3 +649,14 @@ Settings > Autofill (Android) uses three commands:
 
 `import_preview` / `import_commit` read `login.fido2Credentials` of a Bitwarden JSON file (ECDSA P-256 only; others are skipped with a warning naming the site); `ImportPreview` counts a passkey-only record as a login.
 `export_plain` writes `fido2Credentials` into Bitwarden JSON (master password, as before); CSV skips passkeys and says so in `warnings`. Details: `PASSKEYS.md` §7.
+
+## Freeze settings (D71, 2026-12-12)
+
+Rules in `ARCHITECTURE.md` §5.3. One device-wide switch, `DeviceInfo.settingsFrozen`.
+
+| Command | Args | Returns | Notes |
+|---|---|---|---|
+| `settings_freeze` | none | `DeviceInfo` | One tap, no password. Needs one of the person's own accounts open (not the demo vault: `invalid_input`; a locked vault: `locked`). Freezing twice is fine. Closed while the gate is closed. |
+| `settings_unfreeze` | `password` | `DeviceInfo` | The master password of the open account: `wrong_password` otherwise, `invalid_input` for an empty one. Works from a vault opened with the PIN (the password is in the call). Not on the demo vault. Closed while the gate is closed. |
+
+**`frozen`.** While frozen, these commands answer `frozen` ("Settings are frozen. Unfreeze them with your master password first.") **before** they look at their arguments, so nothing is half done: `vault_change_password`, `account_pin_set`, `account_pin_remove`, `profile_create`, `profile_rename`, `profile_set_picture`, `profile_remove`, `profile_import_file`, `profile_restore_from_backup`, `backup_add`, `backup_update`, `backup_remove`, `backup_set_master`, `device_set_time_zone`, `device_set_time_check`, `device_set_theme`, `device_set_clipboard_clear`, `device_set_open_in_search`, `device_set_passkey_app_check`, `device_set_site_icons`, `bridge_set`, `bridge_register`, `bridge_unregister`, `bridge_set_fill`, `disguise_set`, `gate_configure`, `app_settings_set`, `passkey_provider_set`, `autofill_service_set`. The list is `storage/freeze.rs::PROTECTED`. Everything else answers as usual: items, folders, trash, history, the generator, copy, `backup_run` and the other sync commands, Lock, Log out, Switch account, `device_set_list_sort`, `device_set_sidebar_open`, `device_set_list_headings`, `device_set_pane_widths`, and `app_reset` / `app_prepare_uninstall` (the way out when a passcode is forgotten). A frozen device with no account clears the flag at the first protected command.

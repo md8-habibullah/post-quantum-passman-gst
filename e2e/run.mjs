@@ -94,6 +94,8 @@ const clipboard = async () => (await (await fetch(`http://127.0.0.1:${PORT}/e2e/
 /** Import and Export are links on Settings > Backup and files. */
 const dataPage = async (p, name) => { await settingsPage(p, "Backup and files"); await p.click("section[aria-label='Backup and files'] button", name); };
 const menu = (p, label) => p.click("[role=menuitem]", label);
+/** The account menu from the top bar: the other accounts and Add account sit behind its folded "Switch account" row. */
+const openAccounts = async (p) => { await p.click('button[aria-label^="Account:"]'); await p.click('[role=dialog] button[aria-controls="menu-accounts"]'); await waitText(p, "Add account"); };
 const noDialog = (p, timeout = 12000) => p.waitFor(`!document.querySelector('[role=dialog]')`, { timeout, label: "dialog closed" });
 async function reprompt(p, password) { await waitText(p, "Confirm it is you"); await p.typeLabel("Master password", password); await p.press("Enter"); await waitGone(p, "Confirm it is you"); }
 /** The demo vault a first start opens is removed through Settings > Accounts, so the later steps see only the accounts they make. */
@@ -418,7 +420,7 @@ step("lock, wrong password, unlock", async (p) => {
 });
 
 step("second account: unique names, isolation, switching", async (p) => {
-  await p.click("button", "Switch account"); await waitText(p, "Each account is its own vault");
+  await openAccounts(p);
   await p.click("[role=dialog] button", "Add account");
   await waitText(p, "Add an account");
   await btn(p, "Create a new vault");
@@ -434,7 +436,7 @@ step("second account: unique names, isolation, switching", async (p) => {
   check("new account starts empty (no items from Marlowe)", !(await has(p, "GitHub")));
   check("account chip shows the new account", (await p.text()).includes("Atlas Registry"));
   // switch back
-  await p.click("button", "Switch account"); await waitText(p, "Accounts");
+  await openAccounts(p);
   await p.click("[role=dialog] button", MAR);
   await waitText(p, "Master password");
   await unlockUi(p, ATL_PW);
@@ -470,7 +472,7 @@ step("export vault file, add it as an account, open it", async (p) => {
   await waitText(p, "Saved to");
   check("export file written", existsSync(`${FILES}/export.hexis`) && statSync(`${FILES}/export.hexis`).size > 4096);
   await picker(`${FILES}/export.hexis`, null);
-  await p.click("button", "Switch account");
+  await openAccounts(p);
   await p.click("[role=dialog] button", "Add account");
   await waitText(p, "Add an account");
   await waitText(p, "Open a vault file");

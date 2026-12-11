@@ -69,12 +69,11 @@ export const ITEM_FILTERS: ReadonlySet<Filter> = new Set<Filter>(["all", "logins
 /** Full-width views without a list/detail split. */
 export const WIDE_VIEWS: ReadonlySet<Filter> = new Set<Filter>(["codes", "files", "generator", "import", "export", "backup", "settings"]);
 
-/** The four tabs of the compact bottom navigation. Everything else is reached from these. */
+/** The three tabs of the compact bottom navigation. Settings, help and the rest are reached from the account menu at the top right. */
 export const TABS: { filter: Filter; label: string; icon: LucideIcon; owns: ReadonlySet<Filter> }[] = [
   { filter: "all", label: "Vault", icon: Vault, owns: new Set<Filter>([...ITEM_FILTERS, "trash"]) },
   { filter: "codes", label: "Codes", icon: Timer, owns: new Set<Filter>(["codes"]) },
   { filter: "generator", label: "Generator", icon: Wand2, owns: new Set<Filter>(["generator"]) },
-  { filter: "settings", label: "Settings", icon: Settings, owns: new Set<Filter>(["settings", "files", "import", "export", "backup"]) },
 ];
 
 /** Type chips in the list pane (compact and medium layouts), then the two special lists at the end. */

@@ -277,6 +277,11 @@ impl Vault {
 
     // ------------------------------------------------------------------ vault-level
 
+    /// The root key, only so the session layer can wrap it under a PIN (`pin_start.rs`).
+    pub(in crate::storage) fn root_key(&self) -> &VaultRootKey {
+        &self.root
+    }
+
     pub fn bundle(&self) -> &VaultKeyBundle {
         &self.bundle
     }

@@ -57,6 +57,8 @@ export interface AppState {
   device: DeviceInfo | null;
   /** Every account on this device, most recently used first. */
   profiles: ProfileInfo[];
+  /** This device has a system key store, so a PIN can also open an account after Hexis was closed. */
+  pinStartSupported: boolean;
   /** The account whose password is being asked for, or whose vault is open. */
   profile: ProfileInfo | null;
   items: ItemSummary[];
@@ -100,6 +102,7 @@ export const app = createStore<AppState>({
   gate: null,
   device: null,
   profiles: [],
+  pinStartSupported: false,
   profile: null,
   items: [],
   trash: [],
@@ -151,13 +154,13 @@ const EMPTY_VAULT: Partial<AppState> = {
 async function settle(status: VaultStatus): Promise<void> {
   const list = await be().listProfiles();
   if (list.profiles.length === 0) {
-    patch({ profiles: [], profile: null });
+    patch({ profiles: [], profile: null, pinStartSupported: list.pinStartSupported === true });
     await spawnDemo();
     return;
   }
   const profile = status.profile ?? list.profiles.find((p) => p.id === list.selectedId) ?? null;
   const phase: Phase = status.unlocked && profile ? "ready" : profile ? "locked" : "picker";
-  patch({ profiles: list.profiles, profile, phase });
+  patch({ profiles: list.profiles, profile, phase, pinStartSupported: list.pinStartSupported === true });
 }
 
 /** The first page: no time zone is known yet, so nothing else is shown until one is chosen. */
@@ -205,7 +208,7 @@ export async function refreshDevice(): Promise<void> {
 export async function refreshProfiles(): Promise<void> {
   const list = await be().listProfiles();
   const current = app.get().profile;
-  patch({ profiles: list.profiles, profile: current ? (list.profiles.find((p) => p.id === current.id) ?? null) : null });
+  patch({ profiles: list.profiles, profile: current ? (list.profiles.find((p) => p.id === current.id) ?? null) : null, pinStartSupported: list.pinStartSupported === true });
 }
 
 export async function refresh(): Promise<void> {
@@ -674,6 +677,28 @@ export async function setPasskeyAppCheck(on: boolean): Promise<void> {
     if (before) patch({ device: before });
     pushToast({ kind: "error", text: e instanceof Error ? e.message : "The setting could not be saved." });
   }
+}
+
+/**
+ * Freeze Settings: one tap, no password. Everything keeps working as set; nothing in Settings can be changed until the master
+ * password unfreezes it (`ai-docs/ARCHITECTURE.md` D71). Resolves `true` when it is frozen.
+ */
+export async function freezeSettings(): Promise<boolean> {
+  try {
+    adoptDevice(await be().settingsFreeze());
+    pushToast({ kind: "success", text: "Settings are frozen." });
+    return true;
+  } catch (e) {
+    pushToast({ kind: "error", text: e instanceof Error ? e.message : "Settings could not be frozen." });
+    return false;
+  }
+}
+
+/** Unfreeze with the master password. A wrong one throws `wrong_password` (the re-prompt sheet shows it and stays open). */
+export async function unfreezeSettings(password: string): Promise<boolean> {
+  adoptDevice(await be().settingsUnfreeze(password));
+  pushToast({ kind: "success", text: "Settings are unfrozen." });
+  return true;
 }
 
 /** The order the item list starts in. The core keeps the choice; the list follows it at once. */

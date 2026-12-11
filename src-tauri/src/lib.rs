@@ -22,6 +22,10 @@ pub mod gate;
 pub mod hardening;
 pub mod icons;
 pub mod importer;
+#[cfg(target_os = "android")]
+pub mod keystore_android;
+#[cfg(target_os = "linux")]
+pub mod keystore_linux;
 pub mod passkey;
 pub mod provider;
 pub mod report;
@@ -66,6 +70,10 @@ pub fn run() {
     // started by the system and talks to the core through `provider::jni`, not through this plugin.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(commands::passkey_provider::android_plugin());
+    // Android only (UNVERIFIED): the device secret behind an account PIN is kept in the Android Keystore
+    // (`scripts/android/KeystorePlugin.kt`, `keystore_android.rs`).
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(keystore_android::init());
     // Android only: copying with the "sensitive" mark goes through `scripts/android/ClipboardPlugin.kt`.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(clipboard::android::init());
@@ -102,6 +110,17 @@ pub fn run() {
             state
                 .core()
                 .set_clipboard(std::sync::Arc::new(clipboard::DesktopClipboard::default()));
+            // The secret behind an account PIN (D70) lives in the desktop's Secret Service. Without one the PIN works only while the app stays open.
+            #[cfg(target_os = "linux")]
+            state
+                .core()
+                .set_keystore(std::sync::Arc::new(keystore_linux::SecretServiceKeystore));
+            #[cfg(target_os = "android")]
+            state
+                .core()
+                .set_keystore(std::sync::Arc::new(keystore_android::PhoneKeystore(
+                    app.handle().clone(),
+                )));
             #[cfg(target_os = "android")]
             state
                 .core()

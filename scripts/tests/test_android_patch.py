@@ -511,6 +511,21 @@ class KotlinTests(Base):
         for needle in ('"dev.habibullah.hexis.clipboard"', '"ClipboardPlugin"', '"put"', '"clearIfHolds"'):
             self.assertIn(needle, rust)
 
+    def test_the_key_store_plugin_is_written_where_the_core_looks_for_it(self):
+        self.apply()
+        kt = self.project / "app" / "src" / "main" / "java" / "dev" / "habibullah" / "hexis" / "keystore" / "KeystorePlugin.kt"
+        src = kt.read_text(encoding="utf-8")
+        for needle in ("package dev.habibullah.hexis.keystore", "class KeystorePlugin(", "fun available(invoke: Invoke)",
+                       "fun store(invoke: Invoke)", "fun load(invoke: Invoke)", "fun remove(invoke: Invoke)",
+                       "setUnlockedDeviceRequired(true)", "AndroidKeyStore", "AES/GCM/NoPadding"):
+            self.assertIn(needle, src)
+        # the key is not exportable and no fingerprint is asked for: the PIN is the person's part
+        self.assertNotIn("setUserAuthenticationRequired(true)", src)
+        self.assertEqual(src.count("{"), src.count("}"))
+        rust = (REPO / "src-tauri" / "src" / "keystore_android.rs").read_text(encoding="utf-8")
+        for needle in ('"dev.habibullah.hexis.keystore"', '"KeystorePlugin"', '"available"', '"store"', '"load"', '"remove"'):
+            self.assertIn(needle, rust)
+
     def test_the_package_comes_from_the_namespace_or_the_override(self):
         shutil.rmtree(self.project)
         self.project = make_project(self.root, namespace="com.example.notes")

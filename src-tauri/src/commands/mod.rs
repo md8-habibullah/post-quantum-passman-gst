@@ -484,7 +484,7 @@ pub async fn vault_lock(state: State<'_, AppState>) -> CmdResult<()> {
 #[tauri::command]
 pub async fn vault_lock_all(state: State<'_, AppState>) -> CmdResult<()> {
     run(&state, |c| {
-        c.lock();
+        c.log_out();
         Ok(())
     })
     .await
@@ -972,6 +972,8 @@ pub fn invoke_handler<R: tauri::Runtime>(
         sync_reconnect,
         open_url,
         device::device_get,
+        device::settings_freeze,
+        device::settings_unfreeze,
         device::device_set_time_zone,
         device::device_finish_setup,
         device::device_set_time_check,

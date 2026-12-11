@@ -9,6 +9,15 @@ Where the project stands, what is verified and what is not: [`ai-docs/CHANGELOG_
 
 ## [Unreleased]
 
+### Added
+
+* **Freeze settings.** One tap in the account menu freezes Settings: everything you set up keeps working (your vault, sync, autofill, passkeys, the locks), and nothing can be changed until you unfreeze. Unfreezing needs your master password, not the PIN. While frozen, Settings show one page instead of the list, "Add account" waits, and the core refuses every setting change itself, so a script gets the same answer as a screen. A lock, a log out or a restart does not unfreeze it. The demo vault cannot freeze or unfreeze. Erasing the device is still possible and clears it.
+* **A PIN can now open your account when Hexis starts.** If an account has a PIN and your device has a secure key store (the system keyring on Linux, the Android Keystore on a phone), the lock screen asks for the PIN first, also after Hexis was closed or the lock timer ran out, and when you switch to that account. **Use the master password instead** is always there. A vault opened with the PIN stays limited: secrets, exports and backup settings still ask for the master password. Your vault key is kept locked under the PIN **and** a secret that lives only in the key store, in a file that stays on this device (never in a backup, an export or sync). After the third wrong PIN you wait 30 seconds, then 2 minutes; the fifth wrong PIN deletes that key and only the master password opens the account. **Log out**, removing the PIN or the account, or erasing the device delete it too. Without a key store a PIN works only while Hexis stays open, as before. A PIN is a weaker door than your master password (see `PRIVACY.md`): whoever can use your unlocked computer can read the key store, and the limit on tries is kept by Hexis, not by hardware. The Android part has not been run on a phone.
+
+### Changed
+
+* The bottom bar on a phone has three tabs (Vault, Codes, Generator). Settings, Lock now, Switch account and Log out are in the account menu at the top right, in the order people reach for them. Only the page scrolls; the top and bottom bars stay. The generator, Settings and the vault list header are more compact.
+
 ## [1.1.0] - 2026-12-11
 
 Hexis 1.1.0: autofill in Linux browsers and on Android, a password report, backups to Nextcloud (WebDAV) or a folder, website icons and a calmer look. Passkeys on Android, which never worked in 0.5.0 and 1.0.0, work now.

@@ -1,6 +1,6 @@
 // DEV-ONLY deep links for design review and screenshots. Active only with the in-memory preview backend
 // in a development browser; the whole module is dropped from production builds (see App.tsx).
-import { PREVIEW_PASSWORD, gate, seedPreview, simulateBridgeRequest, simulateOtherDeviceEdit, simulatePasskeySaved } from "../backend/mock";
+import { PREVIEW_PASSWORD, gate, seedPinStart, seedPreview, simulateBridgeRequest, simulateOtherDeviceEdit, simulatePasskeySaved } from "../backend/mock";
 import { app, be, enterApp, refresh, refreshDevice, refreshGate, refreshProfiles, select, selectProfile, setFilter, setTheme, showPicker, syncAfterCoreLock, unlock, visibleList, type Filter } from "./app";
 import { setBrand } from "./brand";
 import { reprompt } from "../components/reprompt/Reprompt";
@@ -8,9 +8,10 @@ import { openEditor, openNewItem, openScanner, setSettingsPage, type SettingsPag
 import type { BridgeVerification, ItemType, Theme } from "../backend";
 
 /** ?theme=light|dark|system (works with every screen)  &removed=1 (the last screen of "Remove Hexis from this device")
- *  ?vault=unlocked|locked|picker|gate  &gate=pin|password|grid (credential 24680, 2468x / abcd / 12589)  &panic=1  &disguise=<preset id>  &lower=1
+ *  ?vault=unlocked|locked|pin|picker|gate  &gate=pin|password|grid (credential 24680, 2468x / abcd / 12589)  &panic=1  &disguise=<preset id>  &lower=1
  *    &page=<settings page: security|report|list|applock|autofill|passkeys|browsers|accounts|time|theme|appearance|data|help|about>
- *    &account=<name>  &filter=trash|codes|settings|…  &open=<n>  &sheet=new|edit|reprompt|scan  &type=<item type>  &otherdevice=1 (the open item gets a copy from another device)  &passkey=1 (the open item gets two passkeys)
+ *    (&pinstart=1 on an unlocked vault gives its account that PIN; ?vault=pin: a closed app whose account has a PIN, 1234, that opens it from the saved key; &pinwait=1 makes the 3rd and 4th wrong PIN wait)
+ *    &frozen=1 (Settings frozen)  &account=<name>  &filter=trash|codes|settings|…  &open=<n>  &sheet=new|edit|reprompt|scan  &type=<item type>  &otherdevice=1 (the open item gets a copy from another device)  &passkey=1 (the open item gets two passkeys)
  *    &bridge=get|create (a website in a browser asks for a passkey; switches the browser bridge on)  &verify=required|preferred  &site=<https origin> */
 export async function devBootstrap(): Promise<void> {
   if (be().kind !== "preview") return;
@@ -36,14 +37,24 @@ export async function devBootstrap(): Promise<void> {
   const wanted = q.get("account");
   const pick = app.get().profiles.find((p) => p.displayName === wanted) ?? app.get().profiles[0];
   if (!pick) return;
+  if (mode === "pin") {
+    await selectProfile(pick.id);
+    seedPinStart();
+    await refreshProfiles();
+    await selectProfile(pick.id);
+    return;
+  }
   await selectProfile(pick.id);
   if (mode === "locked") {
     // a request that waits behind the lock screen: open the vault, switch the bridge on and queue it, then lock again
     if (q.get("bridge")) { await unlock(PREVIEW_PASSWORD); await startBridgeDemo(q); await selectProfile(pick.id); }
     return;
   }
+  if (q.get("pinstart") === "1") seedPinStart(); // an unlocked vault whose account has the PIN that also opens it after a restart
   await unlock(PREVIEW_PASSWORD);
   enterApp();
+  await refreshProfiles();
+  if (q.get("frozen") === "1") { await be().settingsFreeze(); await refreshDevice(); } // Settings frozen (D71)
   const filter = q.get("filter") as Filter | null;
   if (filter) setFilter(filter);
   const page = q.get("page");

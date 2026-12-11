@@ -15,6 +15,21 @@ pub async fn device_get(state: State<'_, AppState>) -> CmdResult<DeviceInfo> {
     run(&state, |c| Ok(c.device_get())).await
 }
 
+/// Freeze Settings: they keep working as set, and nothing in them can be changed until they are unfrozen. One tap, no password.
+#[tauri::command]
+pub async fn settings_freeze(state: State<'_, AppState>) -> CmdResult<DeviceInfo> {
+    run(&state, |c| c.settings_freeze()).await
+}
+
+/// Unfreeze Settings. Needs the master password of the open account (`wrong_password` otherwise).
+#[tauri::command]
+pub async fn settings_unfreeze(
+    state: State<'_, AppState>,
+    password: String,
+) -> CmdResult<DeviceInfo> {
+    run(&state, move |c| c.settings_unfreeze(password)).await
+}
+
 #[tauri::command]
 pub async fn device_set_time_zone(
     state: State<'_, AppState>,

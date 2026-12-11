@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
-import { Cloud, CloudUpload, Crown, KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Cloud, CloudUpload, Crown, KeyRound, Pencil, Plus, RefreshCw, Snowflake, Trash2 } from "lucide-react";
 import { BackendError, type BackupTargetInput, type BackupTargetView } from "../../backend";
 import { copyText } from "../../lib/clipboard";
 import { relativeTime } from "../../lib/format";
+import { useLayout } from "../../lib/layout";
 import { app, be, pushToast, syncAfterCoreLock } from "../../state/app";
 import { backups, refreshBackups, rowState, setBackups, summarize, type RowState } from "../../state/backup";
 import { useStore } from "../../state/store";
 import { reprompt, withMaster } from "../reprompt/Reprompt";
-import { PageBody, PageHeader } from "../shell/PageHeader";
+import { Page } from "../shell/Page";
 import type { MenuEntry } from "../ui/ActionMenu";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { MoreMenu } from "../ui/MoreMenu";
 import { Sheet } from "../ui/Sheet";
 import { useBrandName } from "../../state/brand";
@@ -34,7 +35,7 @@ function where(t: BackupTargetView): string {
   return [...place, t.prefix.replace(/\/$/, "")].filter(Boolean).join(" / ");
 }
 
-function Row({ t, onEdit, onRemove, busy, onRun }: { t: BackupTargetView; onEdit: () => void; onRemove: () => void; busy: boolean; onRun: () => void }) {
+function Row({ t, onEdit, onRemove, busy, onRun, frozen }: { t: BackupTargetView; onEdit: () => void; onRemove: () => void; busy: boolean; onRun: () => void; frozen: boolean }) {
   const h = t.health;
   const state = busy ? "backing" : rowState(h);
   const secretName = t.kind === "webdav" ? "password" : "secret key";
@@ -58,13 +59,13 @@ function Row({ t, onEdit, onRemove, busy, onRun }: { t: BackupTargetView; onEdit
     catch (e) { pushToast({ kind: "error", text: e instanceof Error ? e.message : "Could not change the master backup." }); }
   }
   // A backup that works needs no button. One that is failing gets "Try again"; everything else sits behind "more".
-  const more: MenuEntry[] = [
-    ...(t.enabled ? [{ id: "run", label: "Back up now", icon: RefreshCw, run: onRun }] : []),
-    { id: "edit", label: "Edit", icon: Pencil, run: onEdit },
-    ...(t.master ? [] : [{ id: "master", label: "Make master", icon: Crown, run: makeMaster }]),
-    ...(t.hasSecret ? [{ id: "secret", label: `Copy ${secretName}`, icon: KeyRound, run: copySecret }] : []),
-    { id: "remove", label: "Remove", icon: Trash2, run: onRemove, tone: "danger", group: true },
-  ];
+  const more: MenuEntry[] = [];
+  if (t.enabled) more.push({ id: "run", label: "Back up now", icon: RefreshCw, run: onRun });
+  // Frozen Settings (D71): backups keep running, but a target cannot be changed, made master or removed until unfrozen.
+  if (!frozen) more.push({ id: "edit", label: "Edit", icon: Pencil, run: onEdit });
+  if (!frozen && !t.master) more.push({ id: "master", label: "Make master", icon: Crown, run: makeMaster });
+  if (t.hasSecret) more.push({ id: "secret", label: `Copy ${secretName}`, icon: KeyRound, run: copySecret });
+  if (!frozen) more.push({ id: "remove", label: "Remove", icon: Trash2, run: onRemove, tone: "danger", group: true });
   return (
     <li className="flex flex-col gap-3 border-b border-hairline px-4 py-4 last:border-b-0">
       <div className="flex items-start gap-3">
@@ -101,11 +102,13 @@ export function BackupView() {
   const targets = useStore(backups, (s) => s.targets);
   const old = useStore(app, (s) => s.backupOld);
   const folders = useStore(app, (s) => s.device?.folderBackups !== false);
+  const frozen = useStore(app, (s) => s.device?.settingsFrozen === true);
   const [accepting, setAccepting] = useState(false);
   const [sheet, setSheet] = useState<{ kind: "add" } | { kind: "edit"; t: BackupTargetView } | { kind: "remove"; t: BackupTargetView } | null>(null);
   const [running, setRunning] = useState<string | "all" | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const summary = summarize(targets);
+  const compact = useLayout() === "compact";
 
   useEffect(() => {
     let alive = true;
@@ -165,13 +168,21 @@ export function BackupView() {
   }
 
   return (
-    <PageBody>
-      <PageHeader
-        title="Backup"
-        back
-        subtitle="Your vault is encrypted before anything leaves this device. Backups store only that encrypted data, in places you control."
-        actions={<Button variant="key" icon={<Plus className="size-4" />} onClick={() => setSheet({ kind: "add" })}>Add backup</Button>}
-      />
+    <Page
+      title="Backup"
+      back
+      subtitle="Your vault is encrypted before anything leaves this device. Backups store only that encrypted data, in places you control."
+      actions={frozen ? undefined : compact
+        ? <IconButton label="Add backup" size="bar" tone="key" onClick={() => setSheet({ kind: "add" })}><Plus className="size-5" /></IconButton>
+        : <Button variant="key" icon={<Plus className="size-4" />} onClick={() => setSheet({ kind: "add" })}>Add backup</Button>}
+    >
+
+      {frozen && (
+        <p className="flex items-start gap-2.5 rounded-lg bg-pane/70 px-4 py-3 text-mist shadow-e1">
+          <Snowflake className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden />
+          <span>Settings are frozen. Your backups keep running, but they cannot be added, changed or removed. Unfreeze from the account menu to change them.</span>
+        </p>
+      )}
 
       {loadError && <p role="alert" className="rounded-lg border border-ember/40 bg-danger/10 px-4 py-3">{loadError}</p>}
 
@@ -196,7 +207,7 @@ export function BackupView() {
           <Cloud className="mx-auto size-9 text-fog" aria-hidden strokeWidth={1.4} />
           <p className="mt-3 font-display text-heading">No backups yet</p>
           <p className="mx-auto mt-2 max-w-md text-mist">Your vault lives on this device only. Add S3 storage, a WebDAV folder such as Nextcloud{folders ? ", or a folder on this computer" : ""}, and every change is copied there, already encrypted.</p>
-          <Button variant="key" className="mt-5" icon={<Plus className="size-4" />} onClick={() => setSheet({ kind: "add" })}>Add your first backup</Button>
+          {!frozen && <Button variant="key" className="mt-5" icon={<Plus className="size-4" />} onClick={() => setSheet({ kind: "add" })}>Add your first backup</Button>}
         </div>
       ) : (
         <>
@@ -210,7 +221,7 @@ export function BackupView() {
           </div>
           <ul className="surface overflow-hidden rounded-lg" aria-label="Backup targets">
             {targets.map((t) => (
-              <Row key={t.id} t={t} busy={running === t.id || running === "all"} onRun={() => void run(t.id)} onEdit={() => setSheet({ kind: "edit", t })} onRemove={() => setSheet({ kind: "remove", t })} />
+              <Row key={t.id} t={t} busy={running === t.id || running === "all"} onRun={() => void run(t.id)} onEdit={() => setSheet({ kind: "edit", t })} onRemove={() => setSheet({ kind: "remove", t })} frozen={frozen} />
             ))}
           </ul>
           <div className="rounded-lg bg-pane/70 px-4 py-3.5 text-mist shadow-e1">
@@ -238,6 +249,6 @@ export function BackupView() {
           </div>
         )}
       </Sheet>
-    </PageBody>
+    </Page>
   );
 }

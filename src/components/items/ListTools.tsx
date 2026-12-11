@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
-import { ArrowDownUp, ChevronDown } from "lucide-react";
+import { ArrowDownUp } from "lucide-react";
 import { TYPE_LABEL, type ItemType, type ListSort } from "../../backend";
 import { activeFilterCount, CHANGED_LABEL, LIST_SORTS, NO_FILTERS, SORT_LABEL, tagsIn, type ChangedWithin, type ListFilters } from "../../lib/listView";
 import { app, setFilters, setIncludeOld, setListHeadings, setListSort } from "../../state/app";
 import { useStore } from "../../state/store";
 import { ActionMenu, menuAnchor, type MenuAnchor, type MenuEntry } from "../ui/ActionMenu";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Field, Select, Switch, TextInput } from "../ui/Inputs";
 import { TYPE_META, TYPE_ORDER } from "./typeMeta";
 
@@ -20,7 +20,7 @@ export function OldVersionsTick() {
   );
 }
 
-/** The order of the list, said in words, one press from changing it. Headings are the person's choice too. */
+/** The order of the list: one press opens the choices (the current one ticked), and headings are the person's choice too. */
 export function SortButton() {
   const sort = useStore(app, (s) => s.device?.listSort ?? "updated-desc");
   const headings = useStore(app, (s) => s.device?.listHeadings === true);
@@ -31,11 +31,9 @@ export function SortButton() {
   ];
   return (
     <>
-      <button type="button" aria-haspopup="menu" aria-label={`Sort: ${SORT_LABEL[sort]}`} onClick={(e) => setMenu(menuAnchor(e.currentTarget))} className="pressable -mr-1.5 inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-small font-medium text-mist hover:bg-raised/60 hover:text-frost pointer-coarse:min-h-11">
-        <ArrowDownUp className="size-4" aria-hidden />
-        {SORT_LABEL[sort]}
-        <ChevronDown className="size-4" aria-hidden />
-      </button>
+      <IconButton label={`Sort: ${SORT_LABEL[sort]}`} aria-haspopup="menu" aria-expanded={menu !== null} onClick={(e) => setMenu(menuAnchor(e.currentTarget))}>
+        <ArrowDownUp className="size-5" />
+      </IconButton>
       {menu && <ActionMenu anchor={menu} title="Sort the list" label="Sort the list" entries={entries} onClose={() => setMenu(null)} />}
     </>
   );

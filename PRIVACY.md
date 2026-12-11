@@ -17,7 +17,7 @@ library, which Google documents as able to send technical usage metrics (see "An
   vault to your other devices. It is resized on your device first, which also drops what a photo carries with it (such as where it was taken).
 * **Not encrypted, next to the vaults:** the list of account names, a copy of each account's picture (so the login screen can show it), the app lock's settings and hashes, the icon and name you chose
   for the disguise, and `device.json` (your time zone, your colour theme, how long a copied secret stays on the clipboard, whether the
-  first-run welcome was seen, the time-check and website-icon switches and the id of the demo vault). None of them holds an item, a key or a password.
+  first-run welcome was seen, the time-check and website-icon switches, whether Settings are frozen and the id of the demo vault). None of them holds an item, a key or a password.
   Erasing everything removes all of them except `device.json`'s settings, so that an erased app can open without asking again.
 * **No cache, no cookies, no stored page data.** The app's window runs without a persistent profile: it keeps no cookies, no cache and
   no local storage on disk, and the screen itself stores nothing in the window (your theme and the clipboard time are in `device.json`).
@@ -70,6 +70,15 @@ library, which Google documents as able to send technical usage metrics (see "An
   that reads the clipboard while the secret is on it has it; a history tool that ignores the mark keeps its own copy; and
   if Hexis is killed, nothing clears it (on Linux the copied value normally disappears with the program anyway). On Android
   the timer can be late while the app is in the background.
+* **Your account PIN, when your device has a secure key store.** The PIN itself is never written down; a short check value of it
+  is kept next to the account name. When you set a PIN, Hexis also makes a random secret and keeps it **only** in the key store of
+  this device (the system keyring on Linux, the Android Keystore on a phone), and writes your vault key, locked under the PIN and
+  that secret, to a file in the account's own folder on this device. That is what lets the PIN open the account after Hexis was
+  closed. Neither the file nor the secret is ever sent anywhere, put in a backup or an export, or copied by sync. Five wrong PINs,
+  **Log out**, removing the PIN or the account, or erasing the device delete both. Without a key store the PIN only works
+  while Hexis stays open. A PIN is a weaker door than your master password: whoever can use your unlocked computer can read the key store, and
+  the limit on wrong tries is kept by Hexis, not by hardware. A vault opened with the PIN is limited: secrets, exports and
+  backup settings still ask for the master password.
 * **Memory.** While a vault is open, its keys are in the memory of your device. With a PIN, Lock hides the vault but keeps
   the key in memory until the lock timer ends. On Linux the installed app asks the system to take no copy of its memory
   after a crash. A program running with your rights or an administrator's may still be able to read the memory of the

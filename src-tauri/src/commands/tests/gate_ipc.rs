@@ -47,7 +47,7 @@ fn files(h: &Harness) -> Vec<String> {
 }
 
 /// Every command name inside `generate_handler![ ... ]` of `commands/mod.rs`.
-fn registered_commands() -> Vec<String> {
+pub(super) fn registered_commands() -> Vec<String> {
     let src = include_str!("../mod.rs");
     let start =
         src.find("generate_handler![").expect("the handler list") + "generate_handler![".len();

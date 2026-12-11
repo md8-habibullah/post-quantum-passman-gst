@@ -3,7 +3,7 @@ import { FileLock2, ShieldAlert } from "lucide-react";
 import { app, be, pushToast } from "../../state/app";
 import { useStore } from "../../state/store";
 import { reprompt } from "../reprompt/Reprompt";
-import { PageBody, PageHeader } from "../shell/PageHeader";
+import { Page } from "../shell/Page";
 import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Inputs";
 import type { PlainExportFormat } from "../../backend";
@@ -55,8 +55,7 @@ export function ExportView() {
   }
 
   return (
-    <PageBody>
-      <PageHeader title="Export" back subtitle={`Save “${profile?.displayName ?? "this vault"}” as a file you can keep, move to another device, or open with Add account, Open a vault file.`} />
+    <Page title="Export" back subtitle={`Save “${profile?.displayName ?? "this vault"}” as a file you can keep, move to another device, or open with Add account, Open a vault file.`}>
 
       <section className="surface flex flex-col gap-4 rounded-lg p-5">
         <div className="flex items-start gap-4">
@@ -86,6 +85,6 @@ export function ExportView() {
         </div>
         {plainSaved && <p className="min-w-0 text-ember" role="status">Saved to <span className="font-mono break-all">{plainSaved}</span>. Delete it when you are done.</p>}
       </section>
-    </PageBody>
+    </Page>
   );
 }

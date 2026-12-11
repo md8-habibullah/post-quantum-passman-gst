@@ -9,6 +9,8 @@ const p = await launch({ width: 420, height: 860, port: 9638, profile: `${SP}/ch
 const text = () => p.text();
 const dialogText = () => p.eval(`(()=>{const d=[...document.querySelectorAll('[role=dialog]')].pop(); return d?d.innerText:''})()`);
 const rectOf = (sel, label) => p.eval(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].find(x=>(x.getAttribute('aria-label')||'').startsWith(${JSON.stringify(label)})); if(!e) return null; const r=e.getBoundingClientRect(); return {l:r.left,r:r.right,t:r.top,b:r.bottom,w:r.width,h:r.height}})()`);
+// The account menu keeps the other accounts and "Add account" folded behind its "Switch account" row.
+const expandAccounts = async () => { await p.click('[role=dialog] button[aria-controls="menu-accounts"]'); await p.waitFor(`document.body.innerText.includes('Add account')`, { timeout: 4000 }); };
 const lockScreenIn = (needle) => p.waitFor(`document.body.innerText.includes(${JSON.stringify(needle)})`, { timeout: 8000 });
 const waitReady = () => p.waitFor(`document.querySelector('[aria-label="Items"]') && !document.body.innerText.includes('Your vault is locked')`, { timeout: 12000 });
 try {
@@ -24,10 +26,14 @@ try {
 
   // ---- the account sheet
   await p.click("button", "Account: Marlowe");
-  await p.waitFor(`document.body.innerText.includes('Log out')`, { timeout: 4000 });
+  await p.waitFor(`document.body.innerText.includes('Switch account')`, { timeout: 4000 });
   let sheet = await dialogText();
-  check("the sheet lists every account and marks the open one", sheet.includes("Marlowe") && sheet.includes("Atlas Registry") && sheet.includes("Family") && sheet.includes("Open now"));
-  check("the sheet offers Add account, Lock now and Log out", sheet.includes("Add account") && sheet.includes("Lock now") && sheet.includes("Log out"));
+  check("the menu shows the open account, Lock now, Switch account, Settings, shortcuts, help, About and Log out", sheet.includes("Marlowe") && sheet.includes("Open now") && ["Lock now", "Switch account", "Settings", "Keyboard shortcuts", "Help", "About Hexis", "Log out"].every((w) => sheet.includes(w)), sheet);
+  check("there is no Quick settings", !sheet.includes("Quick settings") && !sheet.includes("Sync now") && !sheet.includes("Auto-lock"));
+  check("the other accounts start folded", !sheet.includes("Atlas Registry") && !sheet.includes("Add account") && (await p.eval(`document.querySelector('[role=dialog] button[aria-controls="menu-accounts"]').getAttribute('aria-expanded') === 'false'`)));
+  await expandAccounts();
+  sheet = await dialogText();
+  check("Switch account lists every other account and Add account", ["Atlas Registry", "Family", "Add account"].every((w) => sheet.includes(w)), sheet);
   check("an account without a PIN says it needs the master password", /Atlas Registry[\s\S]*Master password/.test(sheet));
   await p.shot(`${SP}/shots2/pin-sheet.png`);
   await p.press("Escape");
@@ -100,7 +106,9 @@ try {
   // changing the lock timer needs the master password, and typing it lifts the limit
   await p.click("button", "Back to list");
   await sleep(300);
-  await p.click("button", "Settings");
+  check("the bottom bar has three places and no Settings", await p.eval(`(()=>{const t=[...document.querySelectorAll('nav[aria-label="Main"] button')].map(b=>b.textContent.trim()); return t.join(',')==='Vault,Codes,Generator'})()`));
+  await p.click("button", "Account: Marlowe");
+  await p.click("[role=dialog] button", "Settings");
   await p.waitFor(`document.body.innerText.includes('App lock')`, { timeout: 6000 });
   await p.click("button", "App lock");
   await p.waitFor(`!!document.querySelector('select[aria-label="Lock after no activity for"]')`, { timeout: 6000 });
@@ -116,7 +124,7 @@ try {
   await p.waitFor(`document.querySelector('select[aria-label="Lock after no activity for"]').value === ${JSON.stringify(other)}`, { timeout: 4000 }).catch(() => {});
   check("after the password the timer changed", (await p.eval(`document.querySelector('select[aria-label="Lock after no activity for"]').value`)) === other);
   await p.click("button", "Account: Marlowe");
-  await p.waitFor(`document.body.innerText.includes('Log out')`, { timeout: 4000 });
+  await p.waitFor(`document.body.innerText.includes('Switch account')`, { timeout: 4000 });
   sheet = await dialogText();
   check("the PIN limit is gone after the master password", sheet.includes("Open now") && !sheet.includes("on its PIN") && !sheet.includes("Use master password"));
   await p.press("Escape");
@@ -138,6 +146,7 @@ try {
 
   // ---- switching: an account with a PIN waits behind it, one without is locked
   await p.click("button", "Account: Marlowe");
+  await expandAccounts();
   await p.waitFor(`document.body.innerText.includes('Family')`, { timeout: 4000 });
   await p.click("[role=dialog] button", "Family");
   await lockScreenIn("Your vault is locked");
@@ -146,6 +155,7 @@ try {
   await p.click("button", "Unlock");
   await waitReady();
   await p.click("button", "Account: Family");
+  await expandAccounts();
   await p.waitFor(`document.body.innerText.includes('Marlowe')`, { timeout: 4000 });
   sheet = await dialogText();
   check("the account left behind its PIN says its PIN opens it", /Marlowe[\s\S]*Its PIN opens it/.test(sheet) && /Atlas Registry[\s\S]*Master password/.test(sheet), sheet);
@@ -158,6 +168,7 @@ try {
 
   // Family was locked when we left it
   await p.click("button", "Account: Marlowe");
+  await expandAccounts();
   await p.waitFor(`document.body.innerText.includes('Family')`, { timeout: 4000 });
   await p.click("[role=dialog] button", "Family");
   await lockScreenIn("Your vault is locked");
@@ -168,7 +179,7 @@ try {
   await p.click("button", "Unlock");
   await waitReady();
   await p.click("button", "Account: Family");
-  await p.waitFor(`document.body.innerText.includes('Log out')`, { timeout: 4000 });
+  await expandAccounts();
   await p.click("[role=dialog] button", "Log out");
   await lockScreenIn("Choose an account");
   const picker = await text();

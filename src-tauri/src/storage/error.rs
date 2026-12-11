@@ -24,6 +24,17 @@ pub enum StorageError {
     /// Too many wrong PINs: the open vault was closed and only the master password opens it now.
     #[error("Too many wrong PINs. Enter your master password.")]
     PinLocked,
+    /// Too many wrong PINs in a row: the next try is allowed in `seconds` seconds; `left` tries remain before the PIN
+    /// stops working until the master password is used.
+    #[error("Wait {seconds} seconds before the next try. Tries left: {left}.")]
+    PinWait { seconds: u64, left: u8 },
+    /// The PIN cannot open the vault from the files right now (no key store on this device, the key store does not
+    /// answer, or the saved key is gone or damaged). The master password still works.
+    #[error("The PIN cannot open Hexis right now. Use your master password.")]
+    PinUnavailable,
+    /// Settings are frozen: this change is refused until they are unfrozen with the master password (`storage/freeze.rs`).
+    #[error("Settings are frozen. Unfreeze them with your master password first.")]
+    Frozen,
     /// This needs the master password, and the vault was opened with the PIN only.
     #[error("This needs your master password. The PIN is not enough for it.")]
     MasterRequired,
@@ -79,6 +90,9 @@ impl StorageError {
             Self::WrongPassword => "wrong_password",
             Self::WrongPin { .. } => "wrong_pin",
             Self::PinLocked => "pin_locked",
+            Self::PinWait { .. } => "pin_wait",
+            Self::PinUnavailable => "pin_unavailable",
+            Self::Frozen => "frozen",
             Self::MasterRequired => "master_required",
             Self::PasswordRequired => "password_required",
             Self::WrongAnswer => "wrong_answer",

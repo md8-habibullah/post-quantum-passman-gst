@@ -92,6 +92,7 @@ use hexis_lib::commands::{invoke_handler, AppState};
 use hexis_lib::crypto::KdfParams;
 use hexis_lib::disguise::desktop::{exec_target, wm_class_of, LauncherFiles};
 use hexis_lib::disguise::{DisguiseView, Launcher, PresetAssets, RecordingLauncher};
+use hexis_lib::storage::devkey::{DeviceKeystore, DeviceSecret};
 use hexis_lib::storage::{
     AppCore, BackupRuntime, FilePicker, RecordingOpener, SessionConfig, StorageError, Timing,
 };
@@ -108,6 +109,7 @@ use tauri::test::{
 };
 use tauri::webview::InvokeRequest;
 use tauri::{WebviewWindow, WebviewWindowBuilder};
+use zeroize::Zeroizing;
 
 const DEFAULT_PORT: u16 = 1432;
 const ALLOWED_ORIGINS: [&str; 2] = ["http://localhost:1431", "http://127.0.0.1:1431"];
@@ -211,10 +213,16 @@ struct Options {
     no_time_check: bool,
     /// Really ask websites for their icons (`--web-icons`).
     web_icons: bool,
+    /// Where this run keeps the device secrets behind account PINs (`--keystore-dir`), standing in for the system key
+    /// store. A folder of its own, **outside** the data folder, so it survives a restart of the server like the real
+    /// key store survives a restart of the app. Without it the device has no key store and a PIN works only in memory.
+    keystore_dir: Option<PathBuf>,
+    /// Keep the waits after the third and fourth wrong PIN (`--pin-waits`); without it five wrong PINs follow at once.
+    pin_waits: bool,
 }
 
 fn usage() -> String {
-    "usage: e2e_server --data-dir <folder> [--port <n>] [--fast-kdf] [--fast-backup] [--xdg-data-home <folder>] [--bridge-home <folder>] [--idle-unit-ms <n>] [--lock-unit-ms <n>] [--no-time-check] [--web-icons]"
+    "usage: e2e_server --data-dir <folder> [--port <n>] [--fast-kdf] [--fast-backup] [--xdg-data-home <folder>] [--bridge-home <folder>] [--idle-unit-ms <n>] [--lock-unit-ms <n>] [--no-time-check] [--web-icons] [--keystore-dir <folder>] [--pin-waits]"
         .into()
 }
 
@@ -229,6 +237,8 @@ fn parse_args() -> Result<Options, String> {
     let mut lock_unit_ms = 0;
     let mut no_time_check = false;
     let mut web_icons = false;
+    let mut keystore_dir = None;
+    let mut pin_waits = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -266,6 +276,8 @@ fn parse_args() -> Result<Options, String> {
             "--no-time-check" => no_time_check = true,
             // Really ask websites for their icons (uses the network); without it nothing leaves the machine.
             "--web-icons" => web_icons = true,
+            "--keystore-dir" => keystore_dir = Some(PathBuf::from(args.next().ok_or_else(usage)?)),
+            "--pin-waits" => pin_waits = true,
             "--help" | "-h" => return Err(usage()),
             other => return Err(format!("unknown argument {other:?}\n{}", usage())),
         }
@@ -281,7 +293,59 @@ fn parse_args() -> Result<Options, String> {
         lock_unit_ms,
         no_time_check,
         web_icons,
+        keystore_dir,
+        pin_waits,
     })
+}
+
+/// A key store in a folder, for the browser tests: one hex file per account. The real ones are the system's (Secret
+/// Service, Android Keystore); this exists so that a test can close the server and start it again and the device
+/// secret is still there, which is the whole point of a PIN that opens an account after a restart.
+struct FolderKeystore(PathBuf);
+
+impl FolderKeystore {
+    fn file(&self, id: &str) -> Result<PathBuf, StorageError> {
+        // ids are UUIDs made by the core; refuse anything else rather than build a path from it
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return Err(StorageError::PinUnavailable);
+        }
+        Ok(self.0.join(format!("{id}.secret")))
+    }
+}
+
+impl DeviceKeystore for FolderKeystore {
+    fn available(&self) -> bool {
+        std::fs::create_dir_all(&self.0).is_ok()
+    }
+    fn put(&self, id: &str, secret: &[u8; 32]) -> Result<(), StorageError> {
+        std::fs::create_dir_all(&self.0).map_err(|_| StorageError::PinUnavailable)?;
+        let hex: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+        std::fs::write(self.file(id)?, hex).map_err(|_| StorageError::PinUnavailable)
+    }
+    fn get(&self, id: &str) -> Result<Option<DeviceSecret>, StorageError> {
+        let text = match std::fs::read_to_string(self.file(id)?) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(StorageError::PinUnavailable),
+        };
+        let text = text.trim();
+        if text.len() != 64 {
+            return Err(StorageError::PinUnavailable);
+        }
+        let mut out = Zeroizing::new([0u8; 32]);
+        for (i, byte) in out.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16)
+                .map_err(|_| StorageError::PinUnavailable)?;
+        }
+        Ok(Some(out))
+    }
+    fn delete(&self, id: &str) -> Result<(), StorageError> {
+        match std::fs::remove_file(self.file(id)?) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(StorageError::PinUnavailable),
+        }
+    }
 }
 
 // ------------------------------------------------------------------ data folder rules
@@ -595,6 +659,11 @@ fn build_backend(opts: &Options) -> Result<Backend, String> {
         // test hook: no request leaves the machine; waits rest on the boot clock and the device date
         core.device_set_time_check(false)
             .map_err(|e| e.to_string())?;
+    }
+    // test hooks for the PIN that opens an account after a restart (D70)
+    core.set_pin_waits(opts.pin_waits);
+    if let Some(dir) = &opts.keystore_dir {
+        core.set_keystore(Arc::new(FolderKeystore(dir.clone())));
     }
     if opts.web_icons {
         core.set_icon_fetcher(Arc::new(hexis_lib::icons::WebIcons));

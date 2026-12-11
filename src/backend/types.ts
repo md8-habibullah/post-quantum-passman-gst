@@ -23,8 +23,13 @@ export interface ProfileInfo {
   demo?: boolean;
   /** The account has a quick-unlock PIN. Absent when it has none. */
   hasPin?: boolean;
-  /** Its vault is still open in memory behind the PIN: the PIN opens it right now. Absent otherwise. */
+  /**
+   * The PIN opens this account right now: its vault is still open in memory behind the PIN, or it was closed and the
+   * PIN-wrapped key kept on this device opens it (`pinStart`). Absent otherwise.
+   */
   resumable?: boolean;
+  /** The PIN also opens this account after Hexis was closed (a PIN-wrapped key and its secret in the device's key store). */
+  pinStart?: boolean;
   /** The account's picture as a `data:` address. Absent when it has none. */
   picture?: string;
 }
@@ -76,6 +81,8 @@ export interface DeviceInfo {
   siteIcons: boolean;
   /** This device can keep a backup in a folder (not on Android). */
   folderBackups: boolean;
+  /** Settings are frozen: everything keeps working as set, nothing in Settings can be changed until the master password unfreezes it. */
+  settingsFrozen: boolean;
 }
 
 /** The core's clock: UTC checked online, not the device date. */
@@ -97,6 +104,8 @@ export interface ProfileList {
   profiles: ProfileInfo[];
   selectedId: string | null;
   lastUsedId: string | null;
+  /** This device has a system key store, so a PIN can also open an account after Hexis was closed. Absent when not. */
+  pinStartSupported?: boolean;
 }
 
 /** Describes the selected profile's vault. */
@@ -117,7 +126,7 @@ export interface VaultStatus {
    * its list of items was). Absent when it did not. Nothing local is changed by this.
    */
   remoteOld?: number;
-  /** Locked, but still open in memory behind the account's PIN (`unlockPin` opens it). */
+  /** Locked, and the account's PIN opens it (`unlockPin`): still open in memory behind the PIN, or from its key on this device. */
   resumable?: boolean;
   /** Opened with the PIN only: secrets and settings ask for the master password (`elevate` lifts it). */
   limited?: boolean;
@@ -311,6 +320,12 @@ export type ErrorCode =
   | "wrong_pin"
   /** Too many wrong PINs: the vault was closed and only the master password opens it. */
   | "pin_locked"
+  /** Too many wrong PINs in a row: the next try is allowed after a wait. The message says how long and how many tries are left. */
+  | "pin_wait"
+  /** The PIN cannot open Hexis right now (no key store, it does not answer, the saved key is gone). The master password works. */
+  | "pin_unavailable"
+  /** Settings are frozen: this change needs them unfrozen first (`settingsUnfreeze` with the master password). */
+  | "frozen"
   /** The vault was opened with the PIN; this action needs the master password (`elevate` first). */
   | "master_required"
   /** The answer to the sum on the last "erase everything" step was wrong. */
@@ -695,7 +710,7 @@ export interface Backend {
   lock(): Promise<void>;
   /** "Log out": every open vault is wiped, those waiting behind a PIN too. The saved accounts stay. */
   lockAll(): Promise<void>;
-  /** The selected account's PIN, while its vault is still open behind it (`wrong_pin`, `pin_locked`, `locked`). */
+  /** The selected account's PIN, while its vault is still open behind it or from its key on this device (`wrong_pin`, `pin_wait`, `pin_locked`, `pin_unavailable`, `locked`). */
   unlockPin(pin: string): Promise<void>;
   /** Type the master password in a vault opened with the PIN: secrets and settings work again until it locks. */
   elevate(password: string): Promise<void>;
@@ -875,6 +890,10 @@ export interface Backend {
   deviceSetOpenInSearch(on: boolean): Promise<DeviceInfo>;
   /** Settings > Passkeys: allow or stop the one website request that checks an app. Off, apps get no passkeys. */
   deviceSetPasskeyAppCheck(on: boolean): Promise<DeviceInfo>;
+  /** Freeze Settings: one tap, no password. Needs one of the person's own accounts open (not the demo vault). */
+  settingsFreeze(): Promise<DeviceInfo>;
+  /** Unfreeze Settings with the master password of the open account (`wrong_password`). The PIN is not enough. */
+  settingsUnfreeze(password: string): Promise<DeviceInfo>;
   deviceSetListSort(order: ListSort): Promise<DeviceInfo>;
   deviceSetSidebarOpen(open: boolean): Promise<DeviceInfo>;
   /** Websites' icons beside logins. Off, no website is asked for anything. */

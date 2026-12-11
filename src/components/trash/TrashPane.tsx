@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, LockKeyhole, RotateCcw, TriangleAlert } from "lucide-react";
+import { LockKeyhole, RotateCcw, TriangleAlert } from "lucide-react";
 import { BackendError, type PurgePlan } from "../../backend";
 import { exactTime, relativeTime } from "../../lib/format";
 import { prettyEquation } from "../../lib/gateRules";
 import { app, be, pushToast, refresh, select } from "../../state/app";
 import { useStore } from "../../state/store";
 import { Avatar } from "../ui/Avatar";
-import { Button, IconButton } from "../ui/Button";
+import { Button } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
 import { Sheet } from "../ui/Sheet";
 import { useLayout } from "../../lib/layout";
-import { AccountBar } from "../shell/AccountMenu";
+import { AppBar, DetailFrame } from "../shell/Page";
+import { plural } from "../../lib/format";
 import { FilterChips } from "../shell/FilterChips";
 import { useSidebarOpen } from "../shell/useSidebar";
 
@@ -23,15 +24,18 @@ export function TrashList() {
   const selectedId = useStore(app, (s) => s.selectedId);
   return (
     <section aria-label="Trash" className="flex min-h-0 flex-1 flex-col">
-      <div className="px-4 pt-[calc(1rem+var(--safe-top))] pb-3 min-[720px]:pt-4">
-        <div className="flex items-center justify-between gap-3">
+      {layout === "compact" ? (
+        <AppBar title="Trash" subtitle={trash.length ? plural(trash.length, "item") : undefined} />
+      ) : (
+        <div className="px-4 pt-4 pb-2.5">
           <h2 className="font-display text-title leading-none font-semibold">Trash</h2>
-          <AccountBar />
         </div>
-        <p className="mt-2 text-mist">Deleted items wait here until you restore them or delete them forever. Nothing is removed automatically.</p>
-        {(layout === "compact" || !sidebarOpen) && <div className="mt-3"><FilterChips /></div>}
+      )}
+      <div className="flex flex-col gap-2 px-4 pt-2.5 pb-2 min-[720px]:pt-0">
+        <p className="text-small text-mist">Deleted items wait here until you restore them or delete them forever. Nothing is removed automatically.</p>
+        {(layout === "compact" || !sidebarOpen) && <FilterChips />}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-28 min-[720px]:fade-bottom min-[720px]:pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4 min-[720px]:fade-bottom min-[720px]:pb-6">
         {trash.length === 0 ? (
           <div className="px-8 pt-14 text-center">
             <p className="font-display text-heading">The trash is empty</p>
@@ -43,7 +47,7 @@ export function TrashList() {
               const on = t.id === selectedId;
               return (
                 <li key={t.id} role="presentation">
-                  <button type="button" role="option" aria-selected={on} data-item-row data-item-id={t.id} onClick={() => select(t.id)} className={`pressable relative flex min-h-[3.75rem] w-full items-center gap-3 rounded-lg px-3 text-left pointer-coarse:min-h-[4.5rem] ${on ? "bg-raised shadow-e2" : "hover:bg-raised/60"}`}>
+                  <button type="button" role="option" aria-selected={on} data-item-row data-item-id={t.id} onClick={() => select(t.id)} className={`pressable relative flex min-h-[3.5rem] w-full items-center gap-3 rounded-lg px-3 text-left ${on ? "bg-raised shadow-e2" : "hover:bg-raised/60"}`}>
                     {on && <motion.span layoutId="row-edge" aria-hidden className="absolute top-3 bottom-3 left-0 w-[3px] rounded-full bg-accent-ink" />}
                     <Avatar title={t.title} size={38} dim />
                     <span className="min-w-0 flex-1">
@@ -66,7 +70,7 @@ export function TrashDetail({ id, onBack }: { id: string; onBack?: () => void })
   const entry = useStore(app, (s) => s.trash.find((t) => t.id === id));
   const [purge, setPurge] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!entry) return <p className="p-8 text-mist">This item is no longer in the trash.</p>;
+  if (!entry) return <DetailFrame onBack={onBack} backLabel="Back to trash"><p className="p-8 text-mist">This item is no longer in the trash.</p></DetailFrame>;
 
   async function restore() {
     setBusy(true);
@@ -84,13 +88,9 @@ export function TrashDetail({ id, onBack }: { id: string; onBack?: () => void })
   }
 
   return (
-    <article aria-label={entry.title} className="mx-auto flex w-full max-w-[36rem] flex-col gap-5 px-5 pt-5 pb-28 min-[720px]:pb-10">
+    <DetailFrame onBack={onBack} backLabel="Back to trash">
+    <article aria-label={entry.title} className="mx-auto flex w-full max-w-[36rem] flex-col gap-4 px-4 pt-4 pb-6 min-[720px]:gap-5 min-[720px]:px-5 min-[720px]:pt-5 min-[720px]:pb-10">
       <header className="flex items-start gap-4">
-        {onBack && (
-          <IconButton label="Back to trash" className="-ml-2 mt-1" onClick={onBack}>
-            <ArrowLeft className="size-5" />
-          </IconButton>
-        )}
         <Avatar title={entry.title} size={56} dim />
         <div className="min-w-0">
           <h2 className="font-display text-title leading-[1.15] font-semibold break-words text-mist">{entry.title}</h2>
@@ -114,6 +114,7 @@ export function TrashDetail({ id, onBack }: { id: string; onBack?: () => void })
 
       <PurgeFlow id={id} title={entry.title} open={purge} onClose={() => setPurge(false)} onDone={onBack} />
     </article>
+    </DetailFrame>
   );
 }
 

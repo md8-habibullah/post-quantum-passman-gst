@@ -61,7 +61,9 @@ impl AppCore {
 
     /// Runs before every IPC command (see `commands::gate::guarded`).
     pub fn before_command(&self, cmd: &str) -> Result<()> {
-        self.gate.before_command(cmd)
+        self.gate.before_command(cmd)?;
+        // Settings frozen (D71): a command that changes a setting is refused here, before its code runs.
+        self.refuse_if_frozen(cmd)
     }
 
     pub fn gate_status(&self) -> GateStatus {
@@ -194,6 +196,8 @@ impl AppCore {
     pub(crate) fn wipe_with(&self, observer: &mut dyn WipeObserver) -> Result<WipeReport> {
         self.clipboard_wipe();
         let _ops = relock(&self.ops);
+        // the device secrets behind PIN-wrapped keys go first: the files that hold the wrapped keys are erased below
+        self.pin_start_wipe_all();
         let open = relock(&self.active).take();
         if let Some(a) = open {
             a.session.lock();
@@ -215,6 +219,7 @@ impl AppCore {
         *self.reg() = Registry::empty(&self.dir);
         // `device.json` stays (time zone, "setup was done", the time-check switch); only the demo vault's id goes.
         self.forget_demo_if_any();
+        self.settings_forget_freeze();
         // The launcher entry, its icons and the window title live outside the vaults (Q2): put the
         // original look back. It cannot fail the wipe; a launcher problem only leaves a stale entry.
         let _ = self.disguise_wipe();

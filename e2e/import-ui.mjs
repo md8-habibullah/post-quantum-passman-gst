@@ -17,6 +17,10 @@ try {
   await pickFile(`${SP}/e2e-files/bw2.json`, "Choose a file"); await p.waitFor(`document.body.innerText.includes('Looks like Bitwarden (JSON)')`);
   check("the format is recognised from the content", true);
   await p.waitFor(`document.body.innerText.includes('3 entries ready')`);
+  // Merging matching accounts is the default; this run is about the skip choice, so pick it.
+  check("the default for what is already there is to merge", (await p.eval(`document.body.innerText`)).includes("1 match to merge"));
+  await p.eval(`document.querySelectorAll('input[name="import-mode"]')[1].click()`);
+  await p.waitFor(`document.body.innerText.includes('1 duplicate found')`, { timeout: 8000 }).catch(() => undefined);
   const t = await p.eval(`document.body.innerText`);
   check("preview counts duplicates (GitHub already exists)", /1 duplicate found/.test(t));
   await p.shot(`${SP}/shots2/i-preview.png`);

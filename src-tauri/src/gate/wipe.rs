@@ -25,6 +25,7 @@
 //! The function takes the folder from its caller (`AppCore`); it contains no path of its own.
 
 use crate::storage::files;
+use crate::storage::pin_start::PIN_START_FILE;
 use crate::storage::profiles::{PICTURE_FILE, REGISTRY_FILE, VAULTS_DIR, VAULT_FILE};
 use crate::storage::uuid;
 use crate::storage::webview_data;
@@ -165,6 +166,8 @@ fn is_vault_file_name(name: &str) -> bool {
         format!("{VAULT_FILE}.tmp"),
         PICTURE_FILE.to_string(),
         format!("{PICTURE_FILE}.tmp"),
+        PIN_START_FILE.to_string(),
+        format!("{PIN_START_FILE}.tmp"),
     ]
     .iter()
     .any(|k| k == name)

@@ -24,7 +24,7 @@ impl AppCore {
         DeviceInfo::from(&*relock(&self.device))
     }
 
-    fn device_update(
+    pub(super) fn device_update(
         &self,
         change: impl FnOnce(&mut device::DeviceSettings),
     ) -> Result<DeviceInfo> {

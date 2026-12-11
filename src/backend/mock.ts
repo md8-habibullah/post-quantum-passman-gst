@@ -121,9 +121,14 @@ let unlocked = false;
  */
 const pins = new Map<string, string>();
 const parked = new Set<string>();
+/** Accounts whose PIN also opens them after Hexis was closed (the core seals the vault key under the PIN and a secret in the device's key store; the preview pretends to have one). */
+const pinStart = new Set<string>();
 let limited = false;
 let wrongPins = 0;
+let pinWaitUntil = 0;
 const MAX_WRONG_PINS = 5;
+/** The core makes the third and fourth wrong PIN wait 30 s and 2 min. The preview does so only with ?pinwait=1, so browser tests can make five wrong tries in a row. */
+const PIN_WAITS = typeof location !== "undefined" && new URLSearchParams(location.search).get("pinwait") === "1";
 /** Leave the selected account the way the core does: kept behind its PIN when it has one, wiped otherwise. */
 function leave() {
   if (selectedId && unlocked && pins.has(selectedId)) { parked.add(selectedId); wrongPins = 0; }
@@ -131,6 +136,8 @@ function leave() {
 }
 /** Wipe every open vault, the parked ones too (inactivity, leaving the app for long, the app lock, log out). */
 function wipeAll() { parked.clear(); unlocked = false; limited = false; tokens.clear(); }
+/** "Log out": everything above, and no account opens from its PIN any more. */
+function logOut() { wipeAll(); pinStart.clear(); pinWaitUntil = 0; }
 const tokens = new Map<string, { id: string; version: number; expires: number }>();
 
 function err(code: ConstructorParameters<typeof BackendError>[0], message: string): never {
@@ -569,7 +576,7 @@ function consumeToken(token: string, id: string, expectedVersion: number) {
 }
 
 // ---- device settings and the demo vault (same rules as the core; see storage/device.rs and storage/demo.rs) ----
-const FRESH_DEVICE: DeviceInfo = { timeZone: null, setupDone: false, timeCheck: true, siteIcons: true, theme: "system", clipboardClear: 30, openInSearch: false, listSort: "updated-desc", listHeadings: false, sidebarWidth: null, listWidth: null, sidebarOpen: null, passkeyAppCheck: true, browserBridge: false, folderBackups: true };
+const FRESH_DEVICE: DeviceInfo = { timeZone: null, setupDone: false, timeCheck: true, siteIcons: true, theme: "system", clipboardClear: 30, openInSearch: false, listSort: "updated-desc", listHeadings: false, sidebarWidth: null, listWidth: null, sidebarOpen: null, passkeyAppCheck: true, browserBridge: false, folderBackups: true, settingsFrozen: false };
 // The preview has no device.json, so what the person arranged on screen is kept by the browser and is back after a
 // reload. Only how the screen is laid out: nothing from a vault ever goes here.
 const VIEW_KEY = "hexis-preview-view";
@@ -588,7 +595,8 @@ const profileInfo = (p: MockProfile): ProfileInfo => ({
   ...p.info,
   ...(p.info.id === demoId ? { demo: true } : {}),
   ...(pins.has(p.info.id) ? { hasPin: true } : {}),
-  ...(parked.has(p.info.id) ? { resumable: true } : {}),
+  ...(pinStart.has(p.info.id) ? { pinStart: true } : {}),
+  ...(parked.has(p.info.id) || (pinStart.has(p.info.id) && !(unlocked && selectedId === p.info.id)) ? { resumable: true } : {}),
 });
 function seedDemo(p: MockProfile) {
   p.store.clear();
@@ -667,7 +675,7 @@ function clockView(): ClockStatus {
 }
 
 export const gate = new MockGate();
-gate.onWipe = () => { profiles.length = 0; selectedId = null; wipeAll(); pins.clear(); demoId = null; };
+gate.onWipe = () => { device = { ...device, settingsFrozen: false }; profiles.length = 0; selectedId = null; wipeAll(); pins.clear(); pinStart.clear(); demoId = null; };
 let providerOn = false; // the preview's passkey provider switch
 let providerChosen = false; // and whether "Android" was told to use it
 const providerNow = () => ({ supported: true, enabled: providerOn, chosen: providerOn && providerChosen });
@@ -870,14 +878,14 @@ export const previewBackend: Backend = {
   async status() {
     await delay(120);
     const p = profiles.find((x) => x.info.id === selectedId) ?? null;
-    const resumable = p !== null && !unlocked && parked.has(p.info.id);
+    const resumable = p !== null && !unlocked && (parked.has(p.info.id) || pinStart.has(p.info.id));
     return { exists: p !== null, unlocked: p !== null && unlocked, profile: p ? profileInfo(p) : null, syncRevision, reconciling: false, ...(resumable ? { resumable } : {}), ...(unlocked && limited ? { limited } : {}) };
   },
 
   async listProfiles() {
     await delay(60);
     const sorted = [...profiles].sort((a, b) => (b.info.lastUsedAt ?? b.info.createdAt) - (a.info.lastUsedAt ?? a.info.createdAt));
-    return { profiles: sorted.map(profileInfo), selectedId, lastUsedId: sorted.find((p) => p.info.lastUsedAt !== null)?.info.id ?? null };
+    return { profiles: sorted.map(profileInfo), selectedId, lastUsedId: sorted.find((p) => p.info.lastUsedAt !== null)?.info.id ?? null, pinStartSupported: true };
   },
   async createProfile(displayName, password) {
     const check = checkDisplayName(displayName, profiles.map((p) => p.info));
@@ -925,7 +933,7 @@ export const previewBackend: Backend = {
     if (c !== "CONFIRM" && c !== p.info.displayName) err("confirmation_mismatch", "Type the account name or CONFIRM exactly.");
     profiles.splice(profiles.indexOf(p), 1);
     if (demoId === id) demoId = null;
-    parked.delete(id); pins.delete(id);
+    parked.delete(id); pins.delete(id); pinStart.delete(id);
     if (selectedId === id) { selectedId = null; unlocked = false; limited = false; tokens.clear(); }
   },
   async importProfileFile(displayName) {
@@ -962,18 +970,21 @@ export const previewBackend: Backend = {
     p.info.lastUsedAt = Date.now();
   },
   async lock() { leave(); },
-  async lockAll() { wipeAll(); },
+  async lockAll() { logOut(); },
   async unlockPin(pin) {
     const p = selected();
     const stored = pins.get(p.info.id);
-    if (unlocked || !parked.has(p.info.id) || stored === undefined) err("locked", "The vault is locked.");
+    if (unlocked || !(parked.has(p.info.id) || pinStart.has(p.info.id)) || stored === undefined) err("locked", "The vault is locked.");
+    if (PIN_WAITS && Date.now() < pinWaitUntil) err("pin_wait", `Wait ${Math.ceil((pinWaitUntil - Date.now()) / 1000)} seconds before the next try. Tries left: ${MAX_WRONG_PINS - wrongPins}.`);
     await delay(650); // the core runs Argon2id here
     if (pin !== stored) {
       wrongPins += 1;
-      if (wrongPins >= MAX_WRONG_PINS) { parked.delete(p.info.id); err("pin_locked", "Too many wrong PINs. Use your master password."); }
+      if (wrongPins >= MAX_WRONG_PINS) { parked.delete(p.info.id); pinStart.delete(p.info.id); err("pin_locked", "Too many wrong PINs. Use your master password."); }
+      const wait = PIN_WAITS ? (wrongPins === 3 ? 30 : wrongPins >= 4 ? 120 : 0) : 0;
+      if (wait > 0) { pinWaitUntil = Date.now() + wait * 1000; err("pin_wait", `Wait ${wait} seconds before the next try. Tries left: ${MAX_WRONG_PINS - wrongPins}.`); }
       err("wrong_pin", `That PIN is not right. Tries left: ${MAX_WRONG_PINS - wrongPins}.`);
     }
-    parked.delete(p.info.id); wrongPins = 0;
+    parked.delete(p.info.id); wrongPins = 0; pinWaitUntil = 0;
     unlocked = true; limited = true;
     p.info.lastUsedAt = Date.now();
   },
@@ -986,11 +997,13 @@ export const previewBackend: Backend = {
     if (pin.length < 4 || pin.length > 64) err("invalid_input", pin.length < 4 ? "Use at least 4 characters for the PIN." : "Use at most 64 characters for the PIN.");
     await verify(password, p);
     pins.set(p.info.id, pin);
+    pinStart.add(p.info.id);
+    wrongPins = 0; pinWaitUntil = 0;
     return profileInfo(p);
   },
   async removeAccountPin(password) {
     const p = requireUnlocked(); await verify(password, p);
-    pins.delete(p.info.id); parked.delete(p.info.id);
+    pins.delete(p.info.id); parked.delete(p.info.id); pinStart.delete(p.info.id);
     return profileInfo(p);
   },
   async changePassword(oldPassword, newPassword) {
@@ -1602,6 +1615,19 @@ export const previewBackend: Backend = {
   },
   async deviceSetOpenInSearch(on) { device = { ...device, openInSearch: on === true }; return { ...device }; },
   async deviceSetPasskeyAppCheck(on) { device = { ...device, passkeyAppCheck: on === true }; return { ...device }; },
+  async settingsFreeze() {
+    const p = requireUnlocked();
+    if (p.info.id === demoId) err("invalid_input", "Open one of your own accounts first. The demo vault cannot freeze Settings.");
+    device = { ...device, settingsFrozen: true };
+    return { ...device };
+  },
+  async settingsUnfreeze(password) {
+    const p = requireUnlocked();
+    if (p.info.id === demoId) err("invalid_input", "Open one of your own accounts first. The demo vault cannot unfreeze Settings.");
+    await verify(password, p);
+    device = { ...device, settingsFrozen: false };
+    return { ...device };
+  },
   async deviceSetListSort(order) {
     if (!(LIST_SORTS as readonly string[]).includes(order)) err("invalid_input", "Choose one of the orders in the list.");
     return keepView({ listSort: order });
@@ -1672,6 +1698,28 @@ export const previewBackend: Backend = {
   },
 };
 
+/**
+ * Freeze settings (D71). The core refuses these commands in one place, before they run (`storage/freeze.rs`); the preview does
+ * the same here by wrapping the matching methods, so no method has to remember to check. Keep the two lists in step: the
+ * Vitest `mock.test.ts` compares this one with the names in `src-tauri/src/storage/freeze.rs`.
+ */
+export const FROZEN_METHODS = [
+  "changePassword", "setAccountPin", "removeAccountPin",
+  "createProfile", "renameProfile", "setProfilePicture", "removeProfile", "importProfileFile", "restoreProfileFromBackup",
+  "addBackup", "updateBackup", "removeBackup", "setMasterBackup",
+  "deviceSetTimeZone", "deviceSetTimeCheck", "deviceSetTheme", "deviceSetClipboardClear", "deviceSetOpenInSearch",
+  "deviceSetPasskeyAppCheck", "deviceSetSiteIcons",
+  "bridgeSet", "bridgeRegister", "bridgeUnregister", "bridgeSetFill", "disguiseSet", "gateConfigure", "appSettingsSet",
+  "passkeyProviderSet", "autofillServiceSet",
+] as const;
+for (const name of FROZEN_METHODS) {
+  const original = previewBackend[name] as (...args: unknown[]) => Promise<unknown>;
+  (previewBackend as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+    if (device.settingsFrozen) return Promise.reject(new BackendError("frozen", "Settings are frozen. Unfreeze them with your master password first."));
+    return original.apply(previewBackend, args);
+  };
+}
+
 // The preview has only the page's own clipboard. The app does this in its core, which can also keep a secret out of
 // clipboard history and clear it when the app closes.
 let clipboardTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1712,4 +1760,13 @@ export async function seedPreview(): Promise<void> {
 }
 
 export const PREVIEW_PASSWORD = "preview-vault-1";
+/** The PIN of the account made by `?vault=pin` (an app that was closed, with a PIN saved on this device). */
+export const PREVIEW_PIN = "1234";
+/** `?vault=pin`: the selected account has a PIN that also opens it after a restart, as the core makes it. */
+export function seedPinStart(): void {
+  const p = profiles.find((x) => x.info.id === selectedId) ?? profiles[0];
+  if (!p) return;
+  pins.set(p.info.id, PREVIEW_PIN);
+  pinStart.add(p.info.id);
+}
 export type { ItemType };

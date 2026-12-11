@@ -17,7 +17,8 @@ fn the_defaults_a_new_install_reports() {
             "theme": "system", "clipboardClear": 30,
             "openInSearch": false, "listSort": "updated-desc", "sidebarOpen": null,
             "listHeadings": false, "sidebarWidth": null, "listWidth": null,
-            "passkeyAppCheck": true, "browserBridge": false, "folderBackups": true
+            "passkeyAppCheck": true, "browserBridge": false, "folderBackups": true,
+            "settingsFrozen": false
         })
     );
 }

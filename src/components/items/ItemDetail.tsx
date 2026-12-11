@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArchiveRestore, ArrowLeft, EyeOff, ExternalLink, KeyRound, MoreHorizontal, Paperclip, Pencil, Star } from "lucide-react";
+import { ArchiveRestore, EyeOff, ExternalLink, KeyRound, MoreHorizontal, Paperclip, Pencil, Star } from "lucide-react";
 import { TYPE_LABEL, type ItemDraft, type ItemView } from "../../backend";
 import { copyText } from "../../lib/clipboard";
 import { exactTime, relativeTime } from "../../lib/format";
@@ -14,6 +14,7 @@ import { CountdownRing } from "../ui/Ring";
 import { CopyButton, FieldRow, HiddenPill, PasswordText, RevealToggle, TotpValue } from "./FieldRows";
 import { editItem, openLink, setArchived, type Target } from "./actions";
 import { openItemMenu } from "./ItemMenu";
+import { DetailFrame } from "../shell/Page";
 import { FileList } from "../files/FileList";
 import { PasskeyLine } from "./PasskeyRows";
 import { VersionHistory } from "./VersionHistory";
@@ -86,20 +87,40 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
 
   const target: Target = { id, type: view?.type ?? stored?.type ?? "login", title, archived: stored?.archived ?? false, favorite: view?.favorite ?? false };
 
-  if (error) return <p role="alert" className="p-8 text-ember">{error}</p>;
-  if (!view) return <div className="p-8 text-mist" aria-busy>Opening.</div>;
+  if (error) return <DetailFrame onBack={onBack} backLabel="Back to list"><p role="alert" className="p-8 text-ember">{error}</p></DetailFrame>;
+  if (!view) return <DetailFrame onBack={onBack} backLabel="Back to list"><div className="p-8 text-mist" aria-busy>Opening.</div></DetailFrame>;
 
   const secrets = revealed?.draft;
   const remaining = revealed ? Math.max(0, revealed.until - now) : 0;
 
+  const more = (size: "md" | "bar") => (
+    <IconButton label="More actions" size={size} aria-haspopup="menu" onClick={(e) => openItemMenu({ ...target, folder: view.folder }, e.currentTarget)}>
+      <MoreHorizontal className="size-5" />
+    </IconButton>
+  );
+  // On a phone the two sit in the glass bar's capsule; beside the list they are a button and an icon in the header.
+  const barActions = (
+    <>
+      <button type="button" onClick={() => void editItem(target)} className="pressable inline-flex h-full items-center gap-1.5 rounded-full pr-2 pl-3.5 font-medium hover:bg-hover/60">
+        <Pencil className="size-4 text-accent-ink" aria-hidden />
+        Edit
+      </button>
+      {more("bar")}
+    </>
+  );
+  const actions = (
+    <div data-slot="actions" className="flex shrink-0 gap-1.5">
+      <Button icon={<Pencil className="size-4" />} onClick={() => void editItem(target)}>
+        Edit
+      </Button>
+      {more("md")}
+    </div>
+  );
+
   return (
-    <article aria-label={view.title} className="detail-root mx-auto flex w-full max-w-[40rem] flex-col gap-5 px-5 pt-5 pb-28 min-[720px]:pb-10">
-      <header className="detail-head" data-back={onBack ? "" : undefined}>
-        {onBack && (
-          <IconButton data-slot="back" label="Back to list" onClick={onBack}>
-            <ArrowLeft className="size-5" />
-          </IconButton>
-        )}
+    <DetailFrame onBack={onBack} backLabel="Back to list" actions={barActions}>
+    <article aria-label={view.title} className="detail-root mx-auto flex w-full max-w-[40rem] flex-col gap-4 px-4 pt-4 pb-6 min-[720px]:gap-5 min-[720px]:px-5 min-[720px]:pt-5 min-[720px]:pb-10">
+      <header className={onBack ? "" : "detail-head"}>
         <div data-slot="ident" className="flex min-w-0 items-start gap-4">
           <ItemAvatar title={view.title} site={stored?.site} own={view.icon} size={56} />
           <div className="min-w-0 flex-1">
@@ -119,14 +140,7 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
             )}
           </div>
         </div>
-        <div data-slot="actions" className="flex shrink-0 gap-1.5">
-          <Button icon={<Pencil className="size-4" />} onClick={() => void editItem(target)}>
-            Edit
-          </Button>
-          <IconButton label="More actions" aria-haspopup="menu" onClick={(e) => openItemMenu({ ...target, folder: view.folder }, e.currentTarget)}>
-            <MoreHorizontal className="size-5" />
-          </IconButton>
-        </div>
+        {!onBack && actions}
       </header>
 
       {target.archived && (
@@ -265,5 +279,6 @@ export function ItemDetail({ id, onBack }: { id: string; onBack?: () => void }) 
 
       <VersionHistory key={id} id={id} title={view.title} version={view.version} stamp={syncRevision} openSignal={showHistory} />
     </article>
+    </DetailFrame>
   );
 }

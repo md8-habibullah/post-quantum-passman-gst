@@ -73,8 +73,12 @@ image = { version = "0.25.10", default-features = false, features = ["png", "ico
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
 
 # No memory dumps on Linux (`src/hardening.rs`): safe system calls, already in the tree through other crates.
+# The device secret behind an account PIN (D70, `src/keystore_linux.rs`): the desktop's Secret Service (gnome-keyring, KWallet)
+# over D-Bus. Latest stable 6.0.0 (2026-11-22, the zbus authors' own crate; zbus 6 sits beside the zbus 5 that tauri-plugin-opener
+# brings). `crypto-rust`: the encrypted D-Bus session in pure Rust, no OpenSSL. Not on Android (it has its own Keystore).
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1.1.6", features = ["process"] }
+secret-service = { version = "6.0.0", default-features = false, features = ["rt-default", "crypto-rust"] }
 
 # Phase 4a: QR scanning for TOTP setup exists on phones only; it must never be part of a desktop build.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]

@@ -13,7 +13,7 @@ import { Button, IconButton } from "../ui/Button";
 import { Keycap } from "../ui/Keycap";
 import { TextInput } from "../ui/Inputs";
 import { Sheet } from "../ui/Sheet";
-import { AccountBar } from "../shell/AccountMenu";
+import { AppBar } from "../shell/Page";
 import { ScanButton } from "../scan/ScanButton";
 import { FilterChips } from "../shell/FilterChips";
 import { FolderTree } from "../shell/FolderTree";
@@ -201,27 +201,38 @@ export function ListPane() {
     next?.click();
   }
 
+  const count = (
+    <span role="status">{query.trim() ? `${model.items.length} found` : plural(model.items.length, "item")}</span>
+  );
+  const foldersButton = (size: "md" | "bar") => (compact || !sidebarOpen) && (
+    <IconButton label="Folders" size={size} tone={folder === null ? "default" : "key"} onClick={() => setPickFolder(true)}>
+      <Folder className="size-[18px]" />
+    </IconButton>
+  );
+
   return (
     <section aria-label="Items" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-[calc(1rem+var(--safe-top))] pb-3 min-[720px]:pt-4">
-        <h2 className="min-w-0 truncate font-display text-title leading-tight font-semibold tracking-[-0.005em]">{place}</h2>
-        <div className="flex items-center gap-2">
-          {!compact && <ScanButton />}
-          {(compact || !sidebarOpen) && (
-            <IconButton label="Folders" tone={folder === null ? "default" : "key"} onClick={() => setPickFolder(true)}>
-              <Folder className="size-5" />
-            </IconButton>
-          )}
-          {!compact && filter !== "archive" && (
-            <Button variant="key" icon={<Plus className="size-4" />} onClick={() => openNewItem(FILTER_TYPE[filter] ?? null)}>
-              New
-            </Button>
-          )}
-          <AccountBar />
+      {compact ? (
+        <AppBar title={place} subtitle={count} actions={foldersButton("bar")} scan />
+      ) : (
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2.5">
+          <div className="min-w-0">
+            <h2 className="truncate font-display text-title leading-tight font-semibold tracking-[-0.005em]">{place}</h2>
+            <p className="text-small leading-4 text-fog">{count}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <ScanButton />
+            {foldersButton("md")}
+            {filter !== "archive" && (
+              <Button variant="key" icon={<Plus className="size-4" />} onClick={() => openNewItem(FILTER_TYPE[filter] ?? null)}>
+                New
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="px-4 pb-3">
-        <div className="flex items-center gap-2">
+      )}
+      <div className="flex flex-col gap-2 px-4 pt-2.5 pb-2 min-[720px]:pt-0">
+        <div className="flex items-center gap-1">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fog" aria-hidden />
             <TextInput
@@ -244,25 +255,22 @@ export function ListPane() {
               </IconButton>
             )}
           </div>
+          <SortButton />
           <div className="relative shrink-0">
             <IconButton label={filtered ? `Order and filters, ${filtered} on` : "Order and filters"} aria-expanded={tools} tone={tools || filtered ? "key" : "default"} onClick={() => setTools((v) => !v)}>
               <SlidersHorizontal className="size-5" />
             </IconButton>
-            {filtered > 0 && !tools && <span aria-hidden className="pointer-events-none absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-accent-ink text-badge leading-none font-semibold text-marine">{filtered}</span>}
+            {filtered > 0 && !tools && <span aria-hidden className="pointer-events-none absolute top-0 right-0 grid size-4 place-items-center rounded-full bg-accent-ink text-badge leading-none font-semibold text-marine">{filtered}</span>}
           </div>
         </div>
-        {(query.trim() || tools) && <div className="mt-1.5"><OldVersionsTick /></div>}
+        {(query.trim() || tools) && <OldVersionsTick />}
         {tools && <ListTools onClose={() => setTools(false)} />}
-        {(compact || !sidebarOpen) && <div className="mt-3"><FilterChips /></div>}
-        {folder !== null && <div className="mt-2"><Breadcrumb folder={folder} /></div>}
+        {(compact || !sidebarOpen) && <FilterChips />}
+        {folder !== null && <Breadcrumb folder={folder} />}
         {filter === "all" && folder === null && !query.trim() && <BackupReminder />}
-        <div className="mt-2 -mb-2 flex items-center justify-between gap-3">
-          <p role="status" className="min-w-0 truncate text-small text-fog">{query.trim() ? `${model.items.length} found` : plural(model.items.length, "item")}</p>
-          <SortButton />
-        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-28 min-[720px]:fade-bottom min-[720px]:pb-6" onKeyDown={onListKey}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-20 min-[720px]:fade-bottom min-[720px]:pb-6" onKeyDown={onListKey}>
         {nothing ? (
           folder !== null && !query.trim() && !filtered ? (
             <div className="px-8 pt-14 text-center">

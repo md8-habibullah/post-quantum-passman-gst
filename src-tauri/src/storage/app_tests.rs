@@ -4,6 +4,7 @@
 
 use super::app::AppCore;
 use super::db::Store;
+use super::devkey::{DeviceKeystore, MemoryKeystore};
 use super::files::TestPicker;
 use super::model::{CustomField, ItemDraft, ItemEvent, ItemType};
 use super::session::{Session, SessionConfig, EDIT_TOKEN_TTL};
@@ -41,6 +42,8 @@ impl Fx {
         let dir = tempfile::tempdir().unwrap();
         let picker = Arc::new(TestPicker::default());
         let app = AppCore::open(dir.path(), fast(), picker.clone()).unwrap();
+        // the waits after the 3rd and 4th wrong PIN are tested on their own; the rest make five tries in a row
+        app.set_pin_waits(false);
         Self { dir, picker, app }
     }
 
@@ -52,6 +55,7 @@ impl Fx {
     fn restart(&mut self) {
         self.app.lock();
         self.app = AppCore::open(self.dir.path(), fast(), self.picker.clone()).unwrap();
+        self.app.set_pin_waits(false);
     }
 
     /// An empty scratch folder outside the data folder (for export targets and the like).
@@ -2307,4 +2311,530 @@ fn the_lock_timers_cannot_change_while_the_vault_waits_behind_its_pin() {
         code(fx.app.app_settings_set(Default::default())),
         "master_required"
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The PIN that opens an account after Hexis was closed (decision D70): the vault key sealed under the PIN and a
+// secret in the device's key store, a count of wrong tries on disk, waits, and an end after five.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// A core with a key store of its own that survives `restart`, the way the system's key store survives the app.
+struct Kx {
+    fx: Fx,
+    keys: Arc<MemoryKeystore>,
+}
+
+impl Kx {
+    fn new() -> Self {
+        let keys = Arc::new(MemoryKeystore::new());
+        let fx = Fx::new();
+        fx.app.set_keystore(keys.clone());
+        Self { fx, keys }
+    }
+
+    /// Quit and start again. `lock()` is what quitting does; the files and the key store stay.
+    fn restart(&mut self) {
+        self.fx.restart();
+        self.fx.app.set_keystore(self.keys.clone());
+    }
+
+    fn folder(&self, id: &str) -> PathBuf {
+        self.fx.root().join("vaults").join(id)
+    }
+
+    fn app(&self) -> &AppCore {
+        &self.fx.app
+    }
+
+    /// Select the account again after a restart: the lock screen for it.
+    fn select(&self, id: &str) {
+        self.fx.app.profile_select(id).unwrap();
+    }
+}
+
+fn pin_file(kx: &Kx, id: &str) -> super::pin_start::PinStart {
+    super::pin_start::read(&kx.folder(id))
+        .unwrap()
+        .expect("a saved PIN key")
+}
+
+#[test]
+fn a_pin_opens_the_account_after_a_restart_and_the_vault_is_limited() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    let info = &kx.app().profile_list().unwrap().profiles[0];
+    assert!(
+        info.has_pin && info.pin_start,
+        "setting the PIN saved a key for it"
+    );
+    assert!(kx.app().profile_list().unwrap().pin_start_supported);
+    assert!(kx.keys.has(&id));
+
+    kx.restart();
+    kx.select(&id);
+    let st = kx.app().status().unwrap();
+    assert!(!st.unlocked && st.resumable, "closed, and its PIN opens it");
+    let listed = &kx.app().profile_list().unwrap().profiles[0];
+    assert!(listed.resumable && listed.pin_start);
+    assert_eq!(code(kx.app().item_list()), "locked");
+
+    assert_eq!(
+        code(kx.app().unlock_with_pin("1111-no".into())),
+        "wrong_pin"
+    );
+    kx.app().unlock_with_pin(PIN.into()).unwrap();
+    let st = kx.app().status().unwrap();
+    assert!(st.unlocked && st.limited && !st.resumable);
+    assert_eq!(kx.app().item_list().unwrap().len(), 1);
+    // limited: a secret still asks for the master password, in the core
+    let item = kx.app().item_list().unwrap()[0].id.clone();
+    assert_eq!(code(kx.app().item_reveal(&item, None)), "password_required");
+    kx.app().elevate(PW.into()).unwrap();
+    assert!(!kx.app().status().unwrap().limited);
+}
+
+#[test]
+fn the_files_alone_open_nothing_even_with_the_right_pin() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.restart();
+    // the device secret is not there any more (a new device, the key store cleared)
+    kx.app().set_keystore(Arc::new(MemoryKeystore::new()));
+    kx.select(&id);
+    assert_eq!(
+        code(kx.app().unlock_with_pin(PIN.into())),
+        "pin_unavailable"
+    );
+    assert!(
+        !super::pin_start::exists(&kx.folder(&id)),
+        "a key that can never open is deleted"
+    );
+    let st = kx.app().status().unwrap();
+    assert!(!st.resumable && !st.unlocked);
+    kx.app().unlock(PW.into()).unwrap();
+    assert_eq!(kx.app().item_list().unwrap().len(), 1);
+}
+
+#[test]
+fn a_key_store_that_does_not_answer_is_not_a_wrong_pin() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.restart();
+    kx.select(&id);
+    kx.keys.set_broken(true);
+    assert_eq!(
+        code(kx.app().unlock_with_pin(PIN.into())),
+        "pin_unavailable"
+    );
+    assert_eq!(pin_file(&kx, &id).failures, 0, "no try was used");
+    kx.keys.set_broken(false);
+    kx.app().unlock_with_pin(PIN.into()).unwrap();
+}
+
+#[test]
+fn wrong_pins_are_counted_across_restarts_wait_and_end_with_the_master_password() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+
+    kx.restart();
+    kx.app().set_pin_waits(true);
+    kx.select(&id);
+    for left in [4u8, 3] {
+        match kx.app().unlock_with_pin("1111-no".into()) {
+            Err(StorageError::WrongPin { left: l }) => assert_eq!(l, left),
+            other => panic!("expected wrong_pin, got {other:?}"),
+        }
+        kx.restart(); // closing the app does not give a try back
+        kx.app().set_pin_waits(true);
+        kx.select(&id);
+    }
+    // the third wrong try makes the next one wait
+    match kx.app().unlock_with_pin("1111-no".into()) {
+        Err(StorageError::PinWait { seconds, left }) => assert_eq!((seconds, left), (30, 2)),
+        other => panic!("expected pin_wait, got {other:?}"),
+    }
+    // typing during the wait is refused without using a try, and the right PIN is refused too
+    assert_eq!(code(kx.app().unlock_with_pin("1111-no".into())), "pin_wait");
+    assert_eq!(code(kx.app().unlock_with_pin(PIN.into())), "pin_wait");
+    assert_eq!(pin_file(&kx, &id).failures, 3);
+
+    // time passes (the file's own clock is moved back)
+    let rewind = |kx: &Kx| {
+        let mut f = pin_file(kx, &id);
+        f.not_before = 0;
+        super::pin_start::write(&kx.folder(&id), &f).unwrap();
+    };
+    rewind(&kx);
+    match kx.app().unlock_with_pin("1111-no".into()) {
+        Err(StorageError::PinWait { seconds, left }) => assert_eq!((seconds, left), (120, 1)),
+        other => panic!("expected pin_wait, got {other:?}"),
+    }
+    rewind(&kx);
+    assert_eq!(
+        code(kx.app().unlock_with_pin("1111-no".into())),
+        "pin_locked"
+    );
+
+    // the fifth wrong try deleted the saved key and the device secret
+    assert!(!super::pin_start::exists(&kx.folder(&id)));
+    assert!(!kx.keys.has(&id));
+    let st = kx.app().status().unwrap();
+    assert!(!st.resumable && !st.unlocked);
+    assert_eq!(code(kx.app().unlock_with_pin(PIN.into())), "locked");
+    assert!(
+        kx.app().profile_list().unwrap().profiles[0].has_pin,
+        "the PIN itself stays set"
+    );
+    assert!(!kx.app().profile_list().unwrap().profiles[0].pin_start);
+    kx.app().unlock(PW.into()).unwrap();
+    assert_eq!(kx.app().item_list().unwrap().len(), 1);
+}
+
+#[test]
+fn a_try_that_was_started_and_never_finished_still_counts() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.restart();
+    kx.select(&id);
+    // the app was killed in the middle of the fifth try: the count was written first
+    let mut f = pin_file(&kx, &id);
+    f.failures = 5;
+    super::pin_start::write(&kx.folder(&id), &f).unwrap();
+    assert_eq!(code(kx.app().unlock_with_pin(PIN.into())), "pin_locked");
+    assert!(!super::pin_start::exists(&kx.folder(&id)));
+    assert!(!kx.keys.has(&id));
+}
+
+#[test]
+fn the_right_pin_starts_the_count_again() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.app().set_pin_waits(false);
+    for _ in 0..4 {
+        kx.restart();
+        kx.select(&id);
+        assert_eq!(
+            code(kx.app().unlock_with_pin("1111-no".into())),
+            "wrong_pin"
+        );
+    }
+    assert_eq!(
+        pin_file(&kx, &id).failures,
+        4,
+        "four wrong tries over four restarts"
+    );
+    kx.restart();
+    kx.select(&id);
+    kx.app().unlock_with_pin(PIN.into()).unwrap();
+    assert_eq!(pin_file(&kx, &id).failures, 0);
+}
+
+#[test]
+fn wrong_pins_on_a_vault_waiting_in_memory_and_after_a_restart_share_one_count() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.app().lock_for_now(); // parked in memory behind the PIN
+    for _ in 0..2 {
+        assert_eq!(
+            code(kx.app().unlock_with_pin("1111-no".into())),
+            "wrong_pin"
+        );
+    }
+    assert_eq!(pin_file(&kx, &id).failures, 2);
+    kx.restart();
+    kx.select(&id);
+    match kx.app().unlock_with_pin("1111-no".into()) {
+        Err(StorageError::WrongPin { left }) => {
+            assert_eq!(left, 2, "three wrong tries so far, not one")
+        }
+        other => panic!("expected wrong_pin, got {other:?}"),
+    }
+}
+
+#[test]
+fn five_wrong_pins_on_a_waiting_vault_delete_the_saved_key_too() {
+    let kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.app().lock_for_now();
+    for _ in 0..4 {
+        assert_eq!(
+            code(kx.app().unlock_with_pin("1111-no".into())),
+            "wrong_pin"
+        );
+    }
+    assert_eq!(
+        code(kx.app().unlock_with_pin("1111-no".into())),
+        "pin_locked"
+    );
+    assert!(!super::pin_start::exists(&kx.folder(&id)));
+    assert!(!kx.keys.has(&id));
+    // so the right PIN opens nothing, in memory or from the files
+    assert_eq!(code(kx.app().unlock_with_pin(PIN.into())), "locked");
+}
+
+#[test]
+fn locking_keeps_the_saved_key_and_log_out_deletes_it() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.app().lock(); // the idle timer, the app lock, leaving the app
+    kx.restart();
+    kx.select(&id);
+    kx.app().unlock_with_pin(PIN.into()).unwrap();
+
+    kx.app().log_out();
+    assert!(
+        !super::pin_start::exists(&kx.folder(&id)),
+        "Log out deletes the saved key"
+    );
+    assert!(!kx.keys.has(&id), "and the device secret");
+    kx.restart();
+    kx.select(&id);
+    assert!(!kx.app().status().unwrap().resumable);
+    assert_eq!(code(kx.app().unlock_with_pin(PIN.into())), "locked");
+    kx.app().unlock(PW.into()).unwrap();
+}
+
+#[test]
+fn removing_the_pin_or_the_account_deletes_the_saved_key() {
+    let kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    let got = kx.app().account_pin_remove(PW.into()).unwrap();
+    assert!(!got.has_pin && !got.pin_start);
+    assert!(!super::pin_start::exists(&kx.folder(&id)) && !kx.keys.has(&id));
+
+    kx.app().account_pin_set(PW.into(), PIN.into()).unwrap();
+    assert!(kx.keys.has(&id));
+    kx.app().profile_create("B", PW2.into()).unwrap();
+    kx.app().profile_remove(&id, PW.into(), "CONFIRM").unwrap();
+    assert!(kx.keys.is_empty(), "no secret is left behind");
+    assert!(!kx.folder(&id).exists());
+}
+
+#[test]
+fn changing_the_pin_replaces_the_key_and_an_old_pin_opens_nothing() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    let before = pin_file(&kx, &id);
+    kx.app()
+        .account_pin_set(PW.into(), "7351-new".into())
+        .unwrap();
+    assert_ne!(pin_file(&kx, &id).wrap, before.wrap);
+    kx.restart();
+    kx.select(&id);
+    assert_eq!(code(kx.app().unlock_with_pin(PIN.into())), "wrong_pin");
+    kx.app().unlock_with_pin("7351-new".into()).unwrap();
+}
+
+#[test]
+fn a_pin_set_while_limited_still_saves_a_key_because_the_master_password_is_given() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.restart();
+    kx.select(&id);
+    kx.app().unlock_with_pin(PIN.into()).unwrap();
+    assert!(kx.app().status().unwrap().limited);
+    kx.app()
+        .account_pin_set(PW.into(), "7351-new".into())
+        .unwrap();
+    kx.restart();
+    kx.select(&id);
+    kx.app().unlock_with_pin("7351-new".into()).unwrap();
+}
+
+#[test]
+fn changing_the_master_password_keeps_the_saved_key_working() {
+    let mut kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    kx.app().change_password(PW.into(), PW2.into()).unwrap();
+    kx.restart();
+    kx.select(&id);
+    kx.app().unlock_with_pin(PIN.into()).unwrap();
+    assert_eq!(kx.app().item_list().unwrap().len(), 1);
+}
+
+#[test]
+fn a_device_without_a_key_store_keeps_the_old_pin_and_nothing_on_disk() {
+    let mut fx = Fx::new(); // NoKeystore
+    let id = with_pin(&fx, "A", PW);
+    let info = &fx.app.profile_list().unwrap().profiles[0];
+    assert!(info.has_pin && !info.pin_start);
+    assert!(!fx.app.profile_list().unwrap().pin_start_supported);
+    assert!(!super::pin_start::exists(
+        &fx.root().join("vaults").join(&id)
+    ));
+    // while the app is open the PIN works as it always did
+    fx.app.lock_for_now();
+    fx.app.unlock_with_pin(PIN.into()).unwrap();
+    // after a restart only the master password opens it
+    fx.restart();
+    fx.app.profile_select(&id).unwrap();
+    assert!(!fx.app.status().unwrap().resumable);
+    assert_eq!(code(fx.app.unlock_with_pin(PIN.into())), "locked");
+}
+
+#[test]
+fn the_saved_key_stays_on_this_device_and_holds_neither_the_pin_nor_the_key() {
+    let kx = Kx::new();
+    let id = with_pin(&kx.fx, "A", PW);
+    let secret = kx.keys.get(&id).unwrap().unwrap();
+    let file = std::fs::read(super::pin_start::path(&kx.folder(&id))).unwrap();
+    let text = String::from_utf8_lossy(&file).to_string();
+    assert!(!text.contains(PIN));
+    assert!(
+        !file.windows(32).any(|w| w == secret.as_slice()),
+        "the device secret is not in the file"
+    );
+    // every file of the data folder: none holds the PIN or the device secret
+    for f in walkdir_files(kx.fx.root()) {
+        let bytes = std::fs::read(&f).unwrap();
+        assert!(
+            !bytes.windows(PIN.len()).any(|w| w == PIN.as_bytes()),
+            "{f:?} holds the PIN"
+        );
+        assert!(
+            !bytes.windows(32).any(|w| w == secret.as_slice()),
+            "{f:?} holds the device secret"
+        );
+    }
+    // a vault file made for sharing or moving does not carry it
+    let out = kx.fx.outside();
+    let dest = out.path().join("copy.hexis");
+    kx.fx.picker.set_save(Some(dest.clone()));
+    kx.app().vault_export_file(PW.into()).unwrap().unwrap();
+    let copy = std::fs::read(&dest).unwrap();
+    let wrap_b64 = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(&pin_file(&kx, &id).wrap.envelope)
+    };
+    assert!(!String::from_utf8_lossy(&copy).contains(&wrap_b64));
+    // the saved key lives in the account's own folder, so the account's removal and the erase take it along
+    assert!(super::pin_start::path(&kx.folder(&id)).starts_with(kx.fx.root().join("vaults")));
+}
+
+#[test]
+fn switching_to_an_account_with_a_saved_key_asks_for_its_pin_and_one_without_asks_for_the_master_password(
+) {
+    let mut kx = Kx::new();
+    let a = with_pin(&kx.fx, "A", PW);
+    let b = kx.app().profile_create("B", PW2.into()).unwrap().id;
+    kx.restart();
+    let list = kx.app().profile_list().unwrap();
+    let flag = |id: &str| {
+        list.profiles
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| (p.resumable, p.pin_start))
+            .unwrap()
+    };
+    assert_eq!(flag(&a), (true, true));
+    assert_eq!(flag(&b), (false, false));
+    kx.select(&b);
+    assert!(!kx.app().status().unwrap().resumable);
+    kx.select(&a);
+    assert!(kx.app().status().unwrap().resumable);
+    kx.app().unlock_with_pin(PIN.into()).unwrap();
+    assert_eq!(kx.app().item_list().unwrap().len(), 1);
+}
+
+#[test]
+fn erasing_the_device_deletes_every_saved_key_and_device_secret() {
+    let kx = Kx::new();
+    with_pin(&kx.fx, "A", PW);
+    assert!(!kx.keys.is_empty());
+    kx.app()
+        .wipe_with(&mut crate::gate::wipe::NoObserver)
+        .unwrap();
+    assert!(kx.keys.is_empty());
+    let vaults = kx.fx.root().join("vaults");
+    assert!(
+        !vaults.exists() || walkdir_files(&vaults).is_empty(),
+        "no vault file is left"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Freeze settings (D71): one device-wide switch, checked in `before_command`; only the master password unfreezes.
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn frozen_settings_stay_frozen_after_a_restart_and_the_erase_ends_it() {
+    let mut fx = Fx::new();
+    fx.app.profile_create("A", PW.into()).unwrap();
+    fx.app.before_command("app_settings_set").unwrap();
+    fx.app.settings_freeze().unwrap();
+    assert!(fx.app.settings_frozen() && fx.app.device_get().settings_frozen);
+    fx.restart();
+    assert!(
+        fx.app.settings_frozen(),
+        "device.json holds it, so closing the app does not end it"
+    );
+    assert_eq!(code(fx.app.before_command("app_settings_set")), "frozen");
+    assert_eq!(code(fx.app.before_command("backup_add")), "frozen");
+    fx.app.before_command("item_create").unwrap();
+    fx.app.before_command("settings_unfreeze").unwrap();
+    // the erase starts the device over: it must not stay frozen with no account left to unfreeze it
+    fx.app
+        .wipe_with(&mut crate::gate::wipe::NoObserver)
+        .unwrap();
+    assert!(!fx.app.settings_frozen());
+    fx.app.before_command("profile_create").unwrap();
+}
+
+#[test]
+fn only_the_master_password_of_an_open_account_unfreezes() {
+    let fx = Fx::new();
+    fx.app.profile_create("A", PW.into()).unwrap();
+    assert_eq!(
+        code(fx.app.settings_unfreeze(WRONG.into())),
+        "wrong_password",
+        "nothing is frozen, and the password is still asked"
+    );
+    fx.app.settings_freeze().unwrap();
+    assert_eq!(
+        code(fx.app.settings_unfreeze(WRONG.into())),
+        "wrong_password"
+    );
+    assert!(fx.app.settings_frozen());
+    fx.app.settings_unfreeze(PW.into()).unwrap();
+    assert!(!fx.app.settings_frozen());
+    // a locked vault can do neither
+    fx.app.settings_freeze().unwrap();
+    fx.app.lock();
+    assert_eq!(code(fx.app.settings_unfreeze(PW.into())), "locked");
+    assert_eq!(code(fx.app.settings_freeze()), "locked");
+}
+
+#[test]
+fn the_demo_vault_can_neither_freeze_nor_unfreeze() {
+    let fx = Fx::new();
+    fx.app.demo_spawn().unwrap();
+    assert_eq!(code(fx.app.settings_freeze()), "invalid_input");
+    // frozen from an account of the person's own, the demo vault's public password does not unfreeze it
+    fx.app.profile_create("Mine", PW.into()).unwrap();
+    fx.app.settings_freeze().unwrap();
+    fx.app.demo_open().unwrap();
+    assert_eq!(
+        code(fx.app.settings_unfreeze("Hexis123".into())),
+        "invalid_input"
+    );
+    assert!(fx.app.settings_frozen());
+}
+
+#[test]
+fn a_frozen_device_with_no_account_starts_fresh() {
+    // a copied `device.json`, or a data folder emptied by hand: nothing to protect and nobody who could unfreeze it
+    let mut fx = Fx::new();
+    fx.app.device_finish_setup().unwrap();
+    let mut d = crate::storage::device::load(fx.root());
+    d.settings_frozen = true;
+    crate::storage::device::store(fx.root(), &d).unwrap();
+    fx.restart();
+    assert!(fx.app.settings_frozen());
+    fx.app.before_command("profile_create").unwrap();
+    assert!(
+        !fx.app.settings_frozen(),
+        "the flag was cleared, so the new account is not frozen"
+    );
+    fx.app.profile_create("A", PW.into()).unwrap();
+    fx.app.before_command("app_settings_set").unwrap();
 }

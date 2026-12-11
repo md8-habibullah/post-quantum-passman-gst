@@ -78,7 +78,9 @@ step("a phone-sized window", async (p) => {
   await p.viewport(390, 844, true);
   await p.goto(core.ui);
   await p.waitFor(`!!document.querySelector('nav')`, { timeout: 15000, label: "app shell" });
-  await p.click("nav button", "Settings");
+  // the phone's bottom bar has three tabs; Settings is a row of the account menu
+  await p.click('button[aria-label^="Account:"]');
+  await p.click("[role=dialog] button", "Settings");
   await p.click('section[aria-label="Settings"] button', "Password report");
   await onReport(p, "Weak passwords");
   check("nothing runs off the side", await p.eval("document.documentElement.scrollWidth <= 390"));

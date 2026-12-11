@@ -4,9 +4,9 @@ import { openScanner } from "../../state/ui";
 import { IconButton } from "../ui/Button";
 
 /** Opens the scanner. On a phone the camera starts at once; on a computer the scanner asks for a picture or a pasted key. */
-export function ScanButton({ className = "" }: { className?: string }) {
+export function ScanButton({ className = "", size }: { className?: string; size?: "sm" | "md" | "bar" }) {
   return (
-    <IconButton label="Scan a code or passkey" title="Scan a code or passkey" className={className} onClick={() => openScanner(canScanWithCamera() ? "camera" : "choose")}>
+    <IconButton label="Scan a code or passkey" title="Scan a code or passkey" size={size} className={className} onClick={() => openScanner(canScanWithCamera() ? "camera" : "choose")}>
       <Camera className="size-5" />
     </IconButton>
   );

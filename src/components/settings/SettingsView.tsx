@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, Clock, CloudUpload, Download, Files, Fingerprint, Globe, Info, Keyboard, ListFilter, LockKeyhole, Palette, ShieldAlert, ShieldCheck, SunMoon, TextCursorInput, Upload, UsersRound, type LucideIcon } from "lucide-react";
+import { ChevronRight, Clock, CloudUpload, Download, Files, Fingerprint, Globe, Info, Keyboard, ListFilter, LockKeyhole, Palette, ShieldAlert, ShieldCheck, SunMoon, TextCursorInput, Upload, UsersRound, type LucideIcon } from "lucide-react";
 import { plural } from "../../lib/format";
 import { useLayout } from "../../lib/layout";
 import { zoneLabel } from "../../lib/zones";
@@ -12,9 +12,8 @@ import { useBrandName } from "../../state/brand";
 import { passkeyProvider, refreshPasskeyProvider } from "../../state/passkeyProvider";
 import { useStore } from "../../state/store";
 import { setSettingsPage, takeKeepSettingsPage, ui, type SettingsPageId } from "../../state/ui";
-import { AccountBar } from "../shell/AccountMenu";
+import { AppBar, Page } from "../shell/Page";
 import { SETTINGS_CHILDREN } from "../shell/nav";
-import { IconButton } from "../ui/Button";
 import { AboutPage } from "./AboutPage";
 import { AccountsGroup } from "./Accounts";
 import { AppLockGroup } from "./AppLock";
@@ -29,6 +28,7 @@ import { PasskeysPage } from "./PasskeysPage";
 import { ReportPage } from "./ReportPage";
 import { SecurityPage } from "./SecurityPage";
 import { ThemePage } from "./ThemePage";
+import { FrozenSettings } from "./FrozenSettings";
 
 interface Category {
   id: SettingsPageId;
@@ -55,8 +55,17 @@ const CATEGORIES: Category[] = [
   { id: "about", title: "About", icon: Info, about: "Version and how your data is protected." },
 ];
 
-/** What each category says about its current state, shown in the list. */
-function useSummaries(): Record<SettingsPageId, string> {
+/** The phone's list, in groups: what protects the vault, the vault itself, filling, this device, and the rest. */
+const GROUPS: { name: string; ids: SettingsPageId[] }[] = [
+  { name: "Protection", ids: ["security", "applock", "report"] },
+  { name: "Vault", ids: ["accounts", "data", "list"] },
+  { name: "Filling and passkeys", ids: ["autofill", "passkeys", "browsers"] },
+  { name: "This device", ids: ["theme", "time", "appearance"] },
+  { name: "More", ids: ["help", "about"] },
+];
+
+/** What each category says about its current state: the full line for the computer's list, and a word or two for the phone's row. */
+function useSummaries(): { full: Record<SettingsPageId, string>; short: Record<SettingsPageId, string> } {
   const gate = useStore(app, (s) => s.gate);
   const profiles = useStore(app, (s) => s.profiles);
   const device = useStore(app, (s) => s.device);
@@ -66,7 +75,8 @@ function useSummaries(): Record<SettingsPageId, string> {
   const passkeys = useStore(passkeyProvider, (s) => s);
   const browsers = useStore(bridge, (s) => s.status);
   const autofill = useStore(autofillService, (s) => s);
-  return {
+  const zone = device?.timeZone ? zoneLabel(device.timeZone) : "Not chosen";
+  const full: Record<SettingsPageId, string> = {
     security: `Clipboard clears after ${clipboardClear} seconds`,
     report: "Weak and repeated passwords",
     list: device?.openInSearch ? "Opens in search" : "Opens at the list",
@@ -75,13 +85,30 @@ function useSummaries(): Record<SettingsPageId, string> {
     passkeys: !passkeys?.enabled ? "Off" : passkeys.chosen ? "On" : "Not chosen in Android yet",
     browsers: browsers?.enabled ? "On" : "Off",
     accounts: plural(profiles.length, "account"),
-    time: device?.timeZone ? zoneLabel(device.timeZone) : "Not chosen",
+    time: zone,
     theme: device?.theme === "light" ? "Light" : device?.theme === "dark" ? "Dark" : "Same as your device",
     appearance: `Shown as ${name}`,
     data: backup.title,
     help: "Press ? for shortcuts",
     about: `Version ${typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev"}`,
   };
+  const short: Record<SettingsPageId, string> = {
+    security: `Clears in ${clipboardClear} s`,
+    report: "",
+    list: device?.openInSearch ? "Search" : "List",
+    applock: gate?.enabled ? "On" : "Off",
+    autofill: !autofill?.enabled ? "Off" : autofill.chosen ? "On" : "Not chosen",
+    passkeys: !passkeys?.enabled ? "Off" : passkeys.chosen ? "On" : "Not chosen",
+    browsers: browsers?.enabled ? "On" : "Off",
+    accounts: plural(profiles.length, "account"),
+    time: zone,
+    theme: device?.theme === "light" ? "Light" : device?.theme === "dark" ? "Dark" : "System",
+    appearance: name,
+    data: backup.title,
+    help: "",
+    about: typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev",
+  };
+  return { full, short };
 }
 
 function BackupPage() {
@@ -116,23 +143,12 @@ function PageContent({ id }: { id: SettingsPageId }): ReactNode {
   }
 }
 
+/** One settings page. On a phone it has the app bar with a way back; on a computer the title and its one line sit above it. */
 function PageBox({ category, back, onBack }: { category: Category; back: boolean; onBack: () => void }) {
   return (
-    <section aria-label={category.title} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-      <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-6 px-5 pt-[calc(1rem+var(--safe-top))] pb-28 min-[720px]:mx-0 min-[720px]:pt-6 min-[720px]:pb-10">
-        <div className="flex items-start gap-2">
-          {back && (
-            <IconButton label="Back to settings" className="-ml-2 shrink-0" onClick={onBack}><ArrowLeft className="size-5" /></IconButton>
-          )}
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-title leading-[1.2] font-medium tracking-[-0.005em]">{category.title}</h2>
-            {!back && <p className="mt-1 text-mist">{category.about}</p>}
-          </div>
-          <AccountBar className="-mt-1 -mr-1" />
-        </div>
-        <PageContent id={category.id} />
-      </div>
-    </section>
+    <Page title={category.title} subtitle={back ? undefined : category.about} back={back ? onBack : false} left>
+      <PageContent id={category.id} />
+    </Page>
   );
 }
 
@@ -155,6 +171,8 @@ export function SettingsView() {
   useEffect(() => { void refreshPasskeyProvider(); void refreshBridge(); void refreshAutofillService(); }, []);
   const categories = CATEGORIES.filter((c) => (c.id !== "passkeys" || passkeysSupported) && (c.id !== "browsers" || browsersSupported) && (c.id !== "autofill" || autofillSupported));
   const active = categories.find((c) => c.id === (page ?? (compact ? null : "security"))) ?? null;
+  // Frozen (D71): one calm page in place of every setting. The hooks above and below still run, so Back works the same.
+  const frozen = useStore(app, (s) => s.device?.settingsFrozen === true);
 
   // The Back button closes an open page before it leaves Settings.
   useBackHandler(compact && page !== null, () => setSettingsPage(null));
@@ -165,29 +183,38 @@ export function SettingsView() {
     if (!takeKeepSettingsPage() && to !== "settings" && !SETTINGS_CHILDREN.has(to)) setSettingsPage(null);
   }, []);
 
+  if (frozen) return <FrozenSettings />;
+
   if (compact) {
     if (active) return <PageBox category={active} back onBack={() => setSettingsPage(null)} />;
+    const byId = new Map(categories.map((c) => [c.id, c]));
     return (
-      <section aria-label="Settings" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-        <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-4 px-5 pt-[calc(1rem+var(--safe-top))] pb-28">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-title leading-none font-medium">Settings</h2>
-            <AccountBar className="-my-1 -mr-1" />
+      <section aria-label="Settings" className="flex min-h-0 flex-1 flex-col">
+        <AppBar title="Settings" />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-3 px-4 pt-2.5 pb-5">
+            {GROUPS.map((g) => {
+              const rows = g.ids.map((id) => byId.get(id)).filter((c): c is Category => c !== undefined);
+              if (rows.length === 0) return null;
+              return (
+                <section key={g.name} aria-label={g.name} className="flex flex-col gap-0.5">
+                  <h3 className="px-1 text-small leading-5 font-medium text-fog">{g.name}</h3>
+                  <ul className="surface overflow-hidden rounded-lg">
+                    {rows.map((c) => (
+                      <li key={c.id} className="border-b border-hairline last:border-b-0">
+                        <button type="button" onClick={() => setSettingsPage(c.id)} className="pressable flex min-h-11 w-full items-center gap-3 px-3 text-left hover:bg-raised/60">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-sm bg-raised text-accent-ink"><c.icon className="size-4" aria-hidden /></span>
+                          <span className="shrink-0 font-medium">{c.title}</span>
+                          <span className="min-w-0 flex-1 truncate text-right text-small text-mist">{summaries.short[c.id]}</span>
+                          <ChevronRight className="size-4 shrink-0 text-fog" aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
           </div>
-          <ul className="surface overflow-hidden rounded-lg">
-            {categories.map((c) => (
-              <li key={c.id} className="border-b border-hairline last:border-b-0">
-                <button type="button" onClick={() => setSettingsPage(c.id)} className="pressable flex min-h-16 w-full items-center gap-4 px-4 text-left hover:bg-raised/60">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-raised text-accent-ink"><c.icon className="size-5" aria-hidden /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{c.title}</span>
-                    <span className="block truncate text-mist">{summaries[c.id]}</span>
-                  </span>
-                  <ChevronRight className="size-4 shrink-0 text-fog" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
         </div>
       </section>
     );
@@ -210,7 +237,7 @@ export function SettingsView() {
                   <c.icon className={`size-5 shrink-0 ${on ? "text-accent-ink" : ""}`} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.title}</span>
-                    <span className="hidden truncate text-small text-fog min-[1100px]:block">{summaries[c.id]}</span>
+                    <span className="hidden truncate text-small text-fog min-[1100px]:block">{summaries.full[c.id]}</span>
                   </span>
                 </button>
               </li>

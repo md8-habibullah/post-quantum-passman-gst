@@ -157,24 +157,28 @@ export function Rail({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-/** Compact layout: Material-style bottom navigation with a pill indicator behind the active icon. */
+/**
+ * Compact layout: the bottom navigation, three places only (Vault, Codes, Generator) with a pill behind the active icon. It is
+ * the last row of the screen's column, not laid over it, so the content above it scrolls on its own and is never hidden by it.
+ * Settings and the rest live in the account menu. In Settings no tab is lit.
+ */
 export function BottomNav() {
   const filter = useStore(app, (s) => s.filter);
   useBackupSummary();
   return (
-    <nav aria-label="Main" className="surface-float fixed inset-x-0 bottom-0 z-30 rounded-t-xl border-b-0 pt-1.5 pb-[calc(0.5rem+var(--safe-bottom))]">
+    <nav aria-label="Main" className="glass-bottom relative z-30 shrink-0 pt-1 pb-[calc(0.25rem+var(--safe-bottom))]">
       <ul className="mx-auto flex max-w-md justify-around px-2">
         {TABS.map((t) => {
           const on = t.owns.has(filter);
           const Icon = t.icon;
           return (
             <li key={t.filter} className="flex-1">
-              <button type="button" aria-current={on ? "page" : undefined} onClick={() => setFilter(t.filter)} className="pressable flex min-h-14 w-full flex-col items-center justify-center gap-1">
-                <span className="relative grid h-8 w-16 place-items-center">
-                  {on && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-accent/20" transition={SPRING} />}
+              <button type="button" aria-current={on ? "page" : undefined} onClick={() => setFilter(t.filter)} className="pressable flex min-h-[3.25rem] w-full flex-col items-center justify-center gap-0.5">
+                <span className="relative grid h-7 w-14 place-items-center">
+                  {on && <motion.span layoutId="tab-pill" className="glass-active absolute inset-0 rounded-full" transition={SPRING} />}
                   <Icon className={`relative size-5 ${on ? "text-accent-ink-hi" : "text-mist"}`} aria-hidden />
                 </span>
-                <span className={`text-small font-medium ${on ? "text-frost" : "text-fog"}`}>{t.label}</span>
+                <span className={`text-small leading-4 font-medium ${on ? "text-frost" : "text-fog"}`}>{t.label}</span>
               </button>
             </li>
           );
@@ -195,7 +199,7 @@ export function Fab({ visible, type = null }: { visible: boolean; type?: ItemTyp
       animate={visible ? { scale: 1, opacity: 1, y: 0 } : { scale: 0.6, opacity: 0, y: 16 }}
       transition={{ type: "spring", stiffness: 520, damping: 34 }}
       tabIndex={visible ? 0 : -1}
-      className="key-surface fixed right-4 bottom-[calc(5.75rem+var(--safe-bottom))] z-20 grid size-14 place-items-center rounded-xl"
+      className="key-surface fixed right-4 bottom-[calc(4.75rem+var(--safe-bottom))] z-20 grid size-14 place-items-center rounded-xl"
       style={{ pointerEvents: visible ? "auto" : "none" }}
     >
       <Plus className="size-7" strokeWidth={2.2} />

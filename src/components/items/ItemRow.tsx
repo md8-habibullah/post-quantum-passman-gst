@@ -48,7 +48,7 @@ export function ItemRow({ item, selected, onSelect, roomy, showType, note, path 
         onPointerMove={(e) => { if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10) cancelPress(); }}
         onPointerUp={cancelPress}
         onPointerCancel={cancelPress}
-        className={`pressable relative flex w-full items-center gap-3 rounded-lg py-1 pl-3 text-left transition-colors ${roomy ? "min-h-[4.5rem] pr-[6.5rem]" : "min-h-[3.75rem] pr-12"} ${selected ? "bg-raised shadow-e2" : "hover:bg-raised/60"} ${item.archived ? "opacity-80" : ""}`}
+        className={`pressable relative flex w-full items-center gap-3 rounded-lg py-1 pl-3 text-left transition-colors ${roomy ? "min-h-[3.75rem] pr-[6rem]" : "min-h-[3.5rem] pr-12"} ${selected ? "bg-raised shadow-e2" : "hover:bg-raised/60"} ${item.archived ? "opacity-80" : ""}`}
       >
         {selected && (
           <motion.span
@@ -58,7 +58,7 @@ export function ItemRow({ item, selected, onSelect, roomy, showType, note, path 
             transition={{ type: "spring", stiffness: 560, damping: 42 }}
           />
         )}
-        <ItemAvatar title={item.title} site={item.site} own={item.icon} size={roomy ? 44 : 38} dim={item.archived} />
+        <ItemAvatar title={item.title} site={item.site} own={item.icon} size={roomy ? 40 : 36} dim={item.archived} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{item.title}</span>
           <span className="block truncate text-small text-mist">{item.subtitle ?? (item.type === "login" ? "No username" : "")}</span>
@@ -75,7 +75,7 @@ export function ItemRow({ item, selected, onSelect, roomy, showType, note, path 
           )}
           {note && <span className="block truncate text-small text-fog">{note}</span>}
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-1.5 self-start pt-3.5 text-small text-fog">
+        <span className="flex shrink-0 flex-col items-end gap-1.5 self-start pt-3 text-small text-fog">
           {/* A phone gives this room to the copy button. */}
           {!roomy && <span className="whitespace-nowrap">{relativeTime(item.updatedAt)}</span>}
           <span className="flex items-center gap-1.5">
@@ -89,7 +89,7 @@ export function ItemRow({ item, selected, onSelect, roomy, showType, note, path 
         </span>
       </button>
       {roomy && main.copies && (
-        <IconButton label={`${main.label} for ${item.title}`} tone="key" onClick={() => void main.run()} className="absolute top-1/2 right-[3.25rem] -translate-y-1/2">
+        <IconButton label={`${main.label} for ${item.title}`} tone="key" onClick={() => void main.run()} className="absolute top-1/2 right-[2.75rem] -translate-y-1/2">
           <Copy className="size-5" />
         </IconButton>
       )}

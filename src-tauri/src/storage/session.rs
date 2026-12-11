@@ -429,6 +429,51 @@ impl Session {
         Ok(())
     }
 
+    /// Open the vault from nothing with the key a PIN wrap gave back (`pin_start.rs`), not the master password. The
+    /// vault is **limited**, like one shown again with the PIN: everything sensitive still asks for the master
+    /// password. `open` gets the vault's key bundle (to bind the wrap to this vault) and returns the root key; it
+    /// runs with no lock held, because it takes an Argon2id run.
+    pub fn unlock_with_wrap(
+        &self,
+        open: impl FnOnce(&crypto::VaultKeyBundle) -> Result<crypto::VaultRootKey>,
+    ) -> Result<()> {
+        if !self.path.exists() {
+            return Err(StorageError::NoVault);
+        }
+        let store = Store::open(&self.path)?;
+        let json = store.bundle_json()?.ok_or(StorageError::NoVault)?;
+        let bundle = crypto::VaultKeyBundle::from_json(&json)?;
+        let root = open(&bundle)?;
+        let vault = Vault::open(store, bundle, root)?;
+        self.install(vault);
+        if let State::Unlocked(u) = &mut *self.guard() {
+            u.limited = true;
+        }
+        Ok(())
+    }
+
+    /// The key bundle of the vault on disk, without opening it (to compute what a PIN wrap is bound to).
+    pub fn disk_bundle(&self) -> Result<crypto::VaultKeyBundle> {
+        if !self.path.exists() {
+            return Err(StorageError::NoVault);
+        }
+        let store = Store::open(&self.path)?;
+        let json = store.bundle_json()?.ok_or(StorageError::NoVault)?;
+        Ok(crypto::VaultKeyBundle::from_json(&json)?)
+    }
+
+    /// Hand the open vault's root key and key bundle to `f`, to wrap the key under a PIN. Only an open vault gives them
+    /// out (not a parked one), and the caller has just checked the master password in the same call (`account_pin_set`).
+    pub fn with_root_key<R>(
+        &self,
+        f: impl FnOnce(&crypto::VaultRootKey, &crypto::VaultKeyBundle) -> R,
+    ) -> Result<R> {
+        match &*self.guard() {
+            State::Unlocked(u) if !u.parked => Ok(f(u.vault.root_key(), u.vault.bundle())),
+            _ => Err(StorageError::Locked),
+        }
+    }
+
     /// Drop the root key, the index and every edit token (all wiped on drop).
     pub fn lock(&self) {
         *self.guard() = State::Locked;
@@ -480,6 +525,14 @@ impl Session {
         }
         StorageError::WrongPin {
             left: super::quick::MAX_WRONG_PINS - u.wrong_pins,
+        }
+    }
+
+    /// How many wrong PINs are left before the parked vault is closed for good.
+    pub fn pin_tries_left(&self) -> u8 {
+        match &*self.guard() {
+            State::Unlocked(u) => super::quick::MAX_WRONG_PINS.saturating_sub(u.wrong_pins),
+            State::Locked => 0,
         }
     }
 

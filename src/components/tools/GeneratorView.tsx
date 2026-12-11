@@ -1,14 +1,16 @@
 import { copyText } from "../../lib/clipboard";
 import { app, pushToast } from "../../state/app";
 import { PasswordGenerator } from "../items/PasswordGenerator";
-import { PageBody, PageHeader } from "../shell/PageHeader";
+import { Page } from "../shell/Page";
 
-/** The standalone generator (sidebar entry). Uses the same code as the one inside the editor. */
+const SAID = "Made on this device and never saved. Your last settings sync inside your encrypted vault.";
+
+/** The standalone generator (bottom bar and side bar). Uses the same code as the one inside the editor. */
 export function GeneratorView() {
   return (
-    <PageBody>
-      <PageHeader title="Generator" subtitle="Passwords and passphrases are made on this device and never saved. Your last settings travel inside your encrypted vault to every device you sync." />
+    <Page title="Generator" subtitle={SAID} hideSubtitleOnPhone>
       <PasswordGenerator
+        plain
         actionLabel="Copy password"
         onUse={async (pw) => {
           const clear = app.get().clipboardClear;
@@ -20,6 +22,8 @@ export function GeneratorView() {
           }
         }}
       />
-    </PageBody>
+      {/* On a phone the controls come first and the explanation after them. */}
+      <p className="text-small text-fog min-[720px]:hidden">{SAID}</p>
+    </Page>
   );
 }

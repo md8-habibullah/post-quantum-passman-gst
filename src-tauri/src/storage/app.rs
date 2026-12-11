@@ -17,6 +17,7 @@ use super::backup::{
 };
 use super::db::Store;
 use super::device::DeviceSettings;
+use super::devkey::{DeviceKeystore, NoKeystore};
 use super::error::{Result, StorageError};
 use super::files::{self, FilePicker};
 use super::links::{self, NoOpener, UrlOpener};
@@ -42,16 +43,19 @@ use crate::report::PasswordReport;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 /// How long a flush on exit or backgrounding may take in total, across all targets.
 pub const EXIT_FLUSH: Duration = Duration::from_secs(8);
 
 mod clipboard_api;
+mod freeze_api;
 mod gate_api;
 mod pictures;
+mod pin_start_api;
 
 // The demo vault and the device settings (time zone, time check). A child module, like the two above.
 #[path = "app_demo.rs"]
@@ -121,6 +125,17 @@ pub struct AppCore {
     gate: GateCore,
     /// `device.json`: time zone, first-run flag, time check, demo vault id. Survives the erase (`device.rs`).
     device: Mutex<DeviceSettings>,
+    /// The device's own key store, where the secret behind a PIN-wrapped vault key lives (`devkey.rs`,
+    /// `app/pin_start_api.rs`). `NoKeystore` until the app installs the real one.
+    keystore: RwLock<Arc<dyn DeviceKeystore>>,
+    /// The last answer of `keystore.available()` and when it was asked (it may talk to the system).
+    keystore_seen: Mutex<Option<(Instant, bool)>>,
+    /// One PIN try at a time: the count of wrong tries is written before a PIN is checked.
+    pin_tries: Mutex<()>,
+    /// The wait that follows too many wrong PINs on a vault waiting in memory: account id, not before.
+    pin_waits: Mutex<HashMap<String, Instant>>,
+    /// Whether those waits are enforced (always, in the app).
+    pin_waits_on: AtomicBool,
 }
 
 fn relock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -174,6 +189,11 @@ impl AppCore {
             parked,
             gate,
             device: Mutex::new(device),
+            keystore: RwLock::new(Arc::new(NoKeystore)),
+            keystore_seen: Mutex::new(None),
+            pin_tries: Mutex::new(()),
+            pin_waits: Mutex::new(HashMap::new()),
+            pin_waits_on: AtomicBool::new(true),
         })
     }
 
@@ -284,10 +304,19 @@ impl AppCore {
             .active_session()
             .filter(|(_, s)| s.is_parked())
             .map(|(id, _)| id);
+        let open_id = self
+            .active_session()
+            .filter(|(_, s)| s.status().is_ok_and(|st| st.unlocked))
+            .map(|(id, _)| id);
         for p in &mut list.profiles {
             p.demo = demo.as_deref() == Some(p.id.as_str());
-            p.resumable = parked.contains(&p.id) || active_parked.as_deref() == Some(p.id.as_str());
+            self.decorate(p);
+            // Waiting in memory behind the PIN, or closed with a PIN-wrapped key on this device: the PIN opens it.
+            p.resumable = parked.contains(&p.id)
+                || active_parked.as_deref() == Some(p.id.as_str())
+                || (p.pin_start && open_id.as_deref() != Some(p.id.as_str()));
         }
+        list.pin_start_supported = self.keystore_available();
         self.add_pictures(&mut list);
         Ok(list)
     }
@@ -411,6 +440,7 @@ impl AppCore {
                 s.lock();
             }
         }
+        self.pin_start_wipe(id);
         self.delete_profile_files(&entry)?;
         self.reg().remove(id)?;
         self.forget_demo_if(id);
@@ -834,8 +864,13 @@ impl AppCore {
             }),
             Some((id, session)) => {
                 let mut st = session.status()?;
-                st.profile = self.reg().get(&id).map(Entry::info).map(|mut p| {
+                // closed, with a PIN-wrapped key on this device: the PIN opens it from the files
+                st.resumable = st.resumable || (!st.unlocked && self.pin_start_exists(&id));
+                // the registry's lock is let go before `decorate` looks at the files
+                let entry = self.reg().get(&id).map(Entry::info);
+                st.profile = entry.map(|mut p| {
                     p.resumable = st.resumable;
+                    self.decorate(&mut p);
                     self.marked(p)
                 });
                 Ok(st)
@@ -857,6 +892,15 @@ impl AppCore {
         self.lock_all();
     }
 
+    /// "Log out": everything `lock` does, and no account opens from a PIN any more: the PIN-wrapped keys and their
+    /// device secrets are deleted. The accounts, their vaults and their PIN checks stay; only the master password opens
+    /// an account now (set the PIN again to let it open one after a restart).
+    pub fn log_out(&self) {
+        self.lock_all();
+        self.pin_start_wipe_all();
+        relock(&self.pin_waits).clear();
+    }
+
     /// The Lock button: when the account has a quick-unlock PIN the vault stays open in memory, out of reach, and the PIN
     /// shows it again (`true`). Without a PIN it is wiped, as with [`lock`](Self::lock) (`false`).
     pub fn lock_for_now(&self) -> bool {
@@ -871,26 +915,56 @@ impl AppCore {
         false
     }
 
-    /// The account PIN, typed on the lock screen. Right: the vault that is still open in memory is shown again,
-    /// limited (everything sensitive asks for the master password). Wrong: `wrong_pin` with the tries left, and after the
-    /// fifth the vault is wiped (`pin_locked`). The Argon2id check runs with no lock held.
+    /// The account PIN, typed on the lock screen. Two cases:
+    ///
+    /// * The vault is still open in memory behind the PIN (Lock, or switching away): right shows it again, **limited**
+    ///   (everything sensitive asks for the master password). Wrong: `wrong_pin` with the tries left, a wait after the
+    ///   third (`pin_wait`), and after the fifth the vault is wiped (`pin_locked`). The Argon2id check runs with no
+    ///   lock held.
+    /// * The vault is closed and the account has a PIN-wrapped key on this device (`app/pin_start_api.rs`): the key is
+    ///   unsealed from the file and the device secret, and the vault opens limited. Same count, same waits, same end.
     pub fn unlock_with_pin(&self, pin: String) -> Result<()> {
         let pin = Zeroizing::new(pin);
         let (id, session) = self.active_session().ok_or(StorageError::Locked)?;
         if !session.is_parked() {
-            return Err(StorageError::Locked);
+            if session.status()?.unlocked {
+                return Err(StorageError::Locked);
+            }
+            return self.unlock_cold(&id, &session, &pin);
         }
         let stored = self
             .reg()
             .get(&id)
             .and_then(|e| e.pin.clone())
             .ok_or(StorageError::Locked)?;
+        if let Some(seconds) = self.parked_wait(&id) {
+            return Err(StorageError::PinWait {
+                seconds,
+                left: session.pin_tries_left(),
+            });
+        }
         if super::quick::matches(&pin, &stored)? {
             session.resume()?;
+            self.parked_wait_clear(&id);
+            self.pin_start_right(&id);
             let _ = self.reg().touch(&id);
             Ok(())
         } else {
-            Err(session.note_wrong_pin())
+            let wrong = session.note_wrong_pin();
+            self.pin_start_wrong(&id, matches!(wrong, StorageError::PinLocked));
+            match wrong {
+                StorageError::WrongPin { left } => {
+                    let failures = super::quick::MAX_WRONG_PINS - left;
+                    match self.parked_wait_start(&id, failures) {
+                        Some(seconds) => Err(StorageError::PinWait { seconds, left }),
+                        None => Err(StorageError::WrongPin { left }),
+                    }
+                }
+                other => {
+                    self.parked_wait_clear(&id);
+                    Err(other)
+                }
+            }
         }
     }
 
@@ -910,7 +984,13 @@ impl AppCore {
         session.confirm_password(password)?;
         let hash = super::quick::hash(&pin, &self.cfg.kdf)?;
         let info = self.reg().set_pin(&id, Some(hash))?;
-        Ok(self.marked(info))
+        // Also let the PIN open the account after Hexis was closed, when this device has a key store for the secret.
+        // Not being able to is not an error: the PIN then works while Hexis stays open, as before.
+        let _ = self.pin_start_store(&id, &session, &pin);
+        self.parked_wait_clear(&id);
+        let mut info = self.marked(info);
+        self.decorate(&mut info);
+        Ok(info)
     }
 
     /// Take the PIN away (needs the master password). Nothing stays parked for the account afterwards.
@@ -921,7 +1001,11 @@ impl AppCore {
         if let Some(s) = relock(&self.parked).remove(&id) {
             s.lock();
         }
-        Ok(self.marked(info))
+        self.pin_start_wipe(&id);
+        self.parked_wait_clear(&id);
+        let mut info = self.marked(info);
+        self.decorate(&mut info);
+        Ok(info)
     }
 
     pub fn change_password(&self, old_password: String, new_password: String) -> Result<()> {

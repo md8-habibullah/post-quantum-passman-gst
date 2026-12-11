@@ -55,7 +55,7 @@ export function CopyButton({ label, onCopy, disabled }: { label: string; onCopy:
 /** One line in the grouped credentials panel: caption, value, trailing actions. Hairline-separated, not boxed. */
 export function FieldRow({ label, children, actions }: { label: string; children: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 border-b border-hairline px-4 py-3 last:border-b-0 pointer-coarse:py-3.5">
+    <div className="flex items-center gap-3 border-b border-hairline px-4 py-2.5 last:border-b-0 pointer-coarse:py-2">
       <div className="min-w-0 flex-1">
         <p className="text-small font-medium text-fog">{label}</p>
         <div className="mt-0.5 min-w-0">{children}</div>

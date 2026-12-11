@@ -2,6 +2,7 @@
 //! vault that follows a PIN unlock, and the inactivity lock wiping a vault that waits behind a PIN.
 
 use super::*;
+use crate::storage::devkey::MemoryKeystore;
 use std::time::Duration;
 use tauri::Manager;
 
@@ -234,4 +235,118 @@ fn the_inactivity_lock_wipes_a_vault_that_waits_behind_a_pin() {
         "locked"
     );
     h.ok("vault_unlock", json!({"password": PW}));
+}
+
+/// A device with a key store: the PIN also opens the account after everything in memory is gone (decision D70).
+fn with_key_store(h: &Harness) -> Arc<MemoryKeystore> {
+    let keys = Arc::new(MemoryKeystore::new());
+    core(h).set_keystore(keys.clone());
+    keys
+}
+
+#[test]
+fn a_pin_with_a_key_store_opens_a_closed_account_and_the_third_wrong_one_makes_it_wait() {
+    let h = harness();
+    let keys = with_key_store(&h);
+    let id = pinned(&h);
+    let list = h.ok("profile_list", json!({}));
+    assert_eq!(list["pinStartSupported"], true);
+    assert_eq!(list["profiles"][0]["pinStart"], true);
+    assert!(
+        keys.has(&id),
+        "the device secret is in the key store, not in a file"
+    );
+
+    // the idle timer or the app lock: nothing is left in memory, yet the PIN is offered and opens the account
+    core(&h).lock();
+    let st = h.ok("vault_status", json!({}));
+    assert_eq!(st["unlocked"], false);
+    assert_eq!(st["resumable"], true);
+    assert_eq!(st["profile"]["pinStart"], true);
+    assert_eq!(h.err_code("item_list", json!({})), "locked");
+    h.ok("vault_unlock_pin", json!({"pin": PIN}));
+    let st = h.ok("vault_status", json!({}));
+    assert_eq!(
+        (st["unlocked"].clone(), st["limited"].clone()),
+        (json!(true), json!(true))
+    );
+    assert_eq!(h.ok("item_list", json!({})).as_array().unwrap().len(), 1);
+    assert_eq!(
+        h.err_code(
+            "item_reveal",
+            json!({"id": h.ok("item_list", json!({}))[0]["id"], "password": null})
+        ),
+        "password_required"
+    );
+
+    // wrong tries: 1 and 2 are plain, the 3rd says how long to wait and how many tries are left
+    core(&h).lock();
+    for left in [4, 3] {
+        let e = h
+            .call("vault_unlock_pin", json!({"pin": "9999-no"}))
+            .unwrap_err();
+        assert_eq!(e["code"], "wrong_pin");
+        assert!(e["message"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Tries left: {left}")));
+    }
+    let e = h
+        .call("vault_unlock_pin", json!({"pin": "9999-no"}))
+        .unwrap_err();
+    assert_eq!(e["code"], "pin_wait");
+    let text = e["message"].as_str().unwrap();
+    assert!(
+        text.contains("Wait 30 seconds") && text.contains("Tries left: 2"),
+        "{text}"
+    );
+    assert!(!e.to_string().contains("9999-no"));
+    // during the wait even the right PIN is refused, and the refusal costs nothing
+    let e = h.call("vault_unlock_pin", json!({"pin": PIN})).unwrap_err();
+    assert_eq!(e["code"], "pin_wait");
+    assert_eq!(h.ok("vault_status", json!({}))["resumable"], true);
+}
+
+#[test]
+fn log_out_deletes_the_saved_key_and_the_device_secret_but_lock_does_not() {
+    let h = harness();
+    let keys = with_key_store(&h);
+    let id = pinned(&h);
+    h.ok("vault_lock", json!({}));
+    core(&h).lock();
+    assert!(keys.has(&id), "closing the vault keeps the saved key");
+    h.ok("vault_unlock_pin", json!({"pin": PIN}));
+    h.ok("vault_lock_all", json!({}));
+    assert!(keys.is_empty(), "Log out deletes the device secret");
+    let st = h.ok("vault_status", json!({}));
+    assert!(st.get("resumable").is_none());
+    assert_eq!(
+        h.err_code("vault_unlock_pin", json!({"pin": PIN})),
+        "locked"
+    );
+    let list = h.ok("profile_list", json!({}));
+    assert_eq!(
+        list["profiles"][0]["hasPin"], true,
+        "the PIN itself stays set"
+    );
+    assert!(list["profiles"][0].get("pinStart").is_none());
+    // the master password still opens it, and setting the PIN again turns the saved key back on
+    h.ok("vault_unlock", json!({"password": PW}));
+    h.ok("account_pin_set", json!({"password": PW, "pin": PIN}));
+    assert!(keys.has(&id));
+}
+
+#[test]
+fn a_device_without_a_key_store_reports_it_and_keeps_the_old_behaviour() {
+    let h = harness();
+    pinned(&h);
+    let list = h.ok("profile_list", json!({}));
+    assert!(list.get("pinStartSupported").is_none());
+    assert!(list["profiles"][0].get("pinStart").is_none());
+    core(&h).lock();
+    let st = h.ok("vault_status", json!({}));
+    assert!(
+        st.get("resumable").is_none(),
+        "after the app closed only the master password opens it"
+    );
 }

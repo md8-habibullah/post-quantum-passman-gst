@@ -135,6 +135,8 @@ ACTION_AUTOFILL = "android.service.autofill.AutofillService"
 META_AUTOFILL = "android.autofill"
 # Copying with the "sensitive" mark; src-tauri/src/clipboard.rs registers the plugin by this package and class name.
 CLIPBOARD_PACKAGE = "dev.habibullah.hexis.clipboard"
+# The device secret behind an account PIN (the Android Keystore); src-tauri/src/keystore_android.rs registers the plugin by this package and class name.
+KEYSTORE_PACKAGE = "dev.habibullah.hexis.keystore"
 PROVIDER_XML_NAME = "hexis_credential_provider"
 PROVIDER_THEME = "Theme.Hexis.PasskeySheet"
 PROVIDER_ALLOWLIST_RES = "hexis_privileged_apps"  # res/raw/<name>.json, read by HexisCredentialProviderService.kt
@@ -1042,6 +1044,9 @@ def build_plan(project: Path, repo: Path, presets_file: Path, assets: Path, pack
 
     clipboard_dir = layout.java_root.joinpath(*CLIPBOARD_PACKAGE.split("."))
     plan_text_file(plan, project, clipboard_dir / "ClipboardPlugin.kt", android_file(repo, "ClipboardPlugin.kt"), "the clipboard plugin")
+
+    keystore_dir = layout.java_root.joinpath(*KEYSTORE_PACKAGE.split("."))
+    plan_text_file(plan, project, keystore_dir / "KeystorePlugin.kt", android_file(repo, "KeystorePlugin.kt"), "the key store plugin (the device secret behind an account PIN)")
 
     # The activity (Back goes to the background, the page shrinks for the keyboard) and the R8 keep rules (without them
     # the release APK crashes the app on the first camera frame). See the two files for the reasons.

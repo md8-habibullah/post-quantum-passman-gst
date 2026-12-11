@@ -1,9 +1,19 @@
 // The account PIN against the REAL core (the HTTP shim over the real Rust backend): set, Lock, the PIN screen, wrong PINs,
 // the limited vault, the master password lifting the limit, switching accounts, Log out, and the PIN never reaching a file.
+// With a key store (the shim's `--keystore-dir`, standing in for the system's) it also covers the PIN that opens an account
+// after the app was closed and started again (decision D70): the saved key, wrong tries counted across restarts, the waits,
+// the fifth wrong PIN, and the files alone opening nothing.
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { Core, SP, check, finish, freshDir, launch, sleep, text, has, waitText, waitGone, createAccount, firstStart, noDialog, runSteps, unlockUi, btn, nav, settingsPage, setSelect, walkFiles, scanFor } from "./lib.mjs";
 const BIN = process.env.E2E_BIN; const only = process.argv[2];
 const DATA = freshDir("pin-data");
-const core = new Core({ bin: BIN, data: DATA, port: 1451 });
+const KEYS = freshDir("pin-keystore"); // the device secrets: outside the data folder, as the system's key store is
+const core = new Core({ bin: BIN, data: DATA, port: 1451, args: ["--keystore-dir", KEYS] });
+/** Close the app and start it again on the same data folder and key store. A kill: nothing is saved on the way out. */
+const restart = async (extra = []) => { await core.stop(); core.args = ["--keystore-dir", KEYS, ...extra]; await core.start(); };
+const secrets = () => (existsSync(KEYS) ? readdirSync(KEYS).filter((f) => f.endsWith(".secret")) : []);
+const idOf = async (name) => (await ok("profile_list")).profiles.find((x) => x.displayName === name).id;
+const startFile = async (name) => `${DATA}/vaults/${await idOf(name)}/pin-start.json`;
 const PW = "correct horse battery staple 8", PW2 = "second long master password 22", PIN = "4829-pin";
 const steps = []; const step = (name, fn) => steps.push({ name, fn });
 const ok = async (cmd, args = {}) => { const r = await core.ipc(cmd, args); if (r.err) throw new Error(`${cmd}: ${r.err.code} ${r.err.message}`); return r.ok; };
@@ -11,6 +21,8 @@ const code = async (cmd, args = {}) => (await core.ipc(cmd, args)).err?.code ?? 
 const status = () => ok("vault_status");
 const login = (title) => ({ type: "login", title, favorite: false, reprompt: false, tags: [], folder: null, customFields: [], fields: { username: "me@example.com", password: "pw-" + title, url: "", notes: "" } });
 const chip = (p, name) => p.click(`button[aria-label^="Account: ${name}"]`);
+// The menu starts folded; the open account row opens the other accounts, Lock now and Log out.
+const accountsFold = (p) => p.click('[role=dialog] button[aria-controls="menu-accounts"]');
 
 step("an account with one login", async (p) => {
   await p.goto(core.ui); await firstStart(p);
@@ -96,6 +108,7 @@ step("switching: the PIN account waits behind its PIN, the other is locked", asy
   check("Marlowe is waiting behind its PIN", list.find((x) => x.displayName === "Marlowe")?.resumable === true, JSON.stringify(list));
   check("Atlas has no PIN", list.find((x) => x.displayName === "Atlas")?.hasPin === undefined);
   await chip(p, "Atlas");
+  await accountsFold(p);
   await waitText(p, "Its PIN opens it");
   check("the account sheet says Marlowe's PIN opens it", true);
   await p.click("[role=dialog] button", "Marlowe");
@@ -107,6 +120,7 @@ step("switching: the PIN account waits behind its PIN, the other is locked", asy
   check("its own items show and only its own", (await ok("item_list")).map((i) => i.title).join() === "Cabin");
   // Atlas had no PIN: leaving it wiped it
   await chip(p, "Marlowe");
+  await accountsFold(p);
   await p.click("[role=dialog] button", "Atlas");
   await waitText(p, "Master password");
   check("Atlas needs its master password again", !(await has(p, "Open with PIN")));
@@ -117,6 +131,7 @@ step("switching: the PIN account waits behind its PIN, the other is locked", asy
 
 step("log out wipes every account and keeps them saved", async (p) => {
   await chip(p, "Atlas");
+  await accountsFold(p);
   await btn(p, "Log out");
   await waitText(p, "Choose an account");
   const list = (await ok("profile_list")).profiles;
@@ -148,12 +163,138 @@ step("five wrong PINs close the vault for good", async (p) => {
   check("the master password opens it, fully", (await status()).unlocked === true && (await status()).limited === undefined);
 });
 
+step("cold start: the PIN saves a key on this device and the device secret stays out of every file", async (p) => {
+  await ok("account_pin_set", { password: PW, pin: PIN });
+  const list = await ok("profile_list");
+  const marlowe = list.profiles.find((x) => x.displayName === "Marlowe");
+  check("the account list says the PIN also opens it after a restart", marlowe.pinStart === true && list.pinStartSupported === true, JSON.stringify(marlowe));
+  const file = await startFile("Marlowe");
+  check("a saved key sits next to the vault", existsSync(file));
+  check("one device secret sits in the key store", secrets().length === 1, secrets().join());
+  const secretHex = readFileSync(`${KEYS}/${secrets()[0]}`, "utf8").trim();
+  const files = walkFiles(DATA);
+  check("the device secret is in no file of the data folder", scanFor(files, [secretHex]).length === 0);
+  check("the PIN is in no file of the data folder", scanFor(files, [PIN]).length === 0);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  check("the saved key holds a sealed envelope and a count, nothing readable", typeof saved.wrap?.envelope === "string" && saved.failures === 0 && !JSON.stringify(saved).includes("pw-"), JSON.stringify(saved).slice(0, 200));
+});
+
+step("cold start: after the app closed, the lock screen asks for the PIN and opens the account limited", async (p) => {
+  await restart();
+  await p.goto(core.ui);
+  await p.waitFor(`document.body.innerText.includes('Open with PIN') || document.body.innerText.includes('Choose an account')`, { timeout: 15000 });
+  if (await has(p, "Choose an account")) { check("the account list says its PIN opens it", await has(p, "Its PIN opens it")); await p.click("button", "Marlowe"); }
+  await waitText(p, "Open with PIN");
+  const st = await status();
+  check("closed, with nothing in memory, and the PIN offered", st.unlocked === false && st.resumable === true, JSON.stringify(st));
+  check("every vault command answers locked meanwhile", (await code("item_list")) === "locked");
+  check("the screen asks for the PIN, not the master password", !(await has(p, "Master password\n")) && (await has(p, "Use the master password instead")));
+  await p.shot(`${SP}/shots2/real-pin-cold.png`);
+  await p.typeLabel("PIN", "000000-no");
+  await btn(p, "Open with PIN");
+  await waitText(p, "Tries left: 4");
+  check("a wrong PIN says how many tries are left", true);
+  check("the count is saved on disk before the answer", JSON.parse(readFileSync(await startFile("Marlowe"), "utf8")).failures === 1);
+  await restart(); // closing the app does not give the try back
+  await p.goto(core.ui);
+  await p.waitFor(`document.body.innerText.includes('Open with PIN') || document.body.innerText.includes('Choose an account')`, { timeout: 15000 });
+  if (await has(p, "Choose an account")) await p.click("button", "Marlowe");
+  await waitText(p, "Open with PIN");
+  check("a wrong PIN after a restart goes on from the old count", (await code("vault_unlock_pin", { pin: "000001-no" })) === "wrong_pin" && JSON.parse(readFileSync(await startFile("Marlowe"), "utf8")).failures === 2);
+  await p.typeLabel("PIN", PIN);
+  await btn(p, "Open with PIN");
+  await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 15000 });
+  const open = await status();
+  check("the right PIN opens it, limited", open.unlocked === true && open.limited === true, JSON.stringify(open));
+  check("its items are there", (await ok("item_list")).map((i) => i.title).includes("Cabin"));
+  const id = (await ok("item_list"))[0].id;
+  check("a secret still asks for the master password", (await code("item_reveal", { id, password: null })) === "password_required");
+  check("the right PIN started the count again", JSON.parse(readFileSync(await startFile("Marlowe"), "utf8")).failures === 0);
+});
+
+step("cold start: the third wrong PIN waits, an early try costs nothing", async (p) => {
+  await restart(["--pin-waits"]);
+  await p.goto(core.ui);
+  await p.waitFor(`document.body.innerText.includes('Open with PIN') || document.body.innerText.includes('Choose an account')`, { timeout: 15000 });
+  if (await has(p, "Choose an account")) await p.click("button", "Marlowe");
+  await waitText(p, "Open with PIN");
+  check("wrong 1", (await code("vault_unlock_pin", { pin: "bad-1" })) === "wrong_pin");
+  check("wrong 2", (await code("vault_unlock_pin", { pin: "bad-2" })) === "wrong_pin");
+  await p.typeLabel("PIN", "bad-3");
+  await btn(p, "Open with PIN");
+  await waitText(p, "Wait 30 seconds");
+  check("the third wrong PIN makes the screen wait, with the tries left", (await has(p, "Tries left: 2")) && !!(await p.eval(`[...document.querySelectorAll('button')].some(b=>/^Wait \\d+ s$/.test(b.innerText.trim()) && b.disabled)`)));
+  await p.shot(`${SP}/shots2/real-pin-wait.png`);
+  const file = await startFile("Marlowe");
+  const before = JSON.parse(readFileSync(file, "utf8"));
+  check("the wait is saved on disk", before.failures === 3 && before.notBefore > Date.now());
+  check("even the right PIN is refused during the wait", (await code("vault_unlock_pin", { pin: PIN })) === "pin_wait");
+  check("and the refusal used no try", JSON.parse(readFileSync(file, "utf8")).failures === 3);
+  check("the master password is still the way in", (await has(p, "Use the master password instead")));
+  // time passes: the saved moment is moved back, which is all the wait is
+  const moved = { ...before, notBefore: 0 }; writeFileSync(file, JSON.stringify(moved));
+  check("after the wait the next try runs; the 4th wrong one waits longer", (await code("vault_unlock_pin", { pin: "bad-4" })) === "pin_wait" && JSON.parse(readFileSync(file, "utf8")).failures === 4);
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), notBefore: 0 }));
+  check("after that wait the right PIN opens it", (await code("vault_unlock_pin", { pin: PIN })) === "ok");
+});
+
+step("cold start: five wrong PINs delete the saved key and the device secret", async (p) => {
+  await restart();
+  await p.goto(core.ui);
+  await p.waitFor(`document.body.innerText.includes('Open with PIN') || document.body.innerText.includes('Choose an account')`, { timeout: 15000 });
+  if (await has(p, "Choose an account")) await p.click("button", "Marlowe");
+  await waitText(p, "Open with PIN");
+  for (let n = 4; n >= 1; n--) check(`wrong PIN, ${n} left`, (await code("vault_unlock_pin", { pin: "bad-" + n })) === "wrong_pin");
+  check("the fifth ends it", (await code("vault_unlock_pin", { pin: "bad-0" })) === "pin_locked");
+  check("the saved key is gone", !existsSync(await startFile("Marlowe")));
+  check("the device secret is gone", secrets().length === 0);
+  check("even the right PIN is useless now", (await code("vault_unlock_pin", { pin: PIN })) === "locked");
+  await p.goto(core.ui);
+  await p.waitFor(`document.body.innerText.includes('Master password') || document.body.innerText.includes('Choose an account')`, { timeout: 15000 });
+  if (await has(p, "Choose an account")) { check("the account list no longer says its PIN opens it", !(await has(p, "Its PIN opens it"))); await p.click("button", "Marlowe"); }
+  await waitText(p, "Master password");
+  check("only the master password is offered", !(await has(p, "Open with PIN")));
+  await unlockUi(p, PW);
+  await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 15000 });
+  const list = await ok("profile_list");
+  check("the PIN itself is still set, its saved key is not", list.profiles.find((x) => x.displayName === "Marlowe").hasPin === true && list.profiles.find((x) => x.displayName === "Marlowe").pinStart === undefined);
+});
+
+step("cold start: the files alone open nothing, and Log out takes the saved key away", async (p) => {
+  await ok("account_pin_set", { password: PW, pin: PIN }); // turns the saved key back on
+  check("a new PIN saves a new key", existsSync(await startFile("Marlowe")) && secrets().length === 1);
+  // another device: the data folder came along, the key store did not
+  await restart();
+  const { rmSync } = await import("node:fs");
+  for (const f of secrets()) rmSync(`${KEYS}/${f}`);
+  await p.goto(core.ui);
+  await p.waitFor(`document.body.innerText.includes('Open with PIN') || document.body.innerText.includes('Choose an account')`, { timeout: 15000 });
+  if (await has(p, "Choose an account")) await p.click("button", "Marlowe");
+  await waitText(p, "Open with PIN");
+  check("without the device secret the right PIN opens nothing", (await code("vault_unlock_pin", { pin: PIN })) === "pin_unavailable");
+  check("the unusable key is deleted and the screen says to use the master password", !existsSync(await startFile("Marlowe")));
+  // set again, then Log out
+  await p.goto(core.ui);
+  await p.waitFor(`document.body.innerText.includes('Master password') || document.body.innerText.includes('Choose an account') || !!document.querySelector('nav[aria-label="Main"]')`, { timeout: 15000 });
+  if (await has(p, "Choose an account")) await p.click("button", "Marlowe");
+  if (await has(p, "Master password")) { await unlockUi(p, PW); await p.waitFor(`!!document.querySelector('nav[aria-label="Main"]')`, { timeout: 15000 }); }
+  await ok("account_pin_set", { password: PW, pin: PIN });
+  check("a saved key and a device secret again", existsSync(await startFile("Marlowe")) && secrets().length === 1);
+  await ok("vault_lock_all");
+  check("Log out deleted the saved key", !existsSync(await startFile("Marlowe")));
+  check("and the device secret", secrets().length === 0);
+  await ok("vault_unlock", { password: PW });
+});
+
 step("the PIN is in no file, and removing it needs the master password", async (p) => {
   const files = walkFiles(DATA);
   check("no file of the data folder holds the PIN text", scanFor(files, [PIN]).length === 0, scanFor(files, [PIN]).join());
   check("profiles.json holds an Argon2id hash for it", (await import("node:fs")).readFileSync(`${DATA}/profiles.json`, "utf8").includes("$argon2id$"));
   check("removal with a wrong password is refused", (await code("account_pin_remove", { password: "wrong wrong wrong" })) === "wrong_password");
+  await ok("account_pin_set", { password: PW, pin: PIN });
+  check("a PIN set again saves its key", existsSync(await startFile("Marlowe")) && secrets().length === 1);
   await ok("account_pin_remove", { password: PW });
+  check("removing the PIN deletes the saved key and the device secret", !existsSync(await startFile("Marlowe")) && secrets().length === 0);
   await btn(p, "Lock now");
   await waitText(p, "Master password");
   check("without a PIN, Lock wipes: only the master password", !(await has(p, "Open with PIN")) && (await status()).resumable === undefined);

@@ -54,7 +54,7 @@ step("turn the gate on with a PIN (master password required)", async (p) => {
 });
 
 step("lock the app: the equation shows and the core refuses everything else", async (p) => {
-  await p.click('button[aria-label^="Account:"]'); await p.click("[role=dialog] button", "Lock app");
+  await p.click('button[aria-label^="Account:"]'); await p.click('[role=dialog] button[aria-controls="menu-accounts"]'); await p.click("[role=dialog] button", "Lock app");
   await p.waitFor(`!!document.querySelector('[aria-label^="What is "]')`, { timeout: 8000 });
   check("the gate screen shows a maths question", true); await p.shot(`${SP}/shots2/real-gate.png`);
   const r = await core.ipc("item_list"); check("item_list is refused with `locked` while the gate is closed", errCode(r) === "locked", JSON.stringify(r));

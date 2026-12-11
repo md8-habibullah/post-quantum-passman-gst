@@ -67,9 +67,20 @@ function PinSheet({ open, onClose, changing }: { open: boolean; onClose: () => v
 /** The selected account's quick-unlock PIN (middle layer: app lock, then PIN, then master password). */
 export function AccountPinRow() {
   const profile = useStore(app, (s) => s.profile);
+  const supported = useStore(app, (s) => s.pinStartSupported);
   const [sheet, setSheet] = useState(false);
   if (!profile || profile.demo) return null;
   const has = profile.hasPin === true;
+  const start = profile.pinStart === true;
+  const description = !has
+    ? supported
+      ? "A short code that opens this account when Hexis starts, after Lock and after you switch accounts. Without one, all of those need the master password."
+      : "A short code that reopens this account after Lock or after you switch accounts, until the lock timer ends. This device has no secure key store, so after Hexis closes the master password is needed."
+    : start
+      ? "Opens this account when Hexis starts, after Lock and after you switch accounts. Secrets, exports and backup settings still ask for the master password. A key kept in this device's secure store makes that safe; five wrong tries in a row delete it, and a few wrong tries make you wait."
+      : supported
+        ? "Works after Lock and when you switch accounts, but not after Hexis closes: its saved key was removed (Log out, or too many wrong tries). Change the PIN to turn that on again."
+        : "Reopens this account after Lock or after you switch accounts, until the lock timer ends. This device has no secure key store, so after Hexis closes the master password is needed.";
 
   async function remove() {
     const done = await reprompt<boolean>({
@@ -86,9 +97,7 @@ export function AccountPinRow() {
     <>
       <Row
         title="Account PIN"
-        description={has
-          ? "Opens this account again after Lock or after you switch accounts, until the lock timer ends. Secrets, exports and backup settings still ask for the master password."
-          : "A short code that reopens this account after Lock or after you switch accounts, until the lock timer ends. Without one, those need the master password."}
+        description={description}
       >
         <div className="flex flex-wrap gap-2">
           <Button icon={<KeyRound className="size-4" />} onClick={() => setSheet(true)}>{has ? "Change" : "Set PIN"}</Button>

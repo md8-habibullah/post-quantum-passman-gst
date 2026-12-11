@@ -8,7 +8,7 @@ import { useLayout } from "../../lib/layout";
 import { be, pushToast, refresh, setFilter, syncAfterCoreLock } from "../../state/app";
 import { useStore } from "../../state/store";
 import { setDroppedFile, ui } from "../../state/ui";
-import { PageBody, PageHeader } from "../shell/PageHeader";
+import { Page } from "../shell/Page";
 import { Button } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
 
@@ -105,8 +105,7 @@ export function ImportView() {
   useEffect(() => { if (reading) void check(); }, [reading]);
 
   return (
-    <PageBody>
-      <PageHeader title="Import" back subtitle="Bring in passwords and codes from another manager, a browser, a KeePass file or an authenticator app." />
+    <Page title="Import" back subtitle="Bring in passwords and codes from another manager, a browser, a KeePass file or an authenticator app.">
 
       <section className="surface flex flex-col gap-4 rounded-lg p-5" aria-label="Choose a file">
         <div className="flex flex-wrap items-center gap-4">
@@ -224,6 +223,6 @@ export function ImportView() {
           <div><Button onClick={() => setFilter("all")}>Open your vault</Button></div>
         </section>
       )}
-    </PageBody>
+    </Page>
   );
 }

@@ -1388,6 +1388,7 @@ fn the_backup_kinds_and_the_folder_dialog_over_real_ipc() {
 
 mod device_ipc;
 mod folder_ipc;
+mod freeze_ipc;
 mod gate_ipc;
 mod pictures_ipc;
 mod pin_ipc;

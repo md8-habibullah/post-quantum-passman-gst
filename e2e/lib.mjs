@@ -114,7 +114,7 @@ export async function removeDemo(p) {
 export async function createAccount(p, name, password) {
   if (await has(p, "You are in a demo vault")) await btn(p, "Create my own vault");
   else {
-    if (await p.eval(`!!document.querySelector('nav[aria-label="Main"]')`)) { await p.click('button[aria-label^="Account:"]'); await btn(p, "Add account"); }
+    if (await p.eval(`!!document.querySelector('nav[aria-label="Main"]')`)) { await p.click('button[aria-label^="Account:"]'); await p.click('[role=dialog] button[aria-controls="menu-accounts"]'); await btn(p, "Add account"); }
     else if (await has(p, "Choose an account")) await btn(p, "Add account");
     await btn(p, "Create a new vault");
   }

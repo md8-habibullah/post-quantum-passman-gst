@@ -46,7 +46,7 @@ const KNOWN: ReadonlySet<string> = new Set<ErrorCode>([
   "locked", "no_vault", "vault_exists", "wrong_password", "not_found", "in_trash", "not_in_trash",
   "version_conflict", "invalid_input", "confirmation_mismatch", "token_invalid", "storage", "crypto",
   "profile_name_taken", "unsupported_file", "network", "remote", "password_required", "wrong_answer",
-  "wrong_pin", "pin_locked", "master_required", "unsupported", "bridge_failed",
+  "wrong_pin", "pin_locked", "pin_wait", "pin_unavailable", "frozen", "master_required", "unsupported", "bridge_failed",
 ]);
 
 /** The core rejects with the serialized Rust error ({code,message}) or, for framework errors, a string. */
@@ -197,6 +197,8 @@ export function makeBackend(call: Call, kind: Backend["kind"]): Backend {
     deviceSetClipboardClear: (seconds) => call<DeviceInfo>("device_set_clipboard_clear", { seconds }),
     deviceSetOpenInSearch: (on) => call<DeviceInfo>("device_set_open_in_search", { on }),
     deviceSetPasskeyAppCheck: (on) => call<DeviceInfo>("device_set_passkey_app_check", { on }),
+    settingsFreeze: () => call<DeviceInfo>("settings_freeze"),
+    settingsUnfreeze: (password) => call<DeviceInfo>("settings_unfreeze", { password }),
     deviceSetListSort: (order) => call<DeviceInfo>("device_set_list_sort", { order }),
     deviceSetSidebarOpen: (open) => call<DeviceInfo>("device_set_sidebar_open", { open }),
     deviceSetSiteIcons: (on) => call<DeviceInfo>("device_set_site_icons", { on }),

@@ -9,6 +9,7 @@ pub mod error;
 pub mod ids;
 pub mod kdf;
 pub mod kem;
+pub mod pin_wrap;
 pub mod rng;
 pub mod secret;
 pub mod stream;
