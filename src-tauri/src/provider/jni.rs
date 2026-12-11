@@ -10,7 +10,6 @@
 use super::{shared, Provider};
 use jni::objects::{JClass, JString};
 use jni::EnvUnowned;
-use std::path::PathBuf;
 use std::sync::OnceLock;
 
 static PROVIDER: OnceLock<Provider> = OnceLock::new();
@@ -23,9 +22,7 @@ fn init(data_dir: &str) -> String {
     if PROVIDER.get().is_some() {
         return serde_json::json!({"ok": true, "data": {}}).to_string();
     }
-    // `data_dir` is the per-app directory Android gives (`Context.getDataDir()`); the window keeps its files in the folder
-    // named after the app's identifier inside it (`app_data_dir`), and so does this.
-    match shared::get_or_open(&PathBuf::from(data_dir).join(super::app_identifier())) {
+    match shared::for_service(data_dir) {
         Ok(core) => {
             let _ = PROVIDER.set(Provider::new(core));
             serde_json::json!({"ok": true, "data": {}}).to_string()

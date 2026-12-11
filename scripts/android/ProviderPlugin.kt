@@ -2,8 +2,8 @@
 //
 // Settings > Passkeys in Hexis calls three commands (src-tauri/src/commands/passkey_provider.rs):
 //
-//   status        { supported, enabled }: the phone has Android's Credential Manager (Android 14 or later), and the provider
-//                 service is switched on
+//   status        { supported, enabled, chosen }: the phone has Android's Credential Manager (Android 14 or later), the provider
+//                 service is switched on, and Android was told to use it
 //   setEnabled    switch the provider service on or off (PackageManager.setComponentEnabledSetting; the manifest ships it
 //                 switched off, so a phone where nobody asked for passkeys never lists Hexis as a provider)
 //   openSettings  open the system's own passkey settings, where the person still has to choose Hexis themselves; an app
@@ -27,6 +27,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.view.autofill.AutofillManager
+import androidx.annotation.RequiresApi
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -50,7 +51,17 @@ class ProviderPlugin(private val activity: Activity) : Plugin(activity) {
     private fun currentStatus(): JSObject {
         val ok = supported()
         val on = ok && activity.packageManager.getComponentEnabledSetting(service()) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        return JSObject().put("supported", ok).put("enabled", on)
+        val chosen = on && Build.VERSION.SDK_INT >= 34 && chosenForPasskeys()
+        return JSObject().put("supported", ok).put("enabled", on).put("chosen", chosen)
+    }
+
+    // Android's own answer. Our switch and the person's choice in Android are separate, and can disagree: a phone that already
+    // used Hexis for autofill when the switch was turned on shows Hexis as its service and still gives it no passkeys.
+    @RequiresApi(34)
+    private fun chosenForPasskeys(): Boolean = try {
+        activity.getSystemService(android.credentials.CredentialManager::class.java)?.isEnabledCredentialProviderService(service()) == true
+    } catch (e: Exception) {
+        false
     }
 
     @Command

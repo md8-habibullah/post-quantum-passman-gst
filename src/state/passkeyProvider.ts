@@ -2,7 +2,7 @@ import type { PasskeyProviderStatus } from "../backend";
 import { be } from "./app";
 import { createStore } from "./store";
 
-const NOT_SUPPORTED: PasskeyProviderStatus = { supported: false, enabled: false };
+const NOT_SUPPORTED: PasskeyProviderStatus = { supported: false, enabled: false, chosen: false };
 
 /**
  * Whether this phone can use Hexis as a passkey provider (Android 14 or later) and whether the provider is on. `null` until

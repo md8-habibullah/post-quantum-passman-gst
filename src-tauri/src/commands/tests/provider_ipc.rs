@@ -11,7 +11,7 @@ fn off_android_the_provider_is_not_supported_and_cannot_be_switched_on() {
     // the answer does not need an open vault: Settings asks before anyone unlocks anything
     assert_eq!(
         h.ok("passkey_provider_status", json!({})),
-        json!({"supported": false, "enabled": false})
+        json!({"supported": false, "enabled": false, "chosen": false})
     );
     assert_eq!(
         h.ok("passkey_provider_open_settings", json!({})),

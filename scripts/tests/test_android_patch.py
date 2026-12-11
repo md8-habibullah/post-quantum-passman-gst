@@ -664,6 +664,30 @@ class ProviderTests(Base):
         self.assertIn("import com.example.notes.R\n", sheet.read_text(encoding="utf-8"))
         self.assertIn("package dev.habibullah.hexis.provider\n", sheet.read_text(encoding="utf-8"))
 
+    def test_no_colour_is_asked_of_materials_r(self):
+        # 0.5.0 and 1.0.0 asked Material for `colorError`; the version in the app no longer has it, so the sheet crashed
+        # (NoSuchFieldError) whenever it asked for the master password. Colour attributes come from AppCompat or android.
+        for name in apm.PROVIDER_KOTLIN:
+            src = (REPO / "scripts/android" / name).read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"material\.R\.attr\.color\w+", src), [], name)
+
+    def test_the_sheet_hides_the_master_password_and_reads_empty_values_as_empty(self):
+        # Both were seen on a phone: `setSingleLine()` after a password input type shows the password in plain letters,
+        # and `optString` turns the core's `null` into the word "null" (the sheet then looked for an account of that name).
+        sources = {name: (REPO / "scripts/android" / name).read_text(encoding="utf-8") for name in apm.PROVIDER_KOTLIN}
+        for name, src in sources.items():
+            self.assertNotRegex(src, r"(?m)^\s*setSingleLine\(", name)
+            self.assertNotRegex(src, r'optString\("(selected|subtitle)"', name)
+
+    def test_the_passkey_status_asks_android_and_the_screens_name_the_address(self):
+        # Seen on a phone: the app's switch was on and Android still gave Hexis no passkeys (Hexis had been chosen for
+        # autofill first), and the sheet named the site by whatever the site called itself.
+        plugin = (REPO / "scripts/android/ProviderPlugin.kt").read_text(encoding="utf-8")
+        self.assertIn("isEnabledCredentialProviderService", plugin)
+        self.assertIn('.put("chosen", chosen)', plugin)
+        for name in ("PasskeyActivity.kt", "HexisCredentialProviderService.kt"):
+            self.assertNotIn('"rpName"', (REPO / "scripts/android" / name).read_text(encoding="utf-8"), name)
+
     def test_every_word_the_sheet_uses_exists_and_none_is_left_over(self):
         self.apply()
         used = set()

@@ -120,7 +120,7 @@ internal object ProviderEntries {
                 val intent = activityIntent(context, PasskeyActivity.MODE_GET)
                     .putExtra(PasskeyActivity.EXTRA_ITEM_ID, m.getString("itemId"))
                     .putExtra(PasskeyActivity.EXTRA_KEY, m.getString("key"))
-                    .putExtra(PasskeyActivity.EXTRA_RP, m.optString("rpName").ifEmpty { m.optString("rpId") })
+                    .putExtra(PasskeyActivity.EXTRA_RP, found.data.getString("rpId")) // the address, not the site's name for itself
                     .putExtra(PasskeyActivity.EXTRA_USER, user)
                 entries.add(
                     PublicKeyCredentialEntry.Builder(context, user, pending(context, intent), option)
