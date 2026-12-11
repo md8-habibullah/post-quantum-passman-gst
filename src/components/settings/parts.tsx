@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { setFilter, type Filter } from "../../state/app";
+import { app, setFilter, type Filter } from "../../state/app";
+import { useStore } from "../../state/store";
 
 /** A titled card of rows. `heading={false}` when the page already carries the title. */
 export function Group({ title, children, heading = true }: { title: string; children: ReactNode; heading?: boolean }) {
@@ -35,6 +36,13 @@ export function LinkRow({ title, description, filter, icon, before }: { title: s
       <ChevronRight className="size-4 shrink-0 text-fog" aria-hidden />
     </button>
   );
+}
+
+/** On the Autofill and Passkeys pages, in the sample vault: the phone's services never open it. */
+export function SampleVaultNote() {
+  const demo = useStore(app, (s) => s.profile?.demo === true);
+  if (!demo) return null;
+  return <Row title="The sample vault is not used here" description="Only an account you create yourself is used. Add one with the account button at the top of the screen." />;
 }
 
 /** The one-line explanation under a page title. */

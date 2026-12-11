@@ -9,10 +9,18 @@ Where the project stands, what is verified and what is not: [`ai-docs/CHANGELOG_
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
+Hexis 1.1.0: autofill in Linux browsers and on Android, a password report, backups to Nextcloud (WebDAV) or a folder, website icons and a calmer look. Passkeys on Android, which never worked in 0.5.0 and 1.0.0, work now.
+
+**Upgrading from 1.0.0:** nothing to migrate; vault files and S3 backups keep their format. Update all your devices: 1.0.0 can open an item that has its own icon but cannot save changes to it, and it does not know the new kinds of backup. If you use the browser extension, reload it once; it is now called "Hexis" and asks for two more permissions. On Android, autofill and passkeys stay off until you turn them on in Settings and choose Hexis in Android; if Android already shows Hexis there, choose None first, then Hexis.
+
+**Tried on a phone:** autofill and passkeys on one Android 16 phone, in Brave. As before, Hexis has had no independent security audit; keep a separate backup of anything you cannot lose.
+
 ### Added
 
 * **Autofill in Linux browsers.** On a sign-in page press the Hexis button in the browser (or Alt+Shift+H), then **Fill** in Hexis: your username and password go into the page. Only logins saved for that address are offered, so a look-alike website gets nothing; a login saved for another address of the same site says so and is not pre-selected. It never submits the form. Switch it on in Settings, Browsers, **Fill passwords from the browser**, and reload the extension once. The extension is now called "Hexis" and asks for two more permissions, for the tab whose button you press.
-* **Autofill on Android.** Switch it on in Settings, **Autofill**, then choose Hexis as the phone's autofill service. On a sign-in screen tap a box, then **Fill with Hexis**, then the login. In a browser only logins saved for that website are offered; in an app only when the app's website says the app is its own. Nothing is submitted and nothing you type is saved. Hexis may now see which apps with an icon are on your phone, so it can check who is asking. New and not yet tried on a real phone.
+* **Autofill on Android.** Switch it on in Settings, **Autofill**, then choose Hexis as the phone's autofill service. On a sign-in screen tap a box, then **Fill with Hexis**, then the login. In a browser only logins saved for that website are offered; in an app only when the app's website says the app is its own. Nothing is submitted and nothing you type is saved. Hexis may now see which apps with an icon are on your phone, so it can check who is asking. New: tried so far on one Android 16 phone, in Brave.
 * **Password report.** Settings, **Password report** (or Ctrl K) lists passwords that are easy to guess and passwords used on more than one login; a tap opens the login so you can change it. It all happens on your device and no password is shown. Logins that ask for your master password are checked only when you type it.
 * **Back up to Nextcloud or to a folder.** Besides S3 storage, a backup can now be a WebDAV folder (Nextcloud, ownCloud, many NAS boxes) or, on a computer, a folder you choose: a second disk, a USB stick, a folder another program keeps in step. You pick the kind first and fill in only what it needs. A folder is not offered on Android, and WebDAV has not yet been tried against a real server.
 * **A backup that shows old data is noticed.** Each backup now keeps an encrypted, numbered list of its items. If your storage answers with older data or leaves something out, Hexis warns you, uploads again what this device still has, and changes nothing here. A brand-new device cannot tell if the whole backup was put back.
@@ -37,6 +45,7 @@ Where the project stands, what is verified and what is not: [`ai-docs/CHANGELOG_
 
 ### Changed
 
+* **Updated libraries.** The KeePass reader (0.17.0 to 0.18.7, with its fixes for reading unusual files), the list of website endings used to match sites, the zip reader, SHA-2 and the build tools.
 * **Copied secrets are handled better.** A copied password or code is now taken off the clipboard when Hexis closes, not only after the timer, and is marked so that clipboard history leaves it out. One-time codes are cleared too; before, they stayed.
 * **No memory dumps on Linux.** If Hexis crashes, the system no longer keeps a copy of its memory, which would hold your open vault. The Security settings now say that with a PIN, *Lock* keeps the key in memory until the lock timer ends.
 * **A new colour scheme.** Blue on neutral grey, in light and dark, replaces the gold. Boxes you can type in have an edge you can see, and a button that cannot be pressed is plain grey.
@@ -53,6 +62,11 @@ Where the project stands, what is verified and what is not: [`ai-docs/CHANGELOG_
 
 ### Fixed
 
+* **Passkeys on Android never worked** (0.5.0 and 1.0.0). The passkey service looked in a folder of its own, so it said there was no vault, and opening Hexis right after it had been asked could crash the app. Nothing was lost.
+* Behind that were more faults in the Android sheet, which no release could reach and which are fixed before anyone can: it crashed when it had to ask for your master password, showed the password in plain letters, and could not unlock when no account had been chosen.
+* The phone's passkey service no longer treats the sample vault as open while you are looking at it, so nothing of yours can be saved into a vault whose password is public.
+* **Settings, Passkeys now says whether Android really uses Hexis.** The switch could say "On" while Android gave Hexis no passkeys, for example when Hexis had already been chosen for autofill. The page now says so and what to do (choose None in Android's list, then Hexis again).
+* **The Android passkey sheet names a website by its address**, not by the name the website gives itself.
 * The cursor is already in the box on the lock screen (on a computer), after a wrong password or PIN, and in the *Title* box of a new item.
 * A scrollbar that was meant to be hidden showed under the filter chips on a phone and in the side bar.
 * A code-only item showed two clock icons in the list.

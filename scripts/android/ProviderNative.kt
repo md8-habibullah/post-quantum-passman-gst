@@ -22,6 +22,9 @@ object ProviderNative {
     external fun call(op: String, args: String): String
 }
 
+/** A text the core may leave out. Android's `optString` reads an explicit `null` as the word "null". */
+internal fun JSONObject.text(name: String): String? = if (isNull(name)) null else optString(name).ifEmpty { null }
+
 /** One answer of the core. */
 class Reply(private val json: JSONObject) {
     val ok: Boolean get() = json.optBoolean("ok", false)
@@ -65,6 +68,6 @@ object Bridge {
             val a = list.getJSONObject(i)
             a.getString("id") to a.getString("name")
         }
-        return VaultState(false, accounts, r.data.optString("selected").ifEmpty { null }, r.data.optBoolean("unlocked", false))
+        return VaultState(false, accounts, r.data.text("selected"), r.data.optBoolean("unlocked", false))
     }
 }

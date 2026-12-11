@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { app, be, pushToast, setPasskeyAppCheck } from "../../state/app";
-import { passkeyProvider, setPasskeyProvider } from "../../state/passkeyProvider";
+import { passkeyProvider, refreshPasskeyProvider, setPasskeyProvider } from "../../state/passkeyProvider";
 import { useStore } from "../../state/store";
 import { withMaster } from "../reprompt/Reprompt";
 import { Button } from "../ui/Button";
 import { Switch } from "../ui/Inputs";
-import { Group, Row } from "./parts";
+import { Group, Row, SampleVaultNote } from "./parts";
 
 /** What stays true whichever way the switch is set. Plain words; each line is a rule the code keeps. */
 const RULES = [
@@ -23,6 +23,14 @@ export function PasskeysPage() {
   const [busy, setBusy] = useState(false);
   const enabled = status?.enabled === true;
   const appCheck = useStore(app, (s) => s.device?.passkeyAppCheck !== false);
+
+  // The choice is made on Android's own screen, so look again when the person comes back from it.
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === "visible") void refreshPasskeyProvider(); };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
 
   async function change(on: boolean) {
     if (busy) return;
@@ -41,6 +49,7 @@ export function PasskeysPage() {
   async function openSystem() {
     try {
       await be().passkeyProviderOpenSettings();
+      await refreshPasskeyProvider();
     } catch (e) {
       pushToast({ kind: "error", text: e instanceof Error ? e.message : "Could not open Android's settings." });
     }
@@ -49,12 +58,13 @@ export function PasskeysPage() {
   return (
     <div className="flex flex-col gap-4">
       <Group title="Passkeys on this phone" heading={false}>
+        <SampleVaultNote />
         <Row title="Offer Hexis for passkeys" description="Websites and apps can then sign you in with a passkey saved in this vault, and save new ones here. It stays off until you turn it on.">
           <Switch checked={enabled} onChange={(on) => void change(on)} label="Offer Hexis for passkeys" />
         </Row>
         <Row
           title="Choose Hexis in Android"
-          description={enabled ? "Android decides which app handles passkeys, and an app cannot choose itself. Open Android's list and pick Hexis." : "Turn the switch on first. Then Hexis can be picked in Android's list."}
+          description={!enabled ? "Turn the switch on first. Then Hexis can be picked in Android's list." : status?.chosen ? "Android uses Hexis for passkeys." : "Android is not using Hexis for passkeys yet. Open the list and pick Hexis. If Hexis is already picked there, pick None first, then Hexis again."}
         >
           <Button icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => void openSystem()} disabled={!enabled}>Open Android settings</Button>
         </Row>

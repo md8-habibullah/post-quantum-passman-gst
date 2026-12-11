@@ -149,7 +149,8 @@ class PasskeyActivity : HexisSheet() {
 
     private fun showCreateChoice(requestJson: String, caller: JSONObject, o: JSONObject) {
         reset()
-        val site = o.optString("rpName").ifEmpty { o.optString("rpId") }
+        // The address, not the name the site gives itself: the passkey is tied to the address, and a site can call itself anything.
+        val site = o.getString("rpId")
         val user = o.optString("userName").ifEmpty { o.optString("displayName") }
         title(getString(R.string.hexis_passkey_save_title, site))
         if (user.isNotEmpty()) body(getString(R.string.hexis_passkey_save_for, user))
@@ -158,8 +159,8 @@ class PasskeyActivity : HexisSheet() {
             body(getString(R.string.hexis_passkey_save_where))
             for (i in 0 until suggestions.length()) {
                 val s = suggestions.getJSONObject(i)
-                val sub = s.optString("subtitle")
-                val label = if (sub.isNotEmpty()) "${s.getString("title")}\n$sub" else s.getString("title")
+                val sub = s.text("subtitle")
+                val label = if (sub != null) "${s.getString("title")}\n$sub" else s.getString("title")
                 val full = s.optBoolean("full", false)
                 button(label, outlined = i > 0) { choose(requestJson, caller, JSONObject().put("existing", s.getString("id")), site, user) }.isEnabled = !full
             }
@@ -173,8 +174,8 @@ class PasskeyActivity : HexisSheet() {
                 open = true
                 for (i in 0 until others.length()) {
                     val l = others.getJSONObject(i)
-                    val sub = l.optString("subtitle")
-                    val label = if (sub.isNotEmpty()) "${l.getString("title")}\n$sub" else l.getString("title")
+                    val sub = l.text("subtitle")
+                    val label = if (sub != null) "${l.getString("title")}\n$sub" else l.getString("title")
                     button(label, outlined = true) { choose(requestJson, caller, JSONObject().put("existing", l.getString("id")), site, user) }
                 }
             }

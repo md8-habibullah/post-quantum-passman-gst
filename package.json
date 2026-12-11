@@ -1,7 +1,7 @@
 {
   "name": "hexis",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Hexis: a post-quantum, zero-knowledge password manager that syncs to one or several S3-compatible buckets",
   "homepage": "https://md8-habibullah.github.io/post-quantum-passman-gst/",
   "repository": { "type": "git", "url": "git+https://github.com/md8-habibullah/post-quantum-passman-gst.git" },
@@ -31,14 +31,14 @@
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@tauri-apps/cli": "2.12.6",
-    "@types/node": "26.6.6",
-    "@types/react": "19.3.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
-    "marked": "18.2.1",
+    "marked": "18.4.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
   }
 }

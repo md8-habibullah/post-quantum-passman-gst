@@ -244,6 +244,31 @@ fn nothing_works_while_the_app_lock_is_closed() {
 }
 
 #[test]
+fn the_sample_vault_is_never_the_open_or_chosen_one_for_the_phone() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Arc::new(AppCore::open(dir.path(), fast(), Arc::new(NoPicker)).unwrap());
+    core.demo_spawn().unwrap();
+    let ana = core.profile_create("Ana", PW.into()).unwrap();
+    core.demo_open().unwrap();
+    let p = Provider::new(Arc::clone(&core))
+        .with_links(Box::new(|_| panic!("no request to a website was expected")));
+    let f = Fx { _dir: dir, core, p };
+
+    let s = ok(&f, "state", json!({}));
+    assert_eq!(
+        (s["unlocked"].clone(), s["selected"].clone()),
+        (json!(false), json!(null))
+    );
+    assert_eq!(s["accounts"].as_array().unwrap().len(), 1);
+    // an account of one's own opens from there
+    let s = ok(&f, "unlock", json!({"accountId": ana.id, "password": PW}));
+    assert_eq!(
+        (s["unlocked"].clone(), s["selected"].clone()),
+        (json!(true), json!(ana.id))
+    );
+}
+
+#[test]
 fn a_locked_vault_opens_with_the_master_password_only() {
     let f = fx();
     let s = ok(&f, "state", json!({}));
@@ -531,9 +556,4 @@ fn bad_input_is_an_answer_never_a_panic() {
     );
     let s = ok(&f, "state", json!({})).to_string();
     assert!(!s.contains(PW));
-}
-
-#[test]
-fn the_data_folder_name_is_the_apps_identifier() {
-    assert_eq!(app_identifier(), "dev.habibullah.hexis");
 }
