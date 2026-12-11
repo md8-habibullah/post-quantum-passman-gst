@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { joinUrls, MAX_URLS, urlsOf } from "../../lib/urls";
-import { Button, IconButton } from "../ui/Button";
+import { AddLink, IconButton } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
 
 /**
- * The web addresses of a login: one box each, and a button for another. The value is the one `url` field, an address a line
+ * The web addresses of a login: one box each, and a link to add another. The bin appears once there are two or more. The value is the one `url` field, an address a line
  * (see lib/urls.ts), so everything else that reads that field keeps working. Boxes the person has not filled in yet are kept
  * on this screen only; they never reach the stored value. With one box it is the plain "Website" field; with several they
  * are "Website 1", "Website 2" and so on, each with its own label.
@@ -36,9 +36,9 @@ export function UrlListInput({ label, value, onChange, placeholder }: { label: s
                 maxLength={2048}
                 onChange={(e) => set(rows.map((r, j) => (j === i ? e.target.value : r)))}
               />
-              {(several || row) && (
-                <IconButton label={`Remove ${label.toLowerCase()}${several ? ` ${i + 1}` : ""}`} tone="danger" onClick={() => set(several ? rows.filter((_, j) => j !== i) : [""])}>
-                  <Trash2 className="size-[18px]" />
+              {several && (
+                <IconButton label={`Remove ${label.toLowerCase()} ${i + 1}`} tone="danger" onClick={() => set(rows.filter((_, j) => j !== i))}>
+                  <Trash2 className="size-4" />
                 </IconButton>
               )}
             </div>
@@ -46,9 +46,7 @@ export function UrlListInput({ label, value, onChange, placeholder }: { label: s
         </Field>
       ))}
       {rows.length < MAX_URLS && rows[rows.length - 1] !== "" && (
-        <Button className="self-start" icon={<Plus className="size-4" />} onClick={() => setRows([...rows, ""])}>
-          Add another {label.toLowerCase()}
-        </Button>
+        <AddLink onClick={() => setRows([...rows, ""])}>Add another {label.toLowerCase()}</AddLink>
       )}
     </div>
   );

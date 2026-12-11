@@ -1,5 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Plus } from "lucide-react";
 
 export function Spinner({ className = "size-4" }: { className?: string }) {
   return <LoaderCircle aria-hidden className={`${className} animate-spin`} />;
@@ -31,7 +31,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`pressable inline-flex min-h-9 items-center justify-center gap-2 rounded-sm px-3.5 text-[0.95em] leading-none font-medium whitespace-nowrap pointer-coarse:min-h-12 pointer-coarse:px-5 ${variant === "key" ? "" : "disabled:opacity-50"} ${block ? "w-full" : ""} ${VARIANT[variant]} ${className}`}
+      className={`pressable inline-flex min-h-9 items-center justify-center gap-2 rounded-sm px-3.5 leading-none font-medium whitespace-nowrap pointer-coarse:min-h-12 pointer-coarse:px-5 ${variant ==="key" ? "" : "disabled:opacity-50"} ${block ? "w-full" : ""} ${VARIANT[variant]} ${className}`}
       {...rest}
     >
       {busy ? <Spinner /> : icon}
@@ -39,6 +39,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     </button>
   );
 });
+
+/** "Add one more" under a group of boxes: a small text link, so it does not compete with the fields themselves. */
+export function AddLink({ children, className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className={`pressable inline-flex min-h-8 items-center gap-1.5 self-start rounded-sm text-small font-medium text-accent-ink hover:text-accent-ink-hi hover:underline pointer-coarse:min-h-12 ${className}`} {...rest}>
+      <Plus className="size-4" aria-hidden />
+      {children}
+    </button>
+  );
+}
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
@@ -52,7 +62,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
 ) {
   const tones = {
     default: "text-mist hover:bg-hover hover:text-frost",
-    key: "text-brass-ink hover:bg-hover hover:text-brass-ink-hi",
+    key: "text-accent-ink hover:bg-hover hover:text-accent-ink-hi",
     danger: "text-ember hover:bg-hover",
   } as const;
   const dims = size === "sm" ? "size-8 pointer-coarse:size-11" : "size-9 pointer-coarse:size-12";

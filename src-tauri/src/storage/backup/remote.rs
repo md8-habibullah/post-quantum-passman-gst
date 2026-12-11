@@ -10,7 +10,7 @@
 //! server and none of the caller's data: [`RemoteError::message`] is fixed wording, so a bucket
 //! name, an access key or a presigned URL can never end up in a message, a log or the vault file.
 
-use super::types::TargetConfig;
+use super::types::{TargetConfig, TargetKind};
 use crate::storage::error::StorageError;
 use std::io::Write;
 use std::path::Path;
@@ -63,6 +63,15 @@ pub enum RemoteError {
     /// A file on this device could not be read or written while it was being sent or received
     /// (encrypted drive). Not the service's fault: retried at the next trigger.
     LocalIo,
+    /// The folder (on this computer or on a WebDAV server) is not there.
+    FolderMissing,
+    /// The folder may not be read or written.
+    FolderDenied,
+    /// WebDAV: wrong user name or password.
+    BadLogin,
+    /// The address answers, but not as a WebDAV folder.
+    NotWebDav,
+    NoSpace,
 }
 
 impl RemoteError {
@@ -79,6 +88,9 @@ impl RemoteError {
                 | Self::Rejected(_)
                 | Self::Redirect
                 | Self::BadConfig
+                | Self::FolderDenied
+                | Self::BadLogin
+                | Self::NotWebDav
         )
     }
 
@@ -150,6 +162,22 @@ impl RemoteError {
             Self::LocalIo => {
                 "A file on this device could not be read or written during the transfer.".into()
             }
+            Self::FolderMissing => {
+                "The folder was not found. Check that the drive is connected, or the address, and that the folder still exists."
+                    .into()
+            }
+            Self::FolderDenied => {
+                "Hexis is not allowed to read or write in that folder. Check its permissions.".into()
+            }
+            Self::BadLogin => {
+                "The server did not accept this user name and password. With Nextcloud, use an app password."
+                    .into()
+            }
+            Self::NotWebDav => {
+                "That address does not answer as a WebDAV folder. Copy the WebDAV address your server shows."
+                    .into()
+            }
+            Self::NoSpace => "There is no space left there.".into(),
         }
     }
 }
@@ -251,12 +279,16 @@ pub trait StoreFactory: Send + Sync {
     fn open(&self, config: &TargetConfig) -> Result<Arc<dyn ObjectStore>, RemoteError>;
 }
 
-/// The production factory: a real S3 client with rustls.
-pub struct S3Factory;
+/// The production factory: a real client for the target's kind.
+pub struct RealFactory;
 
-impl StoreFactory for S3Factory {
+impl StoreFactory for RealFactory {
     fn open(&self, config: &TargetConfig) -> Result<Arc<dyn ObjectStore>, RemoteError> {
-        Ok(Arc::new(super::s3::S3Store::new(config)?))
+        Ok(match config.kind {
+            TargetKind::S3 => Arc::new(super::s3::S3Store::new(config)?),
+            TargetKind::WebDav => Arc::new(super::webdav::DavStore::new(config)?),
+            TargetKind::Folder => Arc::new(super::folder::FolderStore::new(config)?),
+        })
     }
 }
 
@@ -265,6 +297,7 @@ pub mod keys {
     pub const BUNDLE: &str = "vault/meta/keybundle.json";
     pub const TARGETS: &str = "vault/meta/targets.enc";
     pub const PREFS: &str = "vault/meta/prefs.enc";
+    pub const INDEX: &str = "vault/meta/index.enc";
     pub const ITEMS_PREFIX: &str = "vault/items/";
     pub const VERSIONS_PREFIX: &str = "vault/versions/";
     pub const TOMBSTONES_PREFIX: &str = "vault/tombstones/";

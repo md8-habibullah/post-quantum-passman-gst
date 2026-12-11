@@ -987,6 +987,7 @@ fn nothing_readable_from_a_backup_target_is_in_the_database_files() {
         .unwrap();
     let target =
         |name: &str, bucket: &str, secret: &str, master: bool, share: bool| BackupTargetInput {
+            kind: Default::default(),
             name: name.into(),
             endpoint: Some("https://s3.leak-provider.example.net".into()),
             region: "leak-region-9".into(),
@@ -1792,6 +1793,7 @@ fn with_pin(fx: &Fx, name: &str, password: &str) -> String {
 
 fn a_target() -> super::BackupTargetInput {
     super::BackupTargetInput {
+        kind: Default::default(),
         name: "t".into(),
         endpoint: Some("https://s3.example.net".into()),
         region: "r".into(),

@@ -157,7 +157,7 @@ export function GateScreen() {
               onPointerDown={startHold} onPointerUp={endHold} onPointerLeave={endHold} onPointerCancel={endHold}
               className="mb-6 text-center select-none"
             >
-              <p className="font-display text-[2.1rem] leading-tight font-medium tracking-[-0.01em] tabular-nums" aria-label={`What is ${equation}?`}>
+              <p className="font-display text-code leading-tight font-medium tracking-[-0.01em] tabular-nums" aria-label={`What is ${equation}?`}>
                 {equation} <span className="text-fog">= ?</span>
               </p>
             </div>
@@ -168,13 +168,13 @@ export function GateScreen() {
                   value={value} onChange={(e) => setValue(e.target.value)} disabled={busy}
                   type="text" inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                   aria-label="Your answer" data-autofocus enterKeyHint="go"
-                  className={`min-h-12 w-full rounded-sm border border-hairline-strong bg-pane px-4 text-center text-[1.2em] tracking-wide outline-none focus-visible:border-brass-ink ${[...value].length > MATH_MAX_LENGTH ? "mask-chars" : ""}`}
+                  className={`min-h-12 w-full rounded-sm border border-edge bg-pane px-4 text-center text-heading tracking-wide outline-none focus-visible:border-accent-ink ${[...value].length > MATH_MAX_LENGTH ? "mask-chars" : ""}`}
                 />
                 <Button type="submit" variant="key" block disabled={busy || !value} className="min-h-11" icon={<CornerDownLeft className="size-4" />}>Enter</Button>
               </form>
             ) : (
               <div className="flex flex-col items-center gap-5">
-                <div className="flex min-h-12 w-full items-center justify-center rounded-sm border border-hairline-strong bg-pane px-4 text-[1.35em] tracking-[0.18em] tabular-nums" role="status" aria-label="Your answer">
+                <div className="flex min-h-12 w-full items-center justify-center rounded-sm border border-edge bg-pane px-4 text-heading tracking-[0.18em] tabular-nums" role="status" aria-label="Your answer">
                   {value ? masked(value) : <span className="text-fog/60">&nbsp;</span>}
                 </div>
                 {mode === "grid" ? (
@@ -185,41 +185,41 @@ export function GateScreen() {
               </div>
             )}
 
-            <div className="mt-4 min-h-6 text-center text-[0.93em]" aria-live="polite">
+            <div className="mt-4 min-h-6 text-center" aria-live="polite">
               {feedback && <p key={feedback.n} className={feedback.tone === "good" ? "text-verdigris" : "text-mist"}>{feedback.text}</p>}
             </div>
             {final && (
               <div role="alert" className="mt-1 rounded-lg border-2 border-ember bg-danger/20 px-4 py-4">
-                <p className="flex items-center gap-2 font-display text-[1.15rem] font-semibold"><TriangleAlert className="size-5 shrink-0 text-ember" aria-hidden /> Last attempt</p>
-                <p className="mt-1.5 text-[0.95em]">If the next passcode is wrong, every vault, file and setting on this device is erased for good. Nothing can bring them back.</p>
+                <p className="flex items-center gap-2 font-display text-heading font-semibold"><TriangleAlert className="size-5 shrink-0 text-ember" aria-hidden /> Last attempt</p>
+                <p className="mt-1.5">If the next passcode is wrong, every vault, file and setting on this device is erased for good. Nothing can bring them back.</p>
               </div>
             )}
             {waiting && (
               <div role="status" className="mt-2 rounded-lg border border-hairline-strong bg-marine/60 px-4 py-3 text-center">
-                <p className="flex items-center justify-center gap-2 text-[0.93em] text-mist"><Hourglass className="size-4 shrink-0" aria-hidden /> Too many wrong tries</p>
+                <p className="flex items-center justify-center gap-2 text-mist"><Hourglass className="size-4 shrink-0" aria-hidden /> Too many wrong tries</p>
                 {clockPending ? (
                   <>
-                    <p className="mt-1 font-display text-[1.25rem] leading-tight font-medium">Checking the real time</p>
-                    <p className="mt-1 text-[0.86em] text-fog">The wait cannot be counted until this device has checked the time online. Connect to the internet and it carries on by itself.</p>
+                    <p className="mt-1 font-display text-heading leading-tight font-medium">Checking the real time</p>
+                    <p className="mt-1 text-small text-fog">The wait cannot be counted until this device has checked the time online. Connect to the internet and it carries on by itself.</p>
                   </>
                 ) : (
                   <>
-                    <p className="font-display text-[1.7rem] leading-tight font-medium tabular-nums">{formatCountdown(remaining)}</p>
-                    {gate?.lockedUntilMs ? <p className="text-[0.86em] text-mist">Try again at {untilLabel(gate.lockedUntilMs)}</p> : null}
-                    <p className="mt-0.5 text-[0.86em] text-fog">Nothing you type as a passcode is checked until then.</p>
+                    <p className="font-display text-title leading-tight font-medium tabular-nums">{formatCountdown(remaining)}</p>
+                    {gate?.lockedUntilMs ? <p className="text-small text-mist">Try again at {untilLabel(gate.lockedUntilMs)}</p> : null}
+                    <p className="mt-0.5 text-small text-fog">Nothing you type as a passcode is checked until then.</p>
                   </>
                 )}
               </div>
             )}
             {left !== null && !final && !waiting && (
-              <p role="alert" className="mt-1 rounded-lg border border-ember/40 bg-danger/10 px-4 py-3 text-center text-[0.93em]">
+              <p role="alert" className="mt-1 rounded-lg border border-ember/40 bg-danger/10 px-4 py-3 text-center">
                 {`That was wrong. ${left} attempts left before everything on this device is erased.`}
               </p>
             )}
 
             <div className="mt-5 flex items-center justify-between gap-3">
               <button type="button" onClick={() => setResetting(true)} aria-label="Reset app data" className="pressable grid size-10 place-items-center rounded-full text-fog/50 hover:text-mist pointer-coarse:size-12">
-                <CircleHelp className="size-[18px]" aria-hidden />
+                <CircleHelp className="size-4" aria-hidden />
               </button>
               {gate?.biometric && (
                 <Button variant="ghost" icon={<Fingerprint className="size-5" />} disabled={busy} onClick={() => void viaBiometric()}>Use fingerprint</Button>
@@ -237,7 +237,7 @@ export function GateScreen() {
       <Sheet open={confirming !== null} onClose={() => setConfirming(null)} title="Send your last attempt?" variant="dialog" size="sm" level={2} titleIcon={<TriangleAlert className="size-5 text-ember" aria-hidden />}>
         <div className="flex flex-col gap-4">
           <p className="text-mist">If this passcode is wrong, everything on this device is erased: every vault, file and setting. Nothing can bring it back.</p>
-          <p className="text-[0.93em] text-fog">You typed {typedCount(mode, [...(confirming ?? "")].length)}. Check it before you go on.</p>
+          <p className="text-fog">You typed {typedCount(mode, [...(confirming ?? "")].length)}. Check it before you go on.</p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button data-autofocus onClick={() => setConfirming(null)}>Go back</Button>
             <Button variant="danger" onClick={() => { const raw = confirming; setConfirming(null); if (raw) void submit(raw, true); }}>Check my passcode</Button>
@@ -249,7 +249,7 @@ export function GateScreen() {
 }
 
 function Keypad({ disabled, onDigit, onBackspace, onSubmit }: { disabled?: boolean; onDigit: (d: string) => void; onBackspace: () => void; onSubmit: () => void }) {
-  const key = "pressable grid size-[4.25rem] place-items-center rounded-full border border-hairline-strong bg-raised text-[1.45em] font-medium hover:bg-hover pointer-coarse:size-[4.5rem]";
+  const key = "pressable grid size-[4.25rem] place-items-center rounded-full border border-hairline-strong bg-raised text-title font-medium hover:bg-hover pointer-coarse:size-[4.5rem]";
   const util = "pressable grid size-[4.25rem] place-items-center rounded-full text-fog hover:bg-raised pointer-coarse:size-[4.5rem]";
   return (
     <div className="grid grid-cols-3 gap-x-7 gap-y-4" role="group" aria-label="Number keypad">

@@ -7,7 +7,7 @@
 use super::dbops::{self, JobKind};
 use super::files_sync::{self, keys};
 use super::remote::mem::{MemFactory, MemStore, Mode, Op};
-use super::remote::{Condition, ObjectStore, RemoteError, S3Factory};
+use super::remote::{Condition, ObjectStore, RealFactory, RemoteError};
 use super::replicator::MSG_NEWER_REMOTE;
 use super::restore::{self, RestoreCounts};
 use super::s3::S3Store;
@@ -941,7 +941,7 @@ fn real_app(dir: &std::path::Path, picker: Arc<TestPicker>) -> AppCore {
     AppCore::open(dir, fast(), picker)
         .unwrap()
         .with_backup_runtime(BackupRuntime::new(
-            Arc::new(S3Factory),
+            Arc::new(RealFactory),
             Timing {
                 background: false,
                 ..Timing::default()

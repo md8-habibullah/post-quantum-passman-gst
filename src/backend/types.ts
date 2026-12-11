@@ -74,6 +74,8 @@ export interface DeviceInfo {
   browserBridge: boolean;
   /** Websites' icons beside logins (on unless switched off). */
   siteIcons: boolean;
+  /** This device can keep a backup in a folder (not on Android). */
+  folderBackups: boolean;
 }
 
 /** The core's clock: UTC checked online, not the device date. */
@@ -110,6 +112,11 @@ export interface VaultStatus {
   reconciling?: boolean;
   /** Objects on the backup that failed authentication during a pull and were ignored (never applied). */
   remoteDamaged?: number;
+  /**
+   * The backup showed older data than before at the last pull: how many items were missing or older there (0 when only
+   * its list of items was). Absent when it did not. Nothing local is changed by this.
+   */
+  remoteOld?: number;
   /** Locked, but still open in memory behind the account's PIN (`unlockPin` opens it). */
   resumable?: boolean;
   /** Opened with the PIN only: secrets and settings ask for the master password (`elevate` lifts it). */
@@ -137,6 +144,8 @@ export interface ItemSummary {
   reprompt: boolean;
   /** The website of its first address, when an icon can be asked from it. Absent otherwise. */
   site?: string;
+  /** The icon its owner chose, as a `data:` address; it wins over the website's. A draft holds it as base64 in `fields.icon`. */
+  icon?: string;
 }
 
 /** What the screen may know about a passkey: everything but the private key, which never leaves the core. */
@@ -221,6 +230,8 @@ export interface ItemView {
   version: number;
   /** Another device saved a different version of this item; a copy of it is in the history. Cleared by reviewing it. */
   changedElsewhere?: boolean;
+  /** The icon its owner chose, as a `data:` address. */
+  icon?: string;
 }
 
 export interface CustomFieldDraft {
@@ -320,7 +331,13 @@ export class BackendError extends Error {
 }
 
 // ---- backup targets (IPC_CONTRACT.md §6) ----
+/**
+ * Where a backup is kept. `webdav`: `endpoint` is the folder's address, `accessKeyId` the user name, `secretAccessKey`
+ * the password, `prefix` a folder inside it. `folder`: `endpoint` is a path from `pickBackupFolder`, the rest is empty.
+ */
+export type TargetKind = "s3" | "webdav" | "folder";
 export interface BackupTargetInput {
+  kind: TargetKind;
   name: string;
   endpoint: string | null;
   region: string;
@@ -346,6 +363,7 @@ export interface TargetHealth {
 }
 export interface BackupTargetView {
   id: string;
+  kind: TargetKind;
   name: string;
   endpoint: string | null;
   region: string;
@@ -426,6 +444,8 @@ export interface GeneratorPrefs {
   digits: boolean;
   symbols: boolean;
   avoidAmbiguous: boolean;
+  /** Word passphrases; absent until one was chosen. */
+  passphrase?: { on: boolean; words: number; separator: "-" | "." | "_" | " "; capitalize: boolean; number: boolean };
 }
 /** What the vault remembers for the person. `generator` is `null` until something was saved. */
 export interface PrefsView {
@@ -588,6 +608,12 @@ export type ImportFormat =
 export interface ImportPick { handle: string; fileName: string; size: number; format: ImportFormat | "unknown"; needsPassword: boolean; needsKeyfile: boolean }
 export interface CsvMapping { title?: string; username?: string; password?: string; url?: string; totp?: string; notes?: string; folder?: string }
 export interface CsvInspect { delimiter: string; headers: string[]; sample: string[][] }
+/** A file dropped on the window: opened and ready to import, or refused with the reason. */
+export interface DroppedFile {
+  pick: ImportPick | null;
+  error: string | null;
+}
+
 export type ImportMode = "skip_duplicates" | "append_version" | "import_all" | "merge";
 export interface ImportOptions { handle: string; format: ImportFormat; mode: ImportMode; password?: string; keyfileHandle?: string; mapping?: CsvMapping }
 export interface ImportPreview { entries: number; totpSeeds: number; attachments: number; duplicates: number; skipped: number; warnings: string[]; titles: string[] }
@@ -678,12 +704,16 @@ export interface Backend {
 
   // backups
   listBackups(): Promise<BackupTargetView[]>;
+  /** The system's folder chooser; `null` when cancelled. The only way a folder gets into a backup. */
+  pickBackupFolder(): Promise<string | null>;
   testBackup(input: BackupTargetInput): Promise<BackupTestResult>;
   addBackup(input: BackupTargetInput): Promise<BackupTargetView>;
   updateBackup(id: string, input: BackupTargetInput): Promise<BackupTargetView>;
   removeBackup(id: string): Promise<void>;
   setMasterBackup(id: string): Promise<void>;
   runBackup(id: string | null): Promise<BackupTargetView[]>;
+  /** "That's expected": take the backup this device reads from as it is now, and stop reporting it as old. */
+  acceptBackup(): Promise<BackupTargetView[]>;
   /** Sends whatever is still queued (bounded to a few seconds). Called when a phone app goes to the background. */
   syncFlush(): Promise<{ complete: boolean }>;
   /** The device came back online: pull what other devices changed and send what was queued. Answers at once. */
@@ -692,6 +722,8 @@ export interface Backend {
 
   /** Opens an http(s) link in the system browser (validated in the core). */
   openUrl(url: string): Promise<void>;
+  /** Puts text on the clipboard. A `secret` is kept out of clipboard history where the system allows, and taken off again. */
+  clipboardCopy(text: string, secret: boolean): Promise<void>;
 
   // app-level (no vault needs to be open)
   gateStatus(): Promise<GateStatus>;
@@ -709,7 +741,7 @@ export interface Backend {
   /**
    * "Remove Hexis from this device": the same three confirmations and the sum as `appReset`, then everything Hexis keeps
    * on this device is removed (vaults, settings, the web view's leftovers) and the app closes. Nothing new is made.
-   * S3 backups are not touched. Not available while the app lock is closed.
+   * Backups are not touched. Not available while the app lock is closed.
    */
   appPrepareUninstall(answer: string): Promise<void>;
   appSettingsGet(): Promise<AppSettings>;
@@ -746,6 +778,8 @@ export interface Backend {
   // import / export
   /** Native picker in the core; it sniffs the format from the content. `null` when cancelled. */
   importPick(): Promise<ImportPick | null>;
+  /** Told about a file dropped on the window, already opened as `importPick` would (desktop). Returns the function that stops listening. */
+  onFileDropped(handler: (file: DroppedFile) => void): () => void;
   importPickKeyfile(): Promise<{ handle: string; fileName: string } | null>;
   inspectCsvHeaders(handle: string): Promise<CsvInspect>;
   importPreview(options: ImportOptions): Promise<ImportPreview>;

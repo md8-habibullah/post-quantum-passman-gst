@@ -124,7 +124,7 @@ export function PaneHandle({ label, value, min, max, onDrag, onSave, onCancel }:
     >
       <span
         aria-hidden
-        className={`w-1 rounded-full transition-[height,opacity,background-color] ${held ? "h-24 bg-brass-ink opacity-100" : "h-12 bg-hairline-strong opacity-0 group-hover/handle:bg-brass-ink group-hover/handle:opacity-100 group-focus-visible/handle:bg-brass-ink group-focus-visible/handle:opacity-100 pointer-coarse:opacity-100"}`}
+        className={`w-1 rounded-full transition-[height,opacity,background-color] ${held ? "h-24 bg-accent-ink opacity-100" : "h-12 bg-hairline-strong opacity-0 group-hover/handle:bg-accent-ink group-hover/handle:opacity-100 group-focus-visible/handle:bg-accent-ink group-focus-visible/handle:opacity-100 pointer-coarse:opacity-100"}`}
       />
     </div>
   );

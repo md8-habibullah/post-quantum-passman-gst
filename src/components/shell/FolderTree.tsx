@@ -48,9 +48,9 @@ export function FolderTree({ onChoose }: { onChoose?: () => void }) {
               <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-9" />
             )}
             <button type="button" data-folder-row aria-current={on ? "page" : undefined} onClick={() => choose(node.path)} onContextMenu={(e) => { e.preventDefault(); setMenu({ anchor: menuAnchor({ x: e.clientX, y: e.clientY }), path: node.path, name: node.name }); }} className={`${ROW} ${tone(on)}`}>
-              {on || open ? <FolderOpen className={`size-4 shrink-0 ${on ? "text-brass-ink" : ""}`} aria-hidden /> : <Folder className="size-4 shrink-0" aria-hidden />}
+              {on || open ? <FolderOpen className={`size-4 shrink-0 ${on ? "text-accent-ink" : ""}`} aria-hidden /> : <Folder className="size-4 shrink-0" aria-hidden />}
               <span className="min-w-0 flex-1 truncate">{node.name}</span>
-              <span className="text-[0.86em] text-fog tabular-nums group-hover/folder:invisible pointer-coarse:group-hover/folder:visible">{node.total}</span>
+              <span className="text-small text-fog tabular-nums group-hover/folder:invisible pointer-coarse:group-hover/folder:visible">{node.total}</span>
             </button>
             <IconButton
               label={`Folder actions for ${node.name}`}
@@ -75,14 +75,14 @@ export function FolderTree({ onChoose }: { onChoose?: () => void }) {
           <li className="flex items-center">
             <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-9" />
             <button type="button" aria-current={chosen === NO_FOLDER ? "page" : undefined} onClick={() => choose(NO_FOLDER)} className={`${ROW} ${tone(chosen === NO_FOLDER)}`}>
-              <Inbox className={`size-4 shrink-0 ${chosen === NO_FOLDER ? "text-brass-ink" : ""}`} aria-hidden />
+              <Inbox className={`size-4 shrink-0 ${chosen === NO_FOLDER ? "text-accent-ink" : ""}`} aria-hidden />
               <span className="min-w-0 flex-1 truncate">No folder</span>
-              <span className="text-[0.86em] text-fog tabular-nums">{unfiled}</span>
+              <span className="text-small text-fog tabular-nums">{unfiled}</span>
             </button>
           </li>
         )}
       </ul>
-      {all.length === 0 && <p className="px-2.5 py-1 text-[0.86em] text-fog">No folders yet.</p>}
+      {all.length === 0 && <p className="px-2.5 py-1 text-small text-fog">No folders yet.</p>}
       {menu && <ActionMenu anchor={menu.anchor} title={menu.name} label={`Folder actions for ${menu.name}`} entries={entries(menu.path)} onClose={() => setMenu(null)} />}
     </>
   );
@@ -94,7 +94,7 @@ export function FolderSection({ onChoose }: { onChoose?: () => void }) {
   return (
     <div className="mt-1.5 border-t border-hairline pt-1.5">
       <div className="flex items-center justify-between">
-        <button type="button" aria-expanded={!hidden} onClick={() => setFoldersHidden(!hidden)} className="pressable flex min-h-8 items-center gap-2 rounded-sm pr-2 pl-1 text-[0.93em] font-semibold text-mist hover:text-frost pointer-coarse:min-h-11">
+        <button type="button" aria-expanded={!hidden} onClick={() => setFoldersHidden(!hidden)} className="pressable flex min-h-8 items-center gap-2 rounded-sm pr-2 pl-1 font-semibold text-mist hover:text-frost pointer-coarse:min-h-11">
           <span className="grid w-6 place-items-center">{hidden ? <ChevronRight className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}</span>
           Folders
         </button>

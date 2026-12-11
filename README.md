@@ -2,9 +2,9 @@
 
 # Hexis
 
-**A zero-knowledge, post-quantum password manager that syncs to your own S3 storage: one bucket, or several at once.**
-Passwords, one-time codes, secure notes and an encrypted file drive live in a vault on your device. Add any
-S3-compatible storage (more than one if you like) and Hexis keeps sealed copies on all of them, so a lost phone or a
+**A zero-knowledge, post-quantum password manager that syncs to storage you own: S3, WebDAV or a folder, one or several at once.**
+Passwords, one-time codes, secure notes and an encrypted file drive live in a vault on your device. Add S3-compatible
+storage, a WebDAV folder such as Nextcloud, or a folder on your computer (more than one if you like) and Hexis keeps sealed copies on all of them, so a lost phone or a
 lost provider loses nothing. No account, no server of ours, no telemetry of ours: every byte of your data that leaves
 your device is ciphertext. (Three things to know: the optional Android QR scanner uses Google's ML Kit; the app can
 ask three large websites for the real time so a changed device clock cannot shorten a lock wait; and it asks the
@@ -20,16 +20,17 @@ The webview never sees a key, a seed or a master-password hash.
 
 ## Why Hexis
 
-* **Your own storage, as many as you want.** Sync goes straight from your device to S3-compatible buckets you own
-  (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, a MinIO on your own machine, and others that speak the S3 protocol).
+* **Your own storage, as many as you want.** Sync goes straight from your device to places you own: S3-compatible
+  buckets (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, a MinIO on your own machine, and others that speak the S3
+  protocol), a WebDAV folder (Nextcloud, ownCloud, many NAS boxes), or a folder on a computer (a second disk, a USB stick).
   Add several: one **master** that your other devices sync from, and any number of **mirrors** that receive every
-  change. No middleman server exists. Details in [Sync and backup](#sync-and-backup-to-your-own-s3-storage).
+  change. No middleman server exists. Details in [Sync and backup](#sync-and-backup-to-your-own-storage).
 * **Zero knowledge.** The master password and every key exist only in Rust memory while the vault is unlocked.
   Storage providers see ciphertext, object names, sizes and timestamps. Nothing else.
 * **Post-quantum ready.** The vault key is wrapped with a hybrid **ML-KEM-1024 + X25519** exchange; the password goes
   through **Argon2id** (64 MiB x 4 passes by default, configurable); items use **XChaCha20-Poly1305** with per-object HKDF sub-keys.
   Details and wire formats: [`CRYPTO_SPEC.md`](ai-docs/CRYPTO_SPEC.md).
-* **Offline first.** Everything works without a network and without any bucket: items are made, edited, searched and
+* **Offline first.** Everything works without a network and without any backup: items are made, edited, searched and
   deleted locally, and the changes wait in a durable queue until the device is back online. Sync is something you add, not
   something you need. A first start opens a ready-made demo vault (its password is on the screen), so there is nothing
   to set up before you look around.
@@ -50,7 +51,7 @@ The webview never sees a key, a seed or a master-password hash.
 | History | Immutable version history per item, trash with a permanent delete that asks for the master password and, within six months, a sum; archive, clone |
 | Accounts | Several independent vaults per device, each with its own master password and its own backup targets |
 | Encrypted drive | Files up to 50 MB, chunked and authenticated, attachable to items; screen capture blocked while one is open on Android |
-| Sync and backup | Several S3-compatible targets at once (a master plus mirrors) over HTTPS, single-writer replication, pull-and-reconcile at unlock, per-target health, restore into a new vault |
+| Sync and backup | Several targets at once (a master plus mirrors): S3-compatible and WebDAV over HTTPS, or a local folder (not on Android); single-writer replication, pull-and-reconcile at unlock, per-target health, restore into a new vault |
 | Time | Every time is stored in UTC and shown in the time zone you pick on the first page (changeable in Settings). Lock waits are measured on a clock the device date cannot move, and, when the online check is on, on UTC read from public HTTPS servers |
 | Keyboard | About 30 shortcuts (`?` lists them): search, new item, go-to chords such as `g` then `c`, copy, edit, archive, trash. Settings is a list of pages on phones and a two-column layout on tablets and desktops |
 | Gate and panic | Optional Stage 1 gate (PIN, password or number grid) behind a decoy maths screen, a panic credential, 16 attempts with growing waits (1.5 minutes up to 3 days) and then a wipe, idle lock and lock after leaving the app |
@@ -58,29 +59,32 @@ The webview never sees a key, a seed or a master-password hash.
 | Import | About 25 formats recognised by content, with a preview, duplicate handling and one all-or-nothing transaction (see below) |
 | Export | Encrypted archive, or a readable Bitwarden-compatible JSON/CSV copy after a master-password re-prompt (passkeys only in the JSON) |
 
-## Sync and backup to your own S3 storage
+## Sync and backup to your own storage
 
-Hexis has no sync server. It writes sealed objects to buckets that belong to you, and it can write to several at once:
+Hexis has no sync server. It writes sealed objects to places that belong to you, and it can write to several at once:
 
-* **Bring any S3-compatible storage.** Add each target on the **Backup** page with its endpoint, bucket and access
-  keys. The keys are stored sealed inside your vault, so you are never asked for them twice.
+* **Pick the kind.** On the **Backup** page add S3-compatible storage (endpoint, bucket and access keys), a WebDAV folder
+  (address, user name and password) or, on a computer, a folder you choose in the system's own dialog. Keys and passwords
+  are stored sealed inside your vault, so you are never asked for them twice.
 * **A master and any number of mirrors.** The master is the copy your other devices sync from and the one that settles
   disagreements. Mirrors receive every change from your device (same objects, same bytes), so losing one provider loses
   nothing. Each target shows its health (healthy, lagging or failing), its queue and its last success; **Make master**
-  promotes a mirror after re-checking every object.
+  moves the role to another target.
 * **Sealed before upload.** Items are encrypted on your device with keys that never leave it. A provider sees object
   names, sizes and times, never content and never your master password.
 * **Several devices, no silent overwrites, merged for you.** At unlock (and when the device is back online) a device pulls
   from the master and reconciles by version, and a push never overwrites remote data that device has not seen (the target
   shows `failing` with the reason instead). An item changed on two devices is merged field by field, notes line by line, and
   both earlier states stay in its history.
-* **Restore anywhere.** Point a fresh install at a bucket, enter the master password, and the vault is rebuilt.
+* **Restore anywhere.** Point a fresh install at one of your backups, enter the master password, and the vault is rebuilt.
 * **Event-driven.** Sync runs when you unlock, save a change, leave the app or come back online: no timers, no background
   service, no notifications.
 
 What is *not* verified yet: sync has been tested against Hexis's own local S3-compatible reference server
 (`scripts/mock_s3.py`, which checks AWS Signature V4 independently of the client), not against real AWS, Cloudflare,
-Backblaze, Wasabi or MinIO accounts. There is also no side-by-side merge screen: two devices that edited the same item are merged automatically, and
+Backblaze, Wasabi or MinIO accounts. WebDAV has likewise only met Hexis's own stand-in (`scripts/mock_webdav.py`), not a
+real Nextcloud, ownCloud or NAS. A folder cannot refuse a stale write, so use a folder shared between devices from one
+device at a time. There is also no side-by-side merge screen: two devices that edited the same item are merged automatically, and
 when both changed the very same lines of a note both versions are written out, marked, for you to tidy (the other states are in the item's history);
 the rules and what is built are in [`STORAGE_AND_SYNC.md`](ai-docs/STORAGE_AND_SYNC.md).
 
@@ -161,7 +165,7 @@ npm run tauri android build -- --apk --target aarch64   # Android; see ai-docs/B
 
 ## Security in one page
 
-**Protects against:** theft of a locked device, a copied data folder, a copied or hostile S3 bucket, a "harvest now,
+**Protects against:** theft of a locked device, a copied data folder, a copied or hostile backup, a "harvest now,
 decrypt later" quantum adversary, shoulder-surfing (secrets stay hidden until you reveal them and hide again after 20 seconds; items you flag ask for the master
 password every time), and a forgotten unlocked app (idle lock, and on phones a lock after you leave the app).
 
@@ -204,14 +208,14 @@ The same pages are published as a website by the [`pages` workflow](.github/work
 src/                  React + TypeScript UI (Strongroom); talks to the core only through a typed Backend interface
 src-tauri/src/
   crypto/             primitives, envelope, hybrid KEM, key bundle, TOTP; tested without GUI libraries
-  storage/            SQLite vault, versions, trash, accounts, drive, importer glue, S3 backup and sync
+  storage/            SQLite vault, versions, trash, accounts, drive, importer glue, backup and sync (S3, WebDAV, folder)
   importer/           ~25 format readers, preview and commit
   commands/           the thin IPC layer, the Stage 1 gate wrapper, disguise, drive, dialogs
 src-tauri/examples/   dev-only HTTP shim (e2e_server) used by the end-to-end tests; never part of a release
 e2e/                  real-core end-to-end scripts driven from headless Chromium (see e2e/README.md)
 scripts/              verify_all.sh, ci_e2e.sh, install.sh (the one-line installer), make-repos.sh and make-arch-repo.sh (apt, rpm
                       and pacman repositories),
-                      Android patch and setup scripts, mock S3, site builder
+                      Android patch and setup scripts, mock S3 and WebDAV, site builder
 assets/disguise/      the disguise presets and icons (single source of truth)
 src/assets/           the Hexis logo: logo.svg (app icon), logo-mark.svg (the H), logo-mark-mono.svg; `python3 scripts/gen_icons.py` renders every platform icon from them
 packaging/arch/       PKGBUILD for Arch Linux
@@ -239,4 +243,5 @@ Bug reports, fixes and docs are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 
-[MIT](LICENSE). The third-party crates and packages Hexis builds on keep their own licences.
+[MIT](LICENSE). The third-party crates and packages Hexis builds on keep their own licences. The passphrase word list is the
+EFF long wordlist, [CC BY 3.0 US](src/lib/words.NOTICE.md).

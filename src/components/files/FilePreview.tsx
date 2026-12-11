@@ -55,8 +55,8 @@ export function FilePreview({ file, onClose }: { file: FileEntry | null; onClose
         {loaded?.kind === "image" && <img src={loaded.url} alt={file?.name ?? ""} className="mx-auto max-h-[70dvh] max-w-full rounded-lg bg-pane object-contain" draggable={false} />}
         {loaded?.kind === "text" && (
           <>
-            <pre className="max-h-[70dvh] overflow-auto rounded-lg bg-pane p-4 font-mono text-[0.9em] leading-6 whitespace-pre-wrap break-words">{loaded.text}</pre>
-            {loaded.cut && <p className="text-[0.86em] text-fog">Showing the first 2 MB. Save a decrypted copy to read the rest.</p>}
+            <pre className="max-h-[70dvh] overflow-auto rounded-lg bg-pane p-4 font-mono text-small leading-6 whitespace-pre-wrap break-words">{loaded.text}</pre>
+            {loaded.cut && <p className="text-small text-fog">Showing the first 2 MB. Save a decrypted copy to read the rest.</p>}
           </>
         )}
         {loaded?.kind === "pdf" && <PdfPages bytes={loaded.bytes} onError={setError} />}
@@ -104,7 +104,7 @@ function PdfPages({ bytes, onError }: { bytes: ArrayBuffer; onError: (m: string)
   return (
     <>
       <div ref={box} className="flex max-h-[70dvh] flex-col gap-3 overflow-y-auto rounded-lg bg-pane p-3" />
-      {pages && pages.total > pages.shown && <p className="text-[0.86em] text-fog">Showing the first {pages.shown} of {pages.total} pages. Save a decrypted copy to read the rest.</p>}
+      {pages && pages.total > pages.shown && <p className="text-small text-fog">Showing the first {pages.shown} of {pages.total} pages. Save a decrypted copy to read the rest.</p>}
     </>
   );
 }

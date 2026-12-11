@@ -1,6 +1,6 @@
-//! Pictures: a website's icon beside a login, and the picture a person chose for an account.
+//! Pictures: a website's icon beside a login, an icon a person chose for an item, and their account's picture.
 //!
-//! Both start as bytes nobody here vouches for. Nothing reaches the screen as it arrived: [`clean_image`] decodes it,
+//! All start as bytes nobody here vouches for. Nothing reaches the screen as it arrived: [`clean_image`] decodes it,
 //! within limits, and writes it out again as a small PNG of our own. SVG is never accepted (it can carry scripts).
 //!
 //! Downloading is in [`web`]. The window itself never goes online (its content security policy forbids it).
@@ -16,6 +16,8 @@ use std::io::Cursor;
 
 /// The longest side of a website icon as it is kept.
 pub const ICON_PX: u32 = 64;
+/// The longest side of an item's own icon as it is kept. Sharp on a phone, and well inside a field's size limit.
+pub const ITEM_ICON_PX: u32 = 96;
 /// The longest side of an account picture as it is kept.
 pub const PICTURE_PX: u32 = 128;
 
@@ -135,6 +137,12 @@ pub fn clean_image(bytes: &[u8], max_px: u32) -> Option<Vec<u8>> {
 /// The form the window can show: `data:image/png;base64,...` from base64 text.
 pub fn data_url(png_base64: &str) -> String {
     format!("data:image/png;base64,{png_base64}")
+}
+
+/// A picture chosen for an item (base64), as the item keeps it: a small PNG of our own. `None` if it is not a picture.
+pub fn item_icon(base64: &str) -> Option<String> {
+    let bytes = B64.decode(base64.trim()).ok()?;
+    clean_image(&bytes, ITEM_ICON_PX).map(|png| to_base64(&png))
 }
 
 /// A PNG as base64 text, which is how it is stored.

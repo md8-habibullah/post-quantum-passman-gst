@@ -11,6 +11,10 @@
 //! invalid code) is counted as failed and does not stop the others. The backup worker is woken
 //! once, after the commit.
 //!
+//! **Earlier passwords.** A new item whose source remembers what it held before (Bitwarden's password history) is saved
+//! as several versions, oldest first, each the parent of the next, so they appear in its version history and sync like
+//! any edit. An item that is already in the vault keeps its own history: nothing is put behind it.
+//!
 //! **Duplicates** ([`import_dup_index`](Vault::import_dup_index)): same item type, same title
 //! (case-insensitive) and, for logins, the same username (case-insensitive) and the same primary
 //! host. Only items that are in the vault *before* the import count (not the file's own earlier
@@ -20,7 +24,7 @@
 use super::{IndexEntry, Vault};
 use crate::crypto::{now_millis, KeyPurpose};
 use crate::importer::entry::{
-    account_key, dup_key, dup_key_parts, name_key, same_account, AccountKey, DupKey,
+    account_key, dup_key, dup_key_parts, name_key, same_account, AccountKey, DupKey, PastSecret,
 };
 use crate::importer::export::ExportRecord;
 use crate::importer::limits::{warn_title, MAX_WARNINGS};
@@ -30,7 +34,7 @@ use crate::storage::backup::dbops::{self, JobKind};
 use crate::storage::error::{Result, StorageError};
 use crate::storage::model::{
     changed_fields, clean_urls, instance_key, instances, CustomField, FieldKind, ItemDraft,
-    ItemEvent, ItemPayload, ItemSummary, ItemType, MAX_INSTANCES,
+    ItemEvent, ItemPayload, ItemSummary, ItemType, ParentRef, ICON_KEY, MAX_INSTANCES,
 };
 use crate::storage::uuid;
 use rusqlite::params;
@@ -44,6 +48,8 @@ pub struct BatchItem {
     pub created: Option<u64>,
     /// When the item was last changed, if the source says (only the demo vault sets it; imports leave it at "now").
     pub updated: Option<u64>,
+    /// Values it held before; used when the item is new.
+    pub history: Vec<PastSecret>,
     pub warnings: Vec<String>,
 }
 
@@ -94,7 +100,8 @@ struct Prepared {
     version: u64,
     ts: u64,
     item_blob: Vec<u8>,
-    snapshot_blob: Vec<u8>,
+    /// The versions to write, oldest first: (number, time, sealed snapshot). The last one is the state above.
+    snapshots: Vec<(u64, u64, Vec<u8>)>,
     summary: ItemSummary,
 }
 
@@ -206,6 +213,43 @@ fn imported_name(label: &str) -> String {
     format!("{label} (imported)")
 }
 
+/// What a new item looked like before, oldest first, worked out backwards from what it holds now: each past value was in
+/// place until it was replaced. With each state the time it was replaced. The number is how many past values had no
+/// place (their field is not in the item, or the vault would not accept them).
+fn earlier_states(
+    current: &ItemDraft,
+    history: &[PastSecret],
+) -> (Vec<(ItemDraft, Option<u64>)>, usize) {
+    let mut newest_first: Vec<&PastSecret> = history.iter().collect();
+    // Stable: where the source gives no dates its own order (newest first) stays; undated ones count as oldest.
+    newest_first.sort_by_key(|p| std::cmp::Reverse(p.until));
+    let (mut states, mut lost) = (Vec::<(ItemDraft, Option<u64>)>::new(), 0);
+    for past in newest_first {
+        let later = states.last().map_or(current, |(d, _)| d);
+        let mut state = later.clone();
+        let placed = match &past.field {
+            None if state.item_type == ItemType::Login => {
+                state.fields.insert("password".into(), past.value.clone());
+                true
+            }
+            None => false,
+            Some(name) => state
+                .custom_fields
+                .iter_mut()
+                .find(|c| c.hidden && c.name == *name)
+                .map(|c| c.value.clone_from(&past.value))
+                .is_some(),
+        };
+        if !placed || state.normalize().is_err() {
+            lost += 1;
+        } else if !changed_fields(&state, later).is_empty() {
+            states.push((state, past.until));
+        }
+    }
+    states.reverse();
+    (states, lost)
+}
+
 fn push_custom(out: &mut ItemDraft, name: &str, value: &str, hidden: bool) {
     let same = out
         .custom_fields
@@ -245,6 +289,9 @@ fn as_login(d: &ItemDraft) -> ItemDraft {
     }
     if let Some(i) = get("issuer").filter(|i| name_key(i) != name_key(&d.title)) {
         push_custom(&mut out, "Issuer", i, false);
+    }
+    if let Some(icon) = get(ICON_KEY) {
+        out.fields.insert(ICON_KEY.into(), icon.to_string());
     }
     for c in &d.custom_fields {
         if c.name.eq_ignore_ascii_case("notes") {
@@ -292,6 +339,13 @@ pub fn merge_keep_all(old: &ItemDraft, new: &ItemDraft) -> ItemDraft {
     for (key, value) in &new_t.fields {
         let value = value.trim();
         if value.is_empty() {
+            continue;
+        }
+        if key == ICON_KEY {
+            // one icon per item, and the stored one stays
+            out.fields
+                .entry(key.clone())
+                .or_insert_with(|| value.to_string());
             continue;
         }
         let spec = out.item_type.spec(key);
@@ -499,12 +553,15 @@ impl Vault {
         // The latest in-batch state of items that already got a new version in this batch, so a
         // second record for the same item builds on the first one's result.
         let mut working: HashMap<String, (ItemPayload, u64)> = HashMap::new();
+        // Past values that went nowhere, and items already here whose file had some.
+        let (mut lost_history, mut kept_history) = (0usize, 0usize);
 
         for item in items {
             let BatchItem {
                 mut draft,
                 created,
                 updated,
+                history,
                 warnings,
             } = item;
             for w in warnings {
@@ -523,6 +580,9 @@ impl Vault {
                     let key = account_key(&draft)?;
                     cross.as_ref()?.find(&key)
                 });
+            if mode != ImportMode::SkipDuplicates && existing.is_some() && !history.is_empty() {
+                kept_history += 1;
+            }
             let step = match (mode, existing) {
                 (ImportMode::SkipDuplicates, Some(_)) => Ok(None),
                 (ImportMode::AppendVersion, Some(id)) => {
@@ -531,7 +591,12 @@ impl Vault {
                 (ImportMode::Merge, Some(id)) => {
                     self.prepare_append(id, &draft, now, &mut working, true)
                 }
-                _ => self.prepare_new(&draft, created, updated, now).map(Some),
+                _ => {
+                    let (earlier, lost) = earlier_states(&draft, &history);
+                    lost_history += lost;
+                    self.prepare_new(&draft, earlier, created, updated, now)
+                        .map(Some)
+                }
             };
             match step {
                 Ok(Some(p)) => {
@@ -549,6 +614,16 @@ impl Vault {
                 }
                 Err(e) => out.fail(&label, &reason_of(&e)),
             }
+        }
+        if lost_history > 0 {
+            out.note(format!(
+                "Old passwords that could not be kept in version history: {lost_history}."
+            ));
+        }
+        if kept_history > 0 {
+            out.note(format!(
+                "Items that were already here kept their own version history, without the file's old passwords: {kept_history}."
+            ));
         }
         out.finish();
         if prepared.is_empty() {
@@ -577,12 +652,14 @@ impl Vault {
                         }
                     }
                 }
-                conn.execute(
-                    "INSERT INTO versions (item_id, version, ts, blob) VALUES (?1, ?2, ?3, ?4)",
-                    params![p.id, version, ts, p.snapshot_blob],
-                )?;
-                // The replication work commits (or rolls back) with the items.
-                dbops::enqueue_for_enabled(conn, JobKind::Version, &p.id, p.version, p.ts, at)?;
+                for (number, when, blob) in &p.snapshots {
+                    conn.execute(
+                        "INSERT INTO versions (item_id, version, ts, blob) VALUES (?1, ?2, ?3, ?4)",
+                        params![p.id, version_i64(*number)?, version_i64(*when)?, blob],
+                    )?;
+                    // The replication work commits (or rolls back) with the items.
+                    dbops::enqueue_for_enabled(conn, JobKind::Version, &p.id, *number, *when, at)?;
+                }
                 dbops::enqueue_for_enabled(conn, JobKind::Item, &p.id, 0, 0, at)?;
             }
             Ok(())
@@ -607,31 +684,68 @@ impl Vault {
         Ok((item_blob, snapshot_blob))
     }
 
-    /// Version 1 of a new item. `draft` is already normalized.
+    /// A new item: version 1, or with `earlier` states one version for each and then `draft`. All drafts are already
+    /// normalized.
     fn prepare_new(
         &self,
         draft: &ItemDraft,
+        earlier: Vec<(ItemDraft, Option<u64>)>,
         created: Option<u64>,
         updated: Option<u64>,
         now: u64,
     ) -> Result<Prepared> {
         let id = uuid::new_v4()?;
-        let mut payload = ItemPayload::new(id.clone(), draft, now);
-        if let Some(c) = created.filter(|c| *c > 0 && *c <= now) {
+        let created = created.filter(|c| *c > 0 && *c <= now);
+        let first = earlier.first().map_or(draft, |(d, _)| d);
+        let mut payload = ItemPayload::new(id.clone(), first, now);
+        if let Some(c) = created {
             payload.created_at = c;
         }
-        if let Some(u) = updated.filter(|u| *u >= payload.created_at && *u <= now) {
+        if let Some((_, replaced)) = earlier.first() {
+            // Version 1 is as old as the item, or as the day its first value was given up.
+            payload.created_at = created
+                .or(replaced.filter(|t| *t > 0 && *t <= now))
+                .unwrap_or(now);
+            payload.updated_at = payload.created_at;
+        } else if let Some(u) = updated.filter(|u| *u >= payload.created_at && *u <= now) {
             payload.updated_at = u;
         }
-        let (item_blob, snapshot_blob) = self.seal_pair(&payload, 1)?;
+        let mut snapshots = Vec::with_capacity(earlier.len() + 1);
+        let mut version = 1u64;
+        let mut sealed = self.seal_pair(&payload, version)?;
+        snapshots.push((version, payload.updated_at, sealed.1));
+        for (i, (_, replaced)) in earlier.iter().enumerate() {
+            let next = earlier.get(i + 1).map_or(draft, |(d, _)| d);
+            // The newest state is dated like any imported item: now (or what the caller says).
+            let when = match earlier.get(i + 1) {
+                Some(_) => *replaced,
+                None => updated.or(Some(now)),
+            };
+            let parent = ParentRef {
+                version,
+                ts: payload.updated_at,
+            };
+            let changed = changed_fields(&payload.to_draft(), next);
+            payload.apply_draft(next);
+            payload.updated_at = when
+                .unwrap_or(payload.updated_at)
+                .min(now)
+                .max(payload.updated_at);
+            payload.event = ItemEvent::Edited;
+            payload.changed_fields = changed;
+            payload.parent = Some(parent);
+            version += 1;
+            sealed = self.seal_pair(&payload, version)?;
+            snapshots.push((version, payload.updated_at, sealed.1));
+        }
         Ok(Prepared {
             id,
             prev: None,
-            version: 1,
+            version,
             ts: payload.updated_at,
-            item_blob,
-            snapshot_blob,
-            summary: payload.summary(1),
+            item_blob: sealed.0,
+            snapshots,
+            summary: payload.summary(version),
         })
     }
 
@@ -678,7 +792,7 @@ impl Vault {
             version: next_version,
             ts: next.updated_at,
             item_blob,
-            snapshot_blob,
+            snapshots: vec![(next_version, next.updated_at, snapshot_blob)],
             summary: next.summary(next_version),
         };
         working.insert(id.to_string(), (next, next_version));

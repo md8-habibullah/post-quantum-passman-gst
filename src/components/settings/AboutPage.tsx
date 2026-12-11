@@ -15,7 +15,7 @@ export function AboutPage() {
         <VaultMark size={44} />
         <div className="min-w-0">
           <p className="font-semibold">{name}</p>
-          <p className="mt-0.5 text-[0.93em] text-mist">Version {typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev"}. Your vaults stay on this device unless you set up a backup.</p>
+          <p className="mt-0.5 text-mist">Version {typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev"}. Your vaults stay on this device unless you set up a backup.</p>
         </div>
       </div>
       {suite && (

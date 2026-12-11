@@ -3,7 +3,7 @@
 import { launch, sleep } from "./cdp.mjs";
 const SP = process.env.SP; const base = "http://localhost:1431/";
 let bad = 0; const check = (n, c, extra = "") => { console.log(`${c ? "PASS" : "FAIL"} ${n}${c ? "" : `   -- ${extra}`}`); if (!c) bad++; };
-const LIGHT = "rgb(231, 238, 240)", DARK = "rgb(8, 20, 26)";
+const LIGHT = "rgb(245, 247, 250)", DARK = "rgb(18, 20, 24)";
 const p = await launch({ width: 1000, height: 700, port: 9751, profile: `${SP}/chrome-e2e-theme` });
 const bg = () => p.eval(`getComputedStyle(document.body).backgroundColor`);
 const attr = () => p.eval(`document.documentElement.dataset.theme ?? 'none'`);

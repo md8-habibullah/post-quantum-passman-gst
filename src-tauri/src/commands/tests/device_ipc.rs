@@ -17,7 +17,7 @@ fn the_defaults_a_new_install_reports() {
             "theme": "system", "clipboardClear": 30,
             "openInSearch": false, "listSort": "updated-desc", "sidebarOpen": null,
             "listHeadings": false, "sidebarWidth": null, "listWidth": null,
-            "passkeyAppCheck": true, "browserBridge": false
+            "passkeyAppCheck": true, "browserBridge": false, "folderBackups": true
         })
     );
 }
@@ -122,6 +122,7 @@ fn a_closed_gate_lets_only_the_read_commands_through() {
         ("device_set_time_check", json!({"on": false})),
         ("device_set_theme", json!({"theme": "light"})),
         ("device_set_clipboard_clear", json!({"seconds": 15})),
+        ("clipboard_copy", json!({"text": "x", "secret": true})),
         ("device_set_open_in_search", json!({"on": true})),
         ("device_set_list_sort", json!({"order": "title-asc"})),
         ("device_set_sidebar_open", json!({"open": false})),
@@ -348,4 +349,45 @@ fn removing_hexis_over_ipc_needs_all_three_steps_and_the_sum_then_closes_the_app
         .map(|d| d.map(|e| e.unwrap().file_name()).collect())
         .unwrap_or_default();
     assert!(left.is_empty(), "left behind: {left:?}");
+}
+
+#[test]
+fn copying_goes_through_the_core_and_an_erase_takes_the_secret_off() {
+    use crate::clipboard::tests::Fake;
+    let h = harness();
+    let fake = Arc::new(Fake::default());
+    h._app
+        .state::<AppState>()
+        .core()
+        .set_clipboard(fake.clone());
+
+    h.ok(
+        "clipboard_copy",
+        json!({"text": "ana@example.com", "secret": false}),
+    );
+    assert_eq!(
+        (fake.holds().as_str(), fake.marked()),
+        ("ana@example.com", false)
+    );
+    h.ok("clipboard_copy", json!({"text": "hunter2", "secret": true}));
+    assert_eq!((fake.holds().as_str(), fake.marked()), ("hunter2", true));
+
+    // locking the vault leaves it: the person may be on the way to paste it
+    h.ok(
+        "profile_create",
+        json!({"displayName": "Ana", "password": PW}),
+    );
+    h.ok(
+        "gate_configure",
+        json!({"input": {
+            "enabled": true, "mode": "pin", "credential": PIN, "reversePanic": true,
+            "panicCode": null, "biometric": false, "panicButton": true, "masterPassword": PW
+        }}),
+    );
+    h.ok("vault_lock", json!({}));
+    h.ok("gate_close", json!({}));
+    assert_eq!(fake.holds(), "hunter2");
+
+    h.ok("gate_panic", json!({}));
+    assert_eq!(fake.holds(), "");
 }

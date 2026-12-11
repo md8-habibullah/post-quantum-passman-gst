@@ -11,6 +11,8 @@ library, which Google documents as able to send technical usage metrics (see "An
   password and keys exist only in memory while the vault is unlocked.
 * **Your last password generator settings** (the length and which character types) are kept inside the encrypted vault, so they
   are in your backups and follow the vault to your other devices. The generated passwords themselves are never stored.
+* **An icon you give an item** is encrypted as part of that item. It is redrawn small on your device first, which also drops
+  what a photo carries with it.
 * **Your account picture**, if you give an account one, is kept inside the encrypted vault, so it is in your backups and follows the
   vault to your other devices. It is resized on your device first, which also drops what a photo carries with it (such as where it was taken).
 * **Not encrypted, next to the vaults:** the list of account names, a copy of each account's picture (so the login screen can show it), the app lock's settings and hashes, the icon and name you chose
@@ -26,15 +28,18 @@ library, which Google documents as able to send technical usage metrics (see "An
   installer's `--uninstall` does the same clean-up for the files (without overwriting them) and then removes the program. Removing the
   program with a package manager alone (`apt remove`, `dnf remove`, `pacman -R`) leaves your data: by the rules of every distribution a
   package never touches your home folder. **What a removal cannot do:** a deleted or overwritten file can survive on an SSD or in a
-  file-system journal until the space is reused; your backups in S3 buckets are not on the device and stay until you delete them with
-  your storage provider; other accounts on the same computer keep their own data; and files you exported or copied somewhere yourself
+  file-system journal until the space is reused; your backups are not touched and stay until you delete them yourself, with
+  your storage provider or, for a backup kept in a folder (which may well be on this computer), in that folder; other accounts on the same computer keep their own data; and files you exported or copied somewhere yourself
   are yours to delete. Hexis never touches system-wide folders, such as a font cache or your desktop's recent-files list.
 * **Android.** Android's automatic backup (to your Google account, or to a new phone) is switched off for Hexis, so a vault cannot be
   restored behind your back after a reinstall. Uninstalling the app removes its private data folder.
-* **Network.** Four things can reach the internet (the third only on an Android phone where you switched passkeys on). (1) **Your S3-compatible backup targets**, only when you add one, and then only
-  that endpoint, over HTTPS (plain HTTP is accepted for the loopback address only, for testing). What leaves the device is
-  ciphertext plus the object names, sizes and timestamps the storage provider sees by nature. Sync runs on three
-  triggers only: unlock, a saved change, and leaving or backgrounding the app. There are no timers and no background services.
+* **Network.** Four things can reach the internet (the third only on an Android phone where you switched passkeys on). (1) **Your own backup targets** (S3-compatible storage or a WebDAV server), only when you add one, and then only
+  that address, over HTTPS (plain HTTP is accepted for the loopback address only, for testing). What leaves the device is
+  ciphertext plus the object names, sizes and timestamps the storage provider sees by nature. A WebDAV server also gets the user
+  name and password you typed for it with every request, which is how WebDAV signs in; use an app password where the server offers
+  one. A backup kept in a folder makes no connection of its own: if that folder is on a network share, or another program copies it
+  somewhere, that traffic is theirs. Sync runs on four triggers only: unlock, a saved change, leaving or backgrounding the app, and
+  the device coming back online. There are no timers and no background services.
   (2) **The time check**, on by default and switchable in Settings, Date and time. To keep the waits after wrong passcodes
   honest when someone changes the device date, the app sends a `HEAD` request to `google.com`, `cloudflare.com` and
   `aws.amazon.com` and reads the `Date` header of the reply: at most once every six hours after a good check, and again
@@ -56,9 +61,16 @@ library, which Google documents as able to send technical usage metrics (see "An
   to your backups), so a site is normally asked once; one that had no icon is asked again after a week. If you would rather
   nobody learns which sites you have accounts on, switch it off: then no such request is made.
 * **Links** in your items open in your default browser only when you click them, and only `http` and `https` links.
-* **Clipboard.** Copied passwords and codes are cleared after 15, 30 or 60 seconds (your choice). The timer runs inside
-  the app, so it only works while the app is open; if the app is closed first, the copied value stays on the clipboard
-  until something else replaces it. A system-level clipboard manager can keep its own history that Hexis cannot clear.
+* **Clipboard.** Copied passwords and codes are cleared after 15, 30 or 60 seconds (your choice), when Hexis closes and
+  when the device is erased. Something you copied yourself in the meantime is left alone. Each such copy also carries the
+  system's "do not keep this" mark, which clipboard history tools are asked to respect. **What this cannot do:** a program
+  that reads the clipboard while the secret is on it has it; a history tool that ignores the mark keeps its own copy; and
+  if Hexis is killed, nothing clears it (on Linux the copied value normally disappears with the program anyway). On Android
+  the timer can be late while the app is in the background.
+* **Memory.** While a vault is open, its keys are in the memory of your device. With a PIN, Lock hides the vault but keeps
+  the key in memory until the lock timer ends. On Linux the installed app asks the system to take no copy of its memory
+  after a crash. A program running with your rights or an administrator's may still be able to read the memory of the
+  running app.
 * **Passkeys.** A passkey you save lives inside the encrypted vault like a password (private key included), so it is in your
   backups and follows the vault to your other devices. Its private key never leaves Hexis's core: a website gets only the signed
   answer. Android's own passkey list shows the real app name "Hexis" even when you disguised the app. The list of apps Android

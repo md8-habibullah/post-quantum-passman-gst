@@ -10,9 +10,10 @@
 //!   answer `locked` (and `vault_unlock` answers `no_vault`).
 
 use super::backup::prefs::{FolderChange, GeneratorPrefs, PrefsView};
+use super::backup::types::normalize_folder;
 use super::backup::{
     probe_config, restore, BackupRuntime, BackupTargetInput, BackupTargetView, BackupTestResult,
-    TargetConfig,
+    TargetConfig, TargetKind,
 };
 use super::db::Store;
 use super::device::DeviceSettings;
@@ -46,6 +47,7 @@ use zeroize::Zeroizing;
 /// How long a flush on exit or backgrounding may take in total, across all targets.
 pub const EXIT_FLUSH: Duration = Duration::from_secs(8);
 
+mod clipboard_api;
 mod gate_api;
 mod pictures;
 
@@ -86,12 +88,19 @@ pub struct AppCore {
     cfg: SessionConfig,
     /// Native file dialogs. Replaceable: on Android the passkey provider may open the core before the window exists.
     picker: RwLock<Arc<dyn FilePicker>>,
+    /// Folders the system's dialog answered with since the app started (see `check_folder`).
+    picked_folders: Mutex<std::collections::HashSet<String>>,
+    /// The folder a vault was just restored from, kept as its backup when that vault is first opened: (profile, folder).
+    /// A folder is never shared in a master backup, so the restored vault would otherwise have no backup at all.
+    restored_folder: Mutex<Option<(String, String)>>,
     /// How backup targets are reached; every session this core makes shares it.
     runtime: Arc<BackupRuntime>,
     /// Shows a web link in the system browser (`open_url`).
     opener: RwLock<Arc<dyn UrlOpener>>,
     /// Asks websites for their icons (`app/pictures.rs`).
     icons: RwLock<Arc<dyn crate::icons::IconFetcher>>,
+    /// What is copied, and the secret that still has to be taken off again (`app/clipboard_api.rs`).
+    clipboard: crate::clipboard::Clipboard,
     /// Q2 disguise: the launcher, its last note, the change lock (`app_disguise.rs`).
     pub(super) disguise: super::app_disguise::DisguiseRuntime,
     /// Serializes the operations that create or delete a profile's folder (create, import,
@@ -150,9 +159,12 @@ impl AppCore {
             dir: dir.to_path_buf(),
             cfg,
             picker: RwLock::new(picker),
+            picked_folders: Default::default(),
+            restored_folder: Default::default(),
             runtime: BackupRuntime::production(),
             opener: RwLock::new(Arc::new(NoOpener)),
             icons: RwLock::new(Arc::new(crate::icons::NoIcons)),
+            clipboard: Default::default(),
             disguise: Default::default(),
             ops: Mutex::new(()),
             registry: Mutex::new(registry),
@@ -578,6 +590,7 @@ impl AppCore {
         if self.reg().key_taken(&name_key(&name), None) {
             return Err(StorageError::ProfileNameTaken);
         }
+        self.check_folder(&input)?;
         let cfg = TargetConfig::from_input(&input, true)?;
         drop(input);
 
@@ -586,6 +599,10 @@ impl AppCore {
         let folder = self.dir.join(&dir_rel);
         match self.restore_into_folder(&cfg, &folder, &id, &name, &dir_rel) {
             Ok(info) => {
+                if cfg.kind == TargetKind::Folder {
+                    *relock(&self.restored_folder) =
+                        cfg.endpoint.clone().map(|path| (id.clone(), path));
+                }
                 self.activate(id, Arc::new(self.new_session(folder.join(VAULT_FILE))));
                 Ok(info)
             }
@@ -594,6 +611,44 @@ impl AppCore {
                 Err(e)
             }
         }
+    }
+
+    /// After the first unlock of a vault restored from a folder: that folder is its backup from now on. The vault is
+    /// open whether or not this works; without it the person adds the folder under Backup.
+    fn keep_restored_folder(&self, profile: &str, session: &Session) {
+        let path = {
+            let mut pending = relock(&self.restored_folder);
+            match pending.take() {
+                Some((id, path)) if id == profile => path,
+                other => {
+                    *pending = other;
+                    return;
+                }
+            }
+        };
+        let Ok(have) = session.backup_list() else {
+            return;
+        };
+        let taken = have.iter().any(|t| t.name == "Backup folder");
+        let _ = session.backup_add(BackupTargetInput {
+            kind: TargetKind::Folder,
+            name: if taken {
+                "Backup folder 2"
+            } else {
+                "Backup folder"
+            }
+            .into(),
+            endpoint: Some(path),
+            region: String::new(),
+            bucket: String::new(),
+            prefix: String::new(),
+            access_key_id: String::new(),
+            secret_access_key: Default::default(),
+            path_style: false,
+            enabled: true,
+            master: !have.iter().any(|t| t.master),
+            share_in_master: false,
+        });
     }
 
     fn restore_into_folder(
@@ -632,6 +687,7 @@ impl AppCore {
     /// unlocked vault (and no selected account). A target that cannot be reached is an answer
     /// (`ok: false` with a message), not an error; only invalid settings are errors.
     pub fn backup_test(&self, input: &BackupTargetInput) -> Result<BackupTestResult> {
+        self.check_folder(input)?;
         let cfg = TargetConfig::from_input(input, true)?;
         let report = probe_config(&self.runtime, &cfg);
         Ok(BackupTestResult {
@@ -645,11 +701,53 @@ impl AppCore {
         self.session()?.backup_list()
     }
 
+    /// Ask the system for a folder to keep a backup in. `None` when the person cancels.
+    pub fn backup_pick_folder(&self) -> Result<Option<String>> {
+        let Some(chosen) = self.picker().pick_folder()? else {
+            return Ok(None);
+        };
+        let path = chosen
+            .to_str()
+            .ok_or_else(|| StorageError::invalid("That folder's name cannot be used."))?;
+        let path = normalize_folder(Some(path))?;
+        if files::is_inside(&self.dir, Path::new(&path)) {
+            return Err(StorageError::invalid(
+                "Choose a folder outside the app's own data.",
+            ));
+        }
+        relock(&self.picked_folders).insert(path.clone());
+        Ok(Some(path))
+    }
+
+    /// The page never names a path of its own: a folder is one the system's dialog answered with since the app
+    /// started, or one a backup of the open account already has.
+    fn check_folder(&self, input: &BackupTargetInput) -> Result<()> {
+        if input.kind != TargetKind::Folder {
+            return Ok(());
+        }
+        let path = normalize_folder(input.endpoint.as_deref())?;
+        if relock(&self.picked_folders).contains(&path) {
+            return Ok(());
+        }
+        let saved = self.session().and_then(|s| s.backup_list());
+        if saved.is_ok_and(|all| {
+            all.iter()
+                .any(|t| t.kind == TargetKind::Folder && t.endpoint.as_deref() == Some(&path))
+        }) {
+            return Ok(());
+        }
+        Err(StorageError::invalid(
+            "Choose the folder with the Choose folder button.",
+        ))
+    }
+
     pub fn backup_add(&self, input: BackupTargetInput) -> Result<BackupTargetView> {
+        self.check_folder(&input)?;
         self.session()?.backup_add(input)
     }
 
     pub fn backup_update(&self, id: &str, input: BackupTargetInput) -> Result<BackupTargetView> {
+        self.check_folder(&input)?;
         self.session()?.backup_update(id, input)
     }
 
@@ -663,6 +761,10 @@ impl AppCore {
 
     pub fn backup_run(&self, id: Option<&str>) -> Result<Vec<BackupTargetView>> {
         self.session()?.backup_run(id)
+    }
+
+    pub fn backup_accept_current(&self) -> Result<Vec<BackupTargetView>> {
+        self.session()?.backup_accept_current()
     }
 
     pub fn backup_reveal_secret(&self, id: &str, password: String) -> Result<String> {
@@ -724,6 +826,7 @@ impl AppCore {
                 sync_revision: 0,
                 reconciling: false,
                 remote_damaged: 0,
+                remote_old: None,
                 resumable: false,
                 limited: false,
             }),
@@ -742,6 +845,7 @@ impl AppCore {
         let (id, session) = self.active_session().ok_or(StorageError::NoVault)?;
         session.unlock(password)?;
         let _ = self.reg().touch(&id);
+        self.keep_restored_folder(&id, &session);
         Ok(())
     }
 

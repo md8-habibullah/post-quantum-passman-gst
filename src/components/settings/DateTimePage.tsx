@@ -103,7 +103,7 @@ export function DateTimePage() {
         )}
       </Group>
 
-      <p className="text-[0.86em] leading-5 text-fog">
+      <p className="text-small leading-5 text-fog">
         Each check sends one plain request to each website and reads the time from its reply. No account, vault or device detail goes with it. The websites see your internet address, as with any page you open. With the check off, a lock wait still cannot be shortened while the app is open, but after a restart it is judged by this device&apos;s clock.
       </p>
     </>

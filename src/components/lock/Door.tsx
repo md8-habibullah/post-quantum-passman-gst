@@ -5,7 +5,7 @@ import { VaultMark } from "./VaultMark";
 const FACTS: { title: string; text: string }[] = [
   { title: "Post-quantum encryption", text: "ML-KEM-1024 and X25519 wrap your key together, so a future quantum computer alone cannot open it." },
   { title: "No account, no cloud", text: "Your vault is a file on this device. It leaves only when you add a backup you own." },
-  { title: "Backups to your own storage", text: "Send encrypted copies to as many S3 buckets as you like. We never see them." },
+  { title: "Backups to your own storage", text: "Send encrypted copies to S3, Nextcloud or a folder, as many as you like. We never see them." },
 ];
 
 /**
@@ -20,13 +20,13 @@ export function Door({ children, wide = false, aside = true }: { children: React
         {aside && (
           <aside className="hidden min-[62rem]:block" aria-hidden="true">
             <VaultMark size={52} />
-            <p className="mt-7 font-display text-[2.6rem] leading-[1.08] font-medium tracking-[-0.015em]">{name}</p>
-            <p className="mt-3 max-w-[26rem] text-[1.13em] leading-7 text-mist">Passwords, codes and cards, encrypted and kept on your device.</p>
+            <p className="mt-7 font-display text-code leading-[1.08] font-medium tracking-[-0.015em]">{name}</p>
+            <p className="mt-3 max-w-[26rem] text-heading leading-7 text-mist">Passwords, codes and cards, encrypted and kept on your device.</p>
             <dl className="mt-10 max-w-[26rem] divide-y divide-hairline border-y border-hairline">
               {FACTS.map((f) => (
                 <div key={f.title} className="py-4">
                   <dt className="font-semibold">{f.title}</dt>
-                  <dd className="mt-1 text-[0.93em] leading-6 text-mist">{f.text}</dd>
+                  <dd className="mt-1 leading-6 text-mist">{f.text}</dd>
                 </div>
               ))}
             </dl>

@@ -85,12 +85,61 @@ export async function copyQuick(item: Target, q: QuickCopy): Promise<void> {
       value = (await be().getItem(item.id)).fields.find((f) => f.key === q.key)?.value ?? undefined;
     }
     if (!value) return void pushToast({ kind: "info", text: `“${item.title}” has no ${q.label} saved.` });
-    await copyText(value, q.secret ? clear : undefined);
+    await copyText(value, q.secret);
     // A short notice, not a timer: the clipboard is cleared in the background whether or not the notice is still showing.
-    pushToast({ kind: "success", text: q.secret ? `The ${q.label} was copied. It leaves the clipboard in ${clear} seconds.` : `The ${q.label} was copied.` });
+    pushToast({ kind: "success", text: q.secret ? `The ${q.label} for “${item.title}” was copied. It leaves the clipboard in ${clear} seconds.` : `The ${q.label} for “${item.title}” was copied.` });
   } catch (e) {
     pushToast({ kind: "error", text: reason(e, "Copying was blocked on this device.") });
   }
+}
+
+export async function copyCode(item: Target): Promise<void> {
+  if (!app.get().items.find((i) => i.id === item.id)?.hasTotp) return void pushToast({ kind: "info", text: `“${item.title}” has no one-time code.` });
+  try {
+    const now = await withItemPassword({ reason: `Copy the one-time code for “${item.title}”.`, confirmLabel: "Copy", run: (pw) => be().totpNow(item.id, pw) });
+    if (!now) return;
+    await copyText(now.code, true);
+    pushToast({ kind: "success", text: `Code for ${item.title} copied.` });
+  } catch {
+    pushToast({ kind: "error", text: "Could not copy the code." });
+  }
+}
+
+export interface ItemAction {
+  /** What it does, for a button or a hint: "Copy password". */
+  label: string;
+  /** It puts something on the clipboard. */
+  copies: boolean;
+  run: () => unknown;
+}
+
+const copying = (item: Target, type: ItemType, key: string): ItemAction => {
+  const q = QUICK_COPY[type]!.find((c) => c.key === key)!;
+  return { label: `Copy ${q.label}`, copies: true, run: () => copyQuick(item, q) };
+};
+
+/** What Enter (and the copy button on a phone) does to an item: copy what it is mostly kept for, or show it. */
+export function mainAction(item: ItemSummary): ItemAction {
+  switch (item.type) {
+    case "login": return copying(item, "login", "password");
+    case "card": return copying(item, "card", "number");
+    case "sshKey": return copying(item, "sshKey", "privateKey");
+    case "identity": return copying(item, "identity", "email");
+    case "totp": return { label: "Copy code", copies: true, run: () => copyCode(item) };
+    default: return { label: "Open item", copies: false, run: () => viewItem(item) };
+  }
+}
+
+/** Shift+Enter: the other half of a sign-in. */
+export function userAction(item: ItemSummary): ItemAction | null {
+  if (item.type === "login") return copying(item, "login", "username");
+  if (item.type === "sshKey") return copying(item, "sshKey", "publicKey");
+  return null;
+}
+
+/** Ctrl+Enter: the website. (An item with no address says so when asked.) */
+export function websiteAction(item: ItemSummary): ItemAction | null {
+  return item.type === "login" ? { label: "Open website", copies: false, run: () => launch(item) } : null;
 }
 
 /** Shows the item in the detail pane, switching to the list that contains it when needed. */

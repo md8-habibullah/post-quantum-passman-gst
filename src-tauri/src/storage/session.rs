@@ -350,19 +350,19 @@ impl Session {
     // ------------------------------------------------------------------ vault lifecycle
 
     pub fn status(&self) -> Result<VaultStatus> {
-        let (unlocked, damaged, revision, reconciling, remote_damaged, parked, limited) =
+        let (unlocked, damaged, revision, reconciling, remote, parked, limited) =
             match &*self.guard() {
-                State::Unlocked(u) if u.parked => (false, 0, 0, false, 0, true, false),
+                State::Unlocked(u) if u.parked => (false, 0, 0, false, (0, None), true, false),
                 State::Unlocked(u) => (
                     true,
                     u.vault.damaged_items(),
                     u.vault.sync_revision(),
                     u.vault.backup_reconciling(),
-                    u.vault.remote_damaged(),
+                    (u.vault.remote_damaged(), u.vault.remote_old()),
                     false,
                     u.limited,
                 ),
-                State::Locked => (false, 0, 0, false, 0, false, false),
+                State::Locked => (false, 0, 0, false, (0, None), false, false),
             };
         let exists = unlocked || parked || self.vault_file_has_bundle()?;
         Ok(VaultStatus {
@@ -372,7 +372,8 @@ impl Session {
             damaged_items: damaged,
             sync_revision: revision,
             reconciling,
-            remote_damaged,
+            remote_damaged: remote.0,
+            remote_old: remote.1,
             resumable: parked,
             limited,
         })
@@ -927,6 +928,17 @@ impl Session {
         })?;
         if let Some(r) = replicator {
             r.run_now(id);
+        }
+        self.with_unlocked(|u| u.vault.backup_views())
+    }
+
+    /// "That is expected": take the backup this device reads from as it is now, then sync.
+    pub fn backup_accept_current(&self) -> Result<Vec<BackupTargetView>> {
+        self.require_full()?;
+        let replicator = self.with_unlocked(|u| Ok(u.vault.backup_replicator()))?;
+        if let Some(r) = replicator {
+            r.forget_old_data();
+            r.run_now(None);
         }
         self.with_unlocked(|u| u.vault.backup_views())
     }

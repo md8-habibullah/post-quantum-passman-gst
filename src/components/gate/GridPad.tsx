@@ -102,17 +102,17 @@ export function GridPad({ disabled, onDigit, onBackspace, onPattern, onSubmit }:
             <button
               key={d} type="button" data-node={d} aria-disabled={disabled || undefined} aria-label={`Number ${d}`}
               onKeyDown={(e) => { if (!disabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onDigit(d); } }}
-              className={`grid size-[4.25rem] place-items-center rounded-full border text-[1.45em] font-medium transition-colors duration-75 pointer-coarse:size-[4.5rem] ${on ? "border-brass-ink bg-raised text-brass-ink-hi" : "border-hairline-strong bg-raised hover:bg-hover"}`}
+              className={`grid size-[4.25rem] place-items-center rounded-full border text-title font-medium transition-colors duration-75 pointer-coarse:size-[4.5rem] ${on ? "border-accent-ink bg-raised text-accent-ink-hi" : "border-hairline-strong bg-raised hover:bg-hover"}`}
             >{d}</button>
           );
         })}
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden>
-          <polyline ref={line} points="" fill="none" stroke="var(--color-brass-ink)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+          <polyline ref={line} points="" fill="none" stroke="var(--color-accent-ink)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
       <div className="grid w-full max-w-[16.5rem] grid-cols-3 gap-x-7">
         <button type="button" className={small} onClick={() => !disabled && onBackspace()} aria-label="Delete the last digit"><Delete className="mx-auto size-5" aria-hidden /></button>
-        <button type="button" className={`${small} text-frost text-[1.25em]`} onClick={() => !disabled && onDigit("0")} aria-label="Number 0">0</button>
+        <button type="button" className={`${small} text-frost text-heading`} onClick={() => !disabled && onDigit("0")} aria-label="Number 0">0</button>
         <button type="button" className={small} onClick={() => !disabled && onSubmit()} aria-label="Submit"><CornerDownLeft className="mx-auto size-5" aria-hidden /></button>
       </div>
     </div>

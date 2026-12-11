@@ -136,14 +136,14 @@ export function Sheet({ open, onClose, title, children, footer, variant = "form"
                 <span className="h-1 w-10 rounded-full bg-mist/40" />
               </div>
             )}
-            <header className={`flex shrink-0 items-center gap-3 px-5 ${place === "bottom" ? "pt-1 pb-3" : "pt-4 pb-3"}`}>
+            <header className={`flex shrink-0 items-center gap-3 px-5 ${place ==="bottom" ? "pt-1 pb-3" : "pt-4 pb-3"}`}>
               {titleIcon}
-              <h2 id={titleId} className="min-w-0 flex-1 truncate text-[1.13em] font-semibold tracking-[-0.005em]">
+              <h2 id={titleId} className="min-w-0 flex-1 truncate text-heading font-semibold tracking-[-0.005em]">
                 {title}
               </h2>
               {place !== "bottom" && dismissible && (
                 <IconButton label="Close" onClick={onClose}>
-                  <X className="size-[18px]" />
+                  <X className="size-5" />
                 </IconButton>
               )}
             </header>

@@ -60,15 +60,15 @@ export function ExportView() {
 
       <section className="surface flex flex-col gap-4 rounded-lg p-5">
         <div className="flex items-start gap-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-pane shadow-e1"><FileLock2 className="size-5 text-brass-ink" aria-hidden /></span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-pane shadow-e1"><FileLock2 className="size-5 text-accent-ink" aria-hidden /></span>
           <div className="min-w-0">
             <h3 className="font-semibold">Encrypted vault file</h3>
-            <p className="mt-1 text-[0.93em] text-mist">A complete copy of this vault, every item and every earlier version, still sealed with your master password. Without that password the file is unreadable.</p>
+            <p className="mt-1 text-mist">A complete copy of this vault, every item and every earlier version, still sealed with your master password. Without that password the file is unreadable.</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="key" busy={busy} onClick={() => void exportFile()}>Export vault file</Button>
-          {saved && <p className="min-w-0 text-[0.93em] text-verdigris" role="status">Saved to <span className="font-mono break-all">{saved}</span></p>}
+          {saved && <p className="min-w-0 text-verdigris" role="status">Saved to <span className="font-mono break-all">{saved}</span></p>}
         </div>
       </section>
 
@@ -77,14 +77,14 @@ export function ExportView() {
           <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-pane shadow-e1"><ShieldAlert className="size-5 text-ember" aria-hidden /></span>
           <div className="min-w-0">
             <h3 className="font-semibold">Readable copy for another app</h3>
-            <p className="mt-1 text-[0.93em] text-mist">A plain file with every password, username and code written out, in a format other managers can import. Passkeys go in the Bitwarden JSON file only; a CSV has no place for them. <span className="text-frost">Nothing in it is encrypted, passkeys included.</span> Keep it off shared folders and cloud sync, and delete it (and empty the trash) as soon as you have imported it.</p>
+            <p className="mt-1 text-mist">A plain file with every password, username and code written out, in a format other managers can import. Passkeys go in the Bitwarden JSON file only; a CSV has no place for them. <span className="text-frost">Nothing in it is encrypted, passkeys included.</span> Keep it off shared folders and cloud sync, and delete it (and empty the trash) as soon as you have imported it.</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Segmented<PlainExportFormat> label="File format" value={plainFormat} onChange={(f) => { setPlainFormat(f); setPlainSaved(null); }} options={[{ value: "bitwarden-json", label: "Bitwarden JSON" }, { value: "csv", label: "CSV" }]} />
           <Button variant="danger" busy={plainBusy} onClick={() => void exportPlain()}>Export readable file</Button>
         </div>
-        {plainSaved && <p className="min-w-0 text-[0.93em] text-ember" role="status">Saved to <span className="font-mono break-all">{plainSaved}</span>. Delete it when you are done.</p>}
+        {plainSaved && <p className="min-w-0 text-ember" role="status">Saved to <span className="font-mono break-all">{plainSaved}</span>. Delete it when you are done.</p>}
       </section>
     </PageBody>
   );

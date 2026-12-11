@@ -7,7 +7,7 @@ import { IconButton } from "../ui/Button";
 export function ScanButton({ className = "" }: { className?: string }) {
   return (
     <IconButton label="Scan a code or passkey" title="Scan a code or passkey" className={className} onClick={() => openScanner(canScanWithCamera() ? "camera" : "choose")}>
-      <Camera className="size-[18px]" />
+      <Camera className="size-5" />
     </IconButton>
   );
 }

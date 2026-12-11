@@ -1,6 +1,6 @@
 // Backup UI against the REAL core and the SigV4-verifying S3 mock: add/test, replication, failure and recovery, restore into a fresh account.
 import { spawn } from "node:child_process";
-import { Core, SP, check, finish, freshDir, walkFiles, scanFor, launch, sleep, text, has, waitText, waitGone, btn, nav, createAccount, firstStart, waitDemoShell, unlockUi, addLogin, runSteps } from "./lib.mjs";
+import { Core, SP, check, finish, freshDir, walkFiles, scanFor, launch, sleep, text, has, waitText, waitGone, btn, nav, createAccount, firstStart, waitDemoShell, unlockUi, addLogin, runSteps, rowMenu } from "./lib.mjs";
 const BIN = process.env.E2E_BIN; const only = process.argv[2];
 const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const S3_PORT = 9333, S3_DATA = freshDir("b-s3"), DATA = freshDir("b-data"), DATA2 = freshDir("b-data2");
@@ -73,8 +73,9 @@ step("a failing bucket shows an honest state, then recovers on the next trigger"
   check("the failing target says so and counts the waiting change", /Not reaching|Catching up/.test(t) && /waiting/.test(t), t);
   const sentence = t.split("\n").find((l) => /refused|HTTP/.test(l)) ?? "";
   check("the error sentence itself names no bucket, key or secret", sentence !== "" && !/hexis-test|mocksecret|AKIAMOCK|127\.0\.0\.1/.test(sentence), sentence);
+  check("a failing target offers Try again on its row", !/Not reaching/.test(t) || /Try again/.test(t), t);
   await mock("/__mock/fail", { status: null });
-  await btn(p, "Back up now");
+  await rowMenu(p, "Home bucket", "Back up now");
   await p.waitFor(`(document.querySelector('ul[aria-label="Backup targets"]')?.innerText??'').includes('Up to date')`, { timeout: 20000 });
   check("after the fault is gone, Back up now (a manual trigger) brings it back to 'Up to date'", true);
   check("the new item reached the bucket", bucketKeys().filter((k) => /vault\/items\/.+\.enc$/.test(k)).length === 3);

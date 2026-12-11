@@ -4,6 +4,7 @@ const SP = process.env.SP; const base = "http://localhost:1431/";
 mkdirSync(`${SP}/e2e-files`, { recursive: true });
 let bad = 0; const check = (n, c) => { console.log(`${c ? "PASS" : "FAIL"} ${n}`); if (!c) bad++; };
 const p = await launch({ width: 1200, height: 860, port: 9633, profile: `${SP}/chrome-e2e-files` });
+const rowMenu = async (name, entry) => { await p.click(`button[aria-label="More actions for ${name}"]`); await p.click("[role=menuitem]", entry); };
 try {
   await p.goto(base + "?vault=unlocked&filter=files"); await p.waitFor(`document.body.innerText.includes('recovery-notes.txt')`);
   await sleep(500); await p.shot(`${SP}/shots2/f-list.png`);
@@ -32,9 +33,9 @@ try {
   check("a file over 50 MB is refused with its name", true);
 
   // rename + delete (re-prompt)
-  await p.click("button", "Rename new-note.txt"); await p.typeLabel("File name", "renamed-note.txt"); await p.click("[role=dialog] button[type=submit]");
+  await rowMenu("new-note.txt", "Rename"); await p.typeLabel("File name", "renamed-note.txt"); await p.click("[role=dialog] button[type=submit]");
   await p.waitFor(`document.body.innerText.includes('renamed-note.txt')`); check("rename works", true);
-  await p.click("button", "Delete renamed-note.txt"); await p.waitFor(`document.body.innerText.includes('Confirm it is you')`);
+  await rowMenu("renamed-note.txt", "Delete"); await p.waitFor(`document.body.innerText.includes('Confirm it is you')`);
   await p.typeLabel("Master password", "preview-vault-1"); await p.press("Enter");
   await p.waitFor(`!document.body.innerText.includes('renamed-note.txt')`); check("delete asks for the master password and removes the file", true);
 

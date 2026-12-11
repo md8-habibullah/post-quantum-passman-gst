@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
-import { ArrowLeft, Cloud, Eye, EyeOff, SkipForward } from "lucide-react";
-import { BackendError, type BackupTargetInput } from "../../backend";
-import { be, createProfile, pushToast } from "../../state/app";
-import { TargetForm } from "../backup/TargetForm";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { BackendError } from "../../backend";
+import { checkDisplayName } from "../../lib/profileName";
+import { app, createProfile } from "../../state/app";
 import { Button, IconButton } from "../ui/Button";
 import { Field, TextInput } from "../ui/Inputs";
 import { NameField, useNameCheck } from "./NameField";
@@ -11,22 +11,23 @@ import { useBrandName } from "../../state/brand";
 
 const MIN_LENGTH = 8;
 
-/** Step 1 of creating an account: name and master password. The vault is created and unlocked on submit. */
-export function CreateFlow({ onBack, onCreated, onFinish }: { onBack: () => void; onCreated: () => void; onFinish: () => void }) {
-  const [step, setStep] = useState<"details" | "backup" | "backupForm">("details");
-
-  return step === "details" ? (
-    <Details onBack={onBack} onCreated={() => { onCreated(); setStep("backup"); }} />
-  ) : step === "backup" ? (
-    <BackupChoice onSkip={onFinish} onSetup={() => setStep("backupForm")} />
-  ) : (
-    <BackupSetup onBack={() => setStep("backup")} onDone={onFinish} />
-  );
+/** "My vault", or "My vault 2" and so on when that is taken. */
+function freeName(profiles: { id: string; displayName: string }[]): string {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? "My vault" : `My vault ${n}`;
+    if (checkDisplayName(name, profiles).ok) return name;
+  }
 }
 
-function Details({ onBack, onCreated }: { onBack: () => void; onCreated: () => void }) {
+/**
+ * Creating an account is one screen: the master password twice, and a name that is already filled in. The vault opens
+ * straight away; backing it up is a reminder inside it, not a question on the way in.
+ */
+export function CreateFlow({ onBack, onFinish }: { onBack: () => void; onFinish: () => void }) {
   const brandName = useBrandName();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => freeName(app.get().profiles));
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [understood, setUnderstood] = useState(false);
@@ -45,7 +46,7 @@ function Details({ onBack, onCreated }: { onBack: () => void; onCreated: () => v
     try {
       await createProfile(check.name, password);
       setPassword(""); setConfirm("");
-      onCreated();
+      onFinish();
     } catch (err) {
       setBusy(false);
       setError(err instanceof BackendError || err instanceof Error ? err.message : "Could not create the vault.");
@@ -54,17 +55,16 @@ function Details({ onBack, onCreated }: { onBack: () => void; onCreated: () => v
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <button type="button" onClick={onBack} disabled={busy} className="pressable -mt-1 mb-1 inline-flex min-h-9 items-center gap-1.5 self-start rounded-sm text-[0.93em] text-mist hover:text-frost">
+      <button type="button" onClick={onBack} disabled={busy} className="pressable -mt-1 mb-1 inline-flex min-h-9 items-center gap-1.5 self-start rounded-sm text-mist hover:text-frost">
         <ArrowLeft className="size-4" aria-hidden /> Back
       </button>
-      {error && <p role="alert" className="rounded-lg border border-ember/40 bg-danger/10 px-4 py-3 text-[0.95em]">{error}</p>}
-      <NameField value={name} onChange={setName} disabled={busy} autoFocus />
+      {error && <p role="alert" className="rounded-lg border border-ember/40 bg-danger/10 px-4 py-3">{error}</p>}
       <Field label="Master password" hint={`At least ${MIN_LENGTH} characters. Longer is better.`}>
         {({ id, describedBy }) => (
           <div className="relative">
-            <TextInput id={id} type={reveal ? "text" : "password"} autoComplete="new-password" value={password} disabled={busy} aria-describedby={describedBy} onChange={(e) => setPassword(e.target.value)} className="pr-11" mono={reveal} />
+            <TextInput ref={first} id={id} type={reveal ? "text" : "password"} autoComplete="new-password" value={password} disabled={busy} aria-describedby={describedBy} onChange={(e) => setPassword(e.target.value)} className="pr-11" mono={reveal} />
             <IconButton label={reveal ? "Hide password" : "Show password"} size="sm" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setReveal((r) => !r)}>
-              {reveal ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
+              {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </IconButton>
           </div>
         )}
@@ -73,47 +73,15 @@ function Details({ onBack, onCreated }: { onBack: () => void; onCreated: () => v
       <Field label="Confirm master password" error={mismatch ? "The passwords do not match yet." : null}>
         {({ id, describedBy, invalid }) => <TextInput id={id} type={reveal ? "text" : "password"} autoComplete="new-password" value={confirm} disabled={busy} invalid={invalid} aria-describedby={describedBy} onChange={(e) => setConfirm(e.target.value)} mono={reveal} />}
       </Field>
-      <label className="flex cursor-pointer items-start gap-3 rounded-sm py-1 text-[0.93em] text-mist pointer-coarse:py-2">
-        <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="mt-0.5 size-4.5 shrink-0 accent-[var(--color-brass-ink)] pointer-coarse:size-5.5" />
+      <NameField value={name} onChange={setName} disabled={busy} />
+      <label className="flex cursor-pointer items-start gap-3 rounded-sm py-1 text-mist pointer-coarse:py-2">
+        <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="mt-0.5 size-4.5 shrink-0 accent-[var(--color-accent-ink)] pointer-coarse:size-5.5" />
         I understand that {brandName} cannot recover a forgotten master password.
       </label>
       <Button type="submit" variant="key" block busy={busy} disabled={!ready} className="mt-1 min-h-11">
         {busy ? "Creating your vault" : "Create vault"}
       </Button>
-      {busy && <p className="-mt-1 text-center text-[0.86em] text-fog">Deriving your key with Argon2id. This takes a moment on purpose.</p>}
+      {busy && <p className="-mt-1 text-center text-small text-fog">Deriving your key with Argon2id. This takes a moment on purpose.</p>}
     </form>
-  );
-}
-
-function BackupChoice({ onSkip, onSetup }: { onSkip: () => void; onSetup: () => void }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-display text-[1.45rem] leading-tight font-semibold">Back up this vault?</h2>
-        <p className="mt-2 text-mist">A backup copies your encrypted vault to a bucket you own, so losing this device does not lose your passwords. It works with Amazon S3, Cloudflare R2, Backblaze B2, MinIO and other S3-compatible services.</p>
-      </div>
-      <Button variant="key" block className="min-h-11" icon={<Cloud className="size-4" />} onClick={onSetup}>Set up a backup</Button>
-      <Button block className="min-h-11" icon={<SkipForward className="size-4" />} onClick={onSkip}>Skip for now</Button>
-      <p className="text-center text-[0.86em] text-fog">You can add backups any time from Backup in the sidebar.</p>
-    </div>
-  );
-}
-
-function BackupSetup({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  async function save(input: BackupTargetInput) {
-    const t = await be().addBackup({ ...input, master: true });
-    pushToast({ kind: "success", text: `“${t.name}” is now your master backup.` });
-    void be().runBackup(t.id).catch(() => undefined);
-    onDone();
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-display text-[1.45rem] leading-tight font-semibold">Add your first backup</h2>
-        <p className="mt-2 text-[0.93em] text-mist">This becomes your master backup. The keys are stored sealed inside your vault, so you never have to enter them again on this device.</p>
-      </div>
-      <TargetForm mode="add" submitLabel="Save and back up" defaultMaster onSubmit={save} onCancel={onBack} cancelLabel="Back" />
-      <Button variant="ghost" onClick={onDone}>Skip for now</Button>
-    </div>
   );
 }

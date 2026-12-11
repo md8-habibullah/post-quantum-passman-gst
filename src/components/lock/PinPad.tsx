@@ -53,15 +53,15 @@ export function PinPad({
     return () => window.removeEventListener("keydown", onKey);
   }, [press, back]);
 
-  const key = "pressable grid size-[4.25rem] place-items-center rounded-full bg-raised text-[1.5em] font-medium shadow-e2 border border-hairline hover:bg-hover disabled:opacity-40";
+  const key = "pressable grid size-[4.25rem] place-items-center rounded-full bg-raised text-title font-medium shadow-e2 border border-hairline hover:bg-hover disabled:opacity-40";
   return (
     <div className="flex flex-col items-center gap-6">
       <div key={shake} className={`flex gap-3.5 ${shake > 0 ? "animate-shake" : ""}`} role="img" aria-label={`${pin.length} of ${LENGTH} digits entered`}>
         {Array.from({ length: LENGTH }, (_, i) => (
-          <span key={i} className={`size-3 rounded-full border transition-colors duration-100 ${i < pin.length ? "scale-110 border-brass-ink bg-brass-ink" : "border-mist/50"}`} />
+          <span key={i} className={`size-3 rounded-full border transition-colors duration-100 ${i < pin.length ? "scale-110 border-accent-ink bg-accent-ink" : "border-mist/50"}`} />
         ))}
       </div>
-      <p role="alert" className="h-5 text-[0.9em] text-ember">{error}</p>
+      <p role="alert" className="h-5 text-small text-ember">{error}</p>
       <div className="grid grid-cols-3 gap-x-5 gap-y-4">
         {KEYS.map((k) => (
           <button key={k} type="button" className={key} disabled={busy || disabled} onClick={() => press(k)} aria-label={k}>
@@ -69,7 +69,7 @@ export function PinPad({
           </button>
         ))}
         {onBiometric ? (
-          <button type="button" className="pressable grid size-[4.25rem] place-items-center rounded-full text-brass-ink hover:bg-raised" onClick={onBiometric} aria-label="Use biometrics" disabled={busy || disabled}>
+          <button type="button" className="pressable grid size-[4.25rem] place-items-center rounded-full text-accent-ink hover:bg-raised" onClick={onBiometric} aria-label="Use biometrics" disabled={busy || disabled}>
             <Fingerprint className="size-7" />
           </button>
         ) : (

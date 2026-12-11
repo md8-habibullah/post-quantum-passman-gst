@@ -19,6 +19,8 @@ import { FilterChips } from "../shell/FilterChips";
 import { FolderTree } from "../shell/FolderTree";
 import { useSidebarOpen } from "../shell/useSidebar";
 import { FILTER_TYPE, TITLE } from "../shell/nav";
+import { mainAction, userAction, websiteAction } from "./actions";
+import { BackupReminder } from "./BackupReminder";
 import { ItemRow } from "./ItemRow";
 import { ListTools, OldVersionsTick, SortButton } from "./ListTools";
 
@@ -26,7 +28,7 @@ function EmptyState({ query, filter, empty, filtered }: { query: string; filter:
   if (query || filtered) {
     return (
       <div className="px-8 pt-16 text-center">
-        <p className="font-display text-xl">{query ? `Nothing matches “${query}”` : "Nothing matches these filters"}</p>
+        <p className="font-display text-heading">{query ? `Nothing matches “${query}”` : "Nothing matches these filters"}</p>
         <p className="mt-2 text-mist">
           {query
             ? "Search looks at titles, websites, usernames, notes, field names, tags and folders. Passwords and card numbers are never searched."
@@ -40,7 +42,7 @@ function EmptyState({ query, filter, empty, filtered }: { query: string; filter:
     return (
       <div className="px-8 pt-16 text-center">
         <Archive className="mx-auto size-8 text-fog" aria-hidden strokeWidth={1.4} />
-        <p className="mt-3 font-display text-xl">Nothing archived</p>
+        <p className="mt-3 font-display text-heading">Nothing archived</p>
         <p className="mt-2 text-mist">Archive items you rarely need. They stay encrypted, keep their history, and disappear from your lists and codes.</p>
       </div>
     );
@@ -49,7 +51,7 @@ function EmptyState({ query, filter, empty, filtered }: { query: string; filter:
     return (
       <div className="px-8 pt-16 text-center">
         <Star className="mx-auto size-8 text-fog" aria-hidden strokeWidth={1.4} />
-        <p className="mt-3 font-display text-xl">No favorites yet</p>
+        <p className="mt-3 font-display text-heading">No favorites yet</p>
         <p className="mt-2 text-mist">Turn on Favorite when you edit an item to keep it here.</p>
       </div>
     );
@@ -57,7 +59,7 @@ function EmptyState({ query, filter, empty, filtered }: { query: string; filter:
   const type = FILTER_TYPE[filter] ?? null;
   return (
     <div className="px-8 pt-16 text-center">
-      <p className="font-display text-xl">{empty ? "Your vault is empty" : type ? `No ${TITLE[filter].toLowerCase()} yet` : "Nothing here yet"}</p>
+      <p className="font-display text-heading">{empty ? "Your vault is empty" : type ? `No ${TITLE[filter].toLowerCase()} yet` : "Nothing here yet"}</p>
       <p className="mt-2 text-mist">
         {type ? `Add your first ${TYPE_NOUN[type]}. Everything is encrypted on this device.` : "Add a login, card, identity, SSH key, note or one-time code. Everything is encrypted on this device."}
       </p>
@@ -75,13 +77,13 @@ function Breadcrumb({ folder }: { folder: string }) {
   return (
     <div className="flex items-center gap-1">
       <nav aria-label="Folder path" className="no-scrollbar -ml-2 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-        <button type="button" onClick={() => openFolder(null)} className="pressable min-h-9 shrink-0 rounded-sm px-2 text-[0.93em] text-mist hover:bg-raised hover:text-frost pointer-coarse:min-h-11">All items</button>
+        <button type="button" onClick={() => openFolder(null)} className="pressable min-h-9 shrink-0 rounded-sm px-2 text-mist hover:bg-raised hover:text-frost pointer-coarse:min-h-11">All items</button>
         {steps.map((t, i) => {
           const last = i === steps.length - 1;
           return (
             <Fragment key={t.path}>
-              <ChevronRight className="size-3.5 shrink-0 text-fog" aria-hidden />
-              <button type="button" aria-current={last ? "page" : undefined} onClick={() => openFolder(t.path)} className={`pressable min-h-9 shrink-0 rounded-sm px-2 text-[0.93em] pointer-coarse:min-h-11 ${last ? "font-semibold text-frost" : "text-mist hover:bg-raised hover:text-frost"}`}>{t.name}</button>
+              <ChevronRight className="size-4 shrink-0 text-fog" aria-hidden />
+              <button type="button" aria-current={last ? "page" : undefined} onClick={() => openFolder(t.path)} className={`pressable min-h-9 shrink-0 rounded-sm px-2 pointer-coarse:min-h-11 ${last ? "font-semibold text-frost" : "text-mist hover:bg-raised hover:text-frost"}`}>{t.name}</button>
             </Fragment>
           );
         })}
@@ -165,6 +167,30 @@ export function ListPane() {
   const nothing = model.items.length === 0;
   const place = folder === null ? TITLE[filter] : folder === NO_FOLDER ? "No folder" : folderName(folder);
 
+  // Enter takes what you searched for without a trip to the mouse: the password, with Shift the username, with Ctrl the
+  // website. The arrows choose which of the results.
+  function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing) return;
+    const at = model.items.findIndex((i) => i.id === selectedId);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (compact) return;
+      e.preventDefault();
+      const next = model.items[Math.max(0, Math.min(model.items.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      if (next) select(next.id);
+      return;
+    }
+    if (e.key !== "Enter" || e.repeat) return;
+    e.preventDefault();
+    // A phone's keyboard has this key to put itself away: it must not copy anything.
+    if (compact) return e.currentTarget.blur();
+    const item = model.items[Math.max(0, at)];
+    if (!query.trim() || !item) return;
+    const action = e.ctrlKey || e.metaKey ? websiteAction(item) : e.shiftKey ? userAction(item) : mainAction(item);
+    if (!action) return;
+    select(item.id);
+    void action.run();
+  }
+
   function onListKey(e: React.KeyboardEvent) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -178,12 +204,12 @@ export function ListPane() {
   return (
     <section aria-label="Items" className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-[calc(1rem+var(--safe-top))] pb-3 min-[720px]:pt-4">
-        <h2 className="min-w-0 truncate font-display text-[1.45rem] leading-tight font-semibold tracking-[-0.005em]">{place}</h2>
+        <h2 className="min-w-0 truncate font-display text-title leading-tight font-semibold tracking-[-0.005em]">{place}</h2>
         <div className="flex items-center gap-2">
           {!compact && <ScanButton />}
           {(compact || !sidebarOpen) && (
             <IconButton label="Folders" tone={folder === null ? "default" : "key"} onClick={() => setPickFolder(true)}>
-              <Folder className="size-[18px]" />
+              <Folder className="size-5" />
             </IconButton>
           )}
           {!compact && filter !== "archive" && (
@@ -206,6 +232,7 @@ export function ListPane() {
               placeholder="Search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onSearchKey}
               className="pr-10 pl-9"
             />
             {!query && !compact && (
@@ -219,17 +246,18 @@ export function ListPane() {
           </div>
           <div className="relative shrink-0">
             <IconButton label={filtered ? `Order and filters, ${filtered} on` : "Order and filters"} aria-expanded={tools} tone={tools || filtered ? "key" : "default"} onClick={() => setTools((v) => !v)}>
-              <SlidersHorizontal className="size-[18px]" />
+              <SlidersHorizontal className="size-5" />
             </IconButton>
-            {filtered > 0 && !tools && <span aria-hidden className="pointer-events-none absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-brass-ink text-[0.66rem] leading-none font-semibold text-marine">{filtered}</span>}
+            {filtered > 0 && !tools && <span aria-hidden className="pointer-events-none absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-accent-ink text-badge leading-none font-semibold text-marine">{filtered}</span>}
           </div>
         </div>
         {(query.trim() || tools) && <div className="mt-1.5"><OldVersionsTick /></div>}
         {tools && <ListTools onClose={() => setTools(false)} />}
         {(compact || !sidebarOpen) && <div className="mt-3"><FilterChips /></div>}
         {folder !== null && <div className="mt-2"><Breadcrumb folder={folder} /></div>}
+        {filter === "all" && folder === null && !query.trim() && <BackupReminder />}
         <div className="mt-2 -mb-2 flex items-center justify-between gap-3">
-          <p role="status" className="min-w-0 truncate text-[0.86em] text-fog">{query.trim() ? `${model.items.length} found` : plural(model.items.length, "item")}</p>
+          <p role="status" className="min-w-0 truncate text-small text-fog">{query.trim() ? `${model.items.length} found` : plural(model.items.length, "item")}</p>
           <SortButton />
         </div>
       </div>
@@ -239,7 +267,7 @@ export function ListPane() {
           folder !== null && !query.trim() && !filtered ? (
             <div className="px-8 pt-14 text-center">
               <Folder className="mx-auto size-8 text-fog" aria-hidden strokeWidth={1.4} />
-              <p className="mt-3 font-display text-xl">This folder is empty</p>
+              <p className="mt-3 font-display text-heading">This folder is empty</p>
               <p className="mt-2 text-mist">Put items in it with “Move to folder” in an item’s menu, or when you edit an item.</p>
             </div>
           ) : (
@@ -250,7 +278,7 @@ export function ListPane() {
             <ul ref={list} role="listbox" aria-label={place} className="flex flex-col gap-0.5">
               {groups.map((g) => (
                 <li key={g.name} role="presentation" className="contents">
-                  {g.name && <p className="list-heading sticky top-0 z-10 -mx-2 px-5 pt-3 pb-1.5 text-[0.86em] font-medium text-fog">{g.name}</p>}
+                  {g.name && <p className="list-heading sticky top-0 z-10 -mx-2 px-5 pt-3 pb-1.5 text-small font-medium text-fog">{g.name}</p>}
                   <ul role="presentation" className="flex flex-col gap-0.5">
                     {g.items.map((i) => {
                       const hit = model.hits.get(i.id);

@@ -170,6 +170,8 @@ pub struct DeviceInfo {
     pub passkey_app_check: bool,
     /// Browsers on this computer may ask Hexis for passkeys through the Hexis extension (Linux desktop; off until switched on).
     pub browser_bridge: bool,
+    /// Whether a folder can be chosen as a backup here (not on Android).
+    pub folder_backups: bool,
 }
 
 impl From<&DeviceSettings> for DeviceInfo {
@@ -189,6 +191,7 @@ impl From<&DeviceSettings> for DeviceInfo {
             sidebar_open: s.sidebar_open,
             passkey_app_check: s.passkey_app_check,
             browser_bridge: s.browser_bridge,
+            folder_backups: cfg!(not(target_os = "android")),
         }
     }
 }

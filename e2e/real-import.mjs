@@ -25,7 +25,7 @@ const byTitle = async (t) => (await items()).find((i) => i.title === t);
 async function chooseAndCheck(p, path, looksLike, ready) {
   await pick(path);
   await btn(p, "Choose a file"); await waitText(p, looksLike);
-  await btn(p, "Check the file"); await waitText(p, ready);
+  await waitText(p, ready); // the review appears by itself
 }
 
 step("account, then the Import page is empty", async (p) => {
@@ -102,7 +102,7 @@ step("a synthetic file the first time: a damaged export is refused in plain word
   await pick(`${SRC}/broken.json`); await btn(p, "Choose a file");
   await waitText(p, "broken.json");
   let t = await text(p);
-  if (/Looks like/.test(t)) { await btn(p, "Check the file"); await p.waitFor(`!!document.querySelector('[role=alert]')`, { timeout: 8000, label: "error shown" }); }
+  if (/Looks like/.test(t)) await p.waitFor(`!!document.querySelector('[role=alert]')`, { timeout: 8000, label: "error shown" });
   const alert = await p.eval(`document.querySelector('[role=alert]')?.innerText ?? ''`);
   t = await text(p);
   console.log("   page says:", JSON.stringify(alert || (t.match(/Not recognised[^\n]*/) ?? [""])[0]));

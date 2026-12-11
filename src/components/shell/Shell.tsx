@@ -10,12 +10,14 @@ import { ExportView } from "../tools/ExportView";
 import { GeneratorView } from "../tools/GeneratorView";
 import { ImportView } from "../tools/ImportView";
 import { TrashDetail, TrashList } from "../trash/TrashPane";
-import { app, consumeUnlockMoment, select, setPaneWidths, setSidebarOpen } from "../../state/app";
+import { app, be, consumeUnlockMoment, select, setFilter, setPaneWidths, setSidebarOpen } from "../../state/app";
+import { setDroppedFile } from "../../state/ui";
 import { useBackHandler } from "../../state/back";
 import { useStore } from "../../state/store";
 import { useLayout, useWindowWidth } from "../../lib/layout";
 import { LIST_RANGE, paneWidths, SIDEBAR_RANGE } from "../../lib/panes";
 import { FilesView } from "../files/FilesView";
+import { CommandPalette } from "./CommandPalette";
 import { BottomNav, Fab, Rail, Sidebar } from "./Navigation";
 import { Overview } from "./Overview";
 import { PaneHandle } from "./PaneHandle";
@@ -42,7 +44,7 @@ function EmptyTrashDetail() {
     <div className="grid h-full place-items-center px-8 text-center">
       <div className="max-w-xs">
         <ShieldCheck className="mx-auto size-9 text-fog" aria-hidden strokeWidth={1.4} />
-        <p className="mt-4 font-display text-xl">Choose a deleted item</p>
+        <p className="mt-4 font-display text-heading">Choose a deleted item</p>
         <p className="mt-2 text-mist">You can restore it, or delete it forever.</p>
       </div>
     </div>
@@ -102,6 +104,9 @@ export function Shell() {
 
   useEffect(() => installShortcuts(), []);
 
+  // A file dropped on the window goes to the import screen, wherever you were.
+  useEffect(() => be().onFileDropped((file) => { setDroppedFile(file); setFilter("import"); }), []);
+
   // Android back: the detail page is a history entry, so the system back gesture returns to the list.
   const pushed = useRef(false);
   useEffect(() => {
@@ -142,6 +147,7 @@ export function Shell() {
         </AnimatePresence>
         <Fab visible={((ITEM_FILTERS.has(filter) && filter !== "archive") || filter === "codes") && !hasDetailPage} type={FILTER_TYPE[filter] ?? null} />
         {!hasDetailPage && <BottomNav />}
+        <CommandPalette />
       </div>
     );
   }
@@ -178,6 +184,7 @@ export function Shell() {
       )}
     </div>
     {floating && <FloatingSidebar onClose={() => showSidebar(false)} />}
+    <CommandPalette />
     </>
   );
 }

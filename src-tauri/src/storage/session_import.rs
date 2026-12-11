@@ -383,6 +383,7 @@ impl Session {
                     draft: c.draft,
                     created: c.created,
                     updated: None,
+                    history: c.history,
                     warnings: c.warnings,
                 }
             });

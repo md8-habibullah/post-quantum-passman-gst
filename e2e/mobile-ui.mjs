@@ -6,7 +6,8 @@ const p = await launch({ width: 420, height: 860, port: 9635, profile: `${SP}/ch
 try {
   await p.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36" });
   await p.goto(base + "?vault=unlocked");
-  await p.waitFor(`!!document.querySelector('[role=list], ul, main')`); await sleep(1200);
+  // The preview passes its lock screen on the way in: wait for the list, not for a fixed time.
+  await p.waitFor(`!!document.querySelector('[data-item-row]')`, { timeout: 15000, label: "the item list" });
   check("the vault is open", !(await p.text()).includes("Unlock"));
   // The default is five minutes away: a short trip to another app must not lock anything, and nothing is asked on return.
   await hide(p, true); await sleep(1500);

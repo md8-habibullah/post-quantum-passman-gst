@@ -10,6 +10,8 @@
 //!   mock runtime (the same IPC dispatch, argument mapping and serialization as the app) and
 //!   answers `{"ok": <value>}` or `{"err": {"code": "...", "message": "..."}}`.
 //! * `GET /health` answers `{"ok": true}`.
+//! * The clipboard is a stand-in kept in memory, so a test run never touches the real one. `GET /e2e/clipboard` answers
+//!   `{"ok": {"text", "secret"}}`: what was copied last and whether it carried the "do not keep" mark.
 //! * `POST /e2e/picker` with `{"open": "/path" | null, "save": "/path" | null}` sets what the
 //!   stand-in "file dialogs" return (see below); it only ever sets those two variables.
 //! * Importer / exporter (slice Q4): all of its commands (`import_pick`, `import_pick_keyfile`,
@@ -85,6 +87,7 @@
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
+use hexis_lib::clipboard::SystemClipboard;
 use hexis_lib::commands::{invoke_handler, AppState};
 use hexis_lib::crypto::KdfParams;
 use hexis_lib::disguise::desktop::{exec_target, wm_class_of, LauncherFiles};
@@ -168,6 +171,10 @@ impl FilePicker for EnvPicker {
 
     fn save_file(&self, suggested_name: &str) -> Result<Option<PathBuf>, StorageError> {
         self.save_vault_file(suggested_name)
+    }
+
+    fn pick_folder(&self) -> Result<Option<PathBuf>, StorageError> {
+        Ok(next_pick().and_then(|mut entry| (!entry.is_empty()).then(|| entry.swap_remove(0))))
     }
 
     fn open_import_file(&self) -> Result<Option<PathBuf>, StorageError> {
@@ -504,11 +511,29 @@ fn check_bridge_home(dir: &Path) -> Result<(), String> {
 // ------------------------------------------------------------------ the backend
 
 struct Backend {
+    clipboard: Arc<ShimClipboard>,
     _app: tauri::App<MockRuntime>,
     window: WebviewWindow<MockRuntime>,
     opener: Arc<RecordingOpener>,
     launcher: Arc<RecordingLauncher>,
     bridge_home: Option<PathBuf>,
+}
+
+/// Stand-in for the system clipboard (`GET /e2e/clipboard` reads it).
+#[derive(Default)]
+struct ShimClipboard(Mutex<(String, bool)>);
+
+impl SystemClipboard for ShimClipboard {
+    fn put(&self, text: &str, secret: bool) -> Result<(), StorageError> {
+        *self.0.lock().unwrap_or_else(|p| p.into_inner()) = (text.into(), secret);
+        Ok(())
+    }
+    fn clear_if_holds(&self, text: &str) {
+        let mut now = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if now.0 == text {
+            *now = Default::default();
+        }
+    }
 }
 
 /// Replication timing for tests: a waiting queue shows as `lagging` after a second.
@@ -555,7 +580,7 @@ fn build_backend(opts: &Options) -> Result<Backend, String> {
         .with_launcher(Arc::new(shim_launcher(launcher.clone(), xdg_data_home)?));
     if fast_backup {
         core = core.with_backup_runtime(BackupRuntime::new(
-            Arc::new(hexis_lib::storage::backup::remote::S3Factory),
+            Arc::new(hexis_lib::storage::backup::remote::RealFactory),
             fast_backup_timing(),
         ));
     }
@@ -574,6 +599,8 @@ fn build_backend(opts: &Options) -> Result<Backend, String> {
     if opts.web_icons {
         core.set_icon_fetcher(Arc::new(hexis_lib::icons::WebIcons));
     }
+    let clipboard = Arc::new(ShimClipboard::default());
+    core.set_clipboard(clipboard.clone());
     let state = AppState::new(core);
     if let Some(home) = bridge_home {
         // Browsers on this computer, with a stand-in home: nothing of the real one is read or written.
@@ -602,6 +629,7 @@ fn build_backend(opts: &Options) -> Result<Backend, String> {
         .build()
         .map_err(|e| e.to_string())?;
     Ok(Backend {
+        clipboard,
         _app: app,
         window,
         opener,
@@ -811,6 +839,20 @@ fn handle(stream: &mut TcpStream, backend: &Backend, port: u16) {
             );
         }
         ("GET", "/e2e/last-saved") => last_saved(stream, cors),
+        ("GET", "/e2e/clipboard") => {
+            let (text, secret) = backend
+                .clipboard
+                .0
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone();
+            respond(
+                stream,
+                "200 OK",
+                cors,
+                &json!({"ok": {"text": text, "secret": secret}}),
+            );
+        }
         ("GET", "/e2e/bridge") => bridge_state(stream, cors, backend),
         ("POST", "/ipc" | "/e2e/picker" | "/e2e/opened" | "/e2e/pick-next" | "/e2e/provider") => {
             let json_type = req

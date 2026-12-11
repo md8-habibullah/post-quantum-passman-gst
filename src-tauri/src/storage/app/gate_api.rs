@@ -192,6 +192,7 @@ impl AppCore {
     /// `Err` means nothing on disk was touched (the pre-flight refused); the vault is locked and
     /// the gate unchanged.
     pub(crate) fn wipe_with(&self, observer: &mut dyn WipeObserver) -> Result<WipeReport> {
+        self.clipboard_wipe();
         let _ops = relock(&self.ops);
         let open = relock(&self.active).take();
         if let Some(a) = open {

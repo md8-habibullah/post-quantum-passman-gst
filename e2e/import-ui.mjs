@@ -16,7 +16,7 @@ try {
   await p.shot(`${SP}/shots2/i-empty.png`);
   await pickFile(`${SP}/e2e-files/bw2.json`, "Choose a file"); await p.waitFor(`document.body.innerText.includes('Looks like Bitwarden (JSON)')`);
   check("the format is recognised from the content", true);
-  await p.click("button", "Check the file"); await p.waitFor(`document.body.innerText.includes('3 entries ready')`);
+  await p.waitFor(`document.body.innerText.includes('3 entries ready')`);
   const t = await p.eval(`document.body.innerText`);
   check("preview counts duplicates (GitHub already exists)", /1 duplicate found/.test(t));
   await p.shot(`${SP}/shots2/i-preview.png`);

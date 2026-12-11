@@ -8,7 +8,7 @@ const BIN = process.env.E2E_BIN; const only = process.argv[2];
 const DATA = freshDir("u-data");
 const core = new Core({ bin: BIN, data: DATA, port: 1450 });
 const MAR = "Marlowe", PW = "correct horse battery staple 7", PIN = "24680";
-const LIGHT = "rgb(231, 238, 240)", DARK = "rgb(8, 20, 26)";
+const LIGHT = "rgb(245, 247, 250)", DARK = "rgb(18, 20, 24)";
 
 const bg = (p) => p.eval(`getComputedStyle(document.body).backgroundColor`);
 const themeAttr = (p) => p.eval(`document.documentElement.dataset.theme ?? 'none'`);

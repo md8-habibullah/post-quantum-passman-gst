@@ -494,6 +494,17 @@ class KotlinTests(Base):
         # balanced braces: a cheap guard against a broken template
         self.assertEqual(src.count("{"), src.count("}"))
 
+    def test_the_clipboard_plugin_is_written_where_the_core_looks_for_it(self):
+        self.apply()
+        kt = self.project / "app" / "src" / "main" / "java" / "dev" / "habibullah" / "hexis" / "clipboard" / "ClipboardPlugin.kt"
+        src = kt.read_text(encoding="utf-8")
+        for needle in ("package dev.habibullah.hexis.clipboard", "class ClipboardPlugin(", "fun put(invoke: Invoke)",
+                       "fun clearIfHolds(invoke: Invoke)", "android.content.extra.IS_SENSITIVE"):
+            self.assertIn(needle, src)
+        rust = (REPO / "src-tauri" / "src" / "clipboard.rs").read_text(encoding="utf-8")
+        for needle in ('"dev.habibullah.hexis.clipboard"', '"ClipboardPlugin"', '"put"', '"clearIfHolds"'):
+            self.assertIn(needle, rust)
+
     def test_the_package_comes_from_the_namespace_or_the_override(self):
         shutil.rmtree(self.project)
         self.project = make_project(self.root, namespace="com.example.notes")

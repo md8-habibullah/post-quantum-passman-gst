@@ -31,8 +31,8 @@ const MAX_ETAG_LEN: usize = 256;
 /// Whole-transfer time allowed for one encrypted-drive object (up to about 50 MiB). The usual
 /// limits above are for small objects; a slow uplink needs minutes, and the transfer still ends.
 /// Largest encrypted-drive object that is sent (a 50 MiB file plus its chunk overhead).
-const MAX_FILE_OBJECT: u64 = 52_428_800 + 1024 * 1024;
-const FILE_TRANSFER: Duration = Duration::from_secs(30 * 60);
+pub(super) const MAX_FILE_OBJECT: u64 = 52_428_800 + 1024 * 1024;
+pub(super) const FILE_TRANSFER: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, Clone, Copy)]
 pub struct S3Limits {
@@ -154,7 +154,7 @@ impl S3Store {
     }
 }
 
-fn etag_of(res: &ureq::http::Response<ureq::Body>) -> Option<String> {
+pub(super) fn etag_of(res: &ureq::http::Response<ureq::Body>) -> Option<String> {
     res.headers()
         .get("etag")
         .and_then(|v| v.to_str().ok())
@@ -431,14 +431,14 @@ fn map_status(status: u16, code: Option<&str>) -> RemoteError {
 }
 
 /// A failure while reading a response body: ureq wraps its own errors in `io::Error`.
-fn map_read_error(e: std::io::Error) -> RemoteError {
+pub(super) fn map_read_error(e: std::io::Error) -> RemoteError {
     match e.downcast::<ureq::Error>() {
         Ok(inner) => map_error(inner),
         Err(io) => map_error(ureq::Error::Io(io)),
     }
 }
 
-fn map_error(e: ureq::Error) -> RemoteError {
+pub(super) fn map_error(e: ureq::Error) -> RemoteError {
     use ureq::Error as E;
     match e {
         E::HostNotFound => RemoteError::Unreachable(NetKind::Dns),
@@ -473,6 +473,7 @@ mod tests {
 
     fn cfg(endpoint: &str) -> TargetConfig {
         TargetConfig {
+            kind: Default::default(),
             name: "t".into(),
             endpoint: Some(endpoint.into()),
             region: "us-east-1".into(),

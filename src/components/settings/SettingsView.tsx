@@ -81,10 +81,10 @@ function BackupPage() {
   const remember = () => setSettingsPage("data"); // coming back from Backup, Files, Import or Export lands here
   return (
     <Group title="Backup and files" heading={false}>
-      <LinkRow before={remember} title="Backup" description={`${backup.title}. ${backup.detail}`} filter="backup" icon={<CloudUpload className="size-[18px]" />} />
-      <LinkRow before={remember} title="Files" description="Encrypted storage for images, PDFs and documents, up to 50 MB each." filter="files" icon={<Files className="size-[18px]" />} />
-      <LinkRow before={remember} title="Import" description="Bring in passwords from Bitwarden or a CSV file." filter="import" icon={<Download className="size-[18px]" />} />
-      <LinkRow before={remember} title="Export" description="Save an encrypted copy of this vault as a file." filter="export" icon={<Upload className="size-[18px]" />} />
+      <LinkRow before={remember} title="Backup" description={`${backup.title}. ${backup.detail}`} filter="backup" icon={<CloudUpload className="size-4" />} />
+      <LinkRow before={remember} title="Files" description="Encrypted storage for images, PDFs and documents, up to 50 MB each." filter="files" icon={<Files className="size-4" />} />
+      <LinkRow before={remember} title="Import" description="Bring in passwords from Bitwarden or a CSV file." filter="import" icon={<Download className="size-4" />} />
+      <LinkRow before={remember} title="Export" description="Save an encrypted copy of this vault as a file." filter="export" icon={<Upload className="size-4" />} />
     </Group>
   );
 }
@@ -115,8 +115,8 @@ function PageBox({ category, back, onBack }: { category: Category; back: boolean
             <IconButton label="Back to settings" className="-ml-2 shrink-0" onClick={onBack}><ArrowLeft className="size-5" /></IconButton>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-[1.45rem] leading-[1.2] font-medium tracking-[-0.005em]">{category.title}</h2>
-            {!back && <p className="mt-1 text-[0.93em] text-mist">{category.about}</p>}
+            <h2 className="font-display text-title leading-[1.2] font-medium tracking-[-0.005em]">{category.title}</h2>
+            {!back && <p className="mt-1 text-mist">{category.about}</p>}
           </div>
           <AccountBar className="-mt-1 -mr-1" />
         </div>
@@ -155,17 +155,17 @@ export function SettingsView() {
       <section aria-label="Settings" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-4 px-5 pt-[calc(1rem+var(--safe-top))] pb-28">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-[1.45rem] leading-none font-medium">Settings</h2>
+            <h2 className="font-display text-title leading-none font-medium">Settings</h2>
             <AccountBar className="-my-1 -mr-1" />
           </div>
           <ul className="surface overflow-hidden rounded-lg">
             {categories.map((c) => (
               <li key={c.id} className="border-b border-hairline last:border-b-0">
                 <button type="button" onClick={() => setSettingsPage(c.id)} className="pressable flex min-h-16 w-full items-center gap-4 px-4 text-left hover:bg-raised/60">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-raised text-brass-ink"><c.icon className="size-[18px]" aria-hidden /></span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-raised text-accent-ink"><c.icon className="size-5" aria-hidden /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{c.title}</span>
-                    <span className="block truncate text-[0.93em] text-mist">{summaries[c.id]}</span>
+                    <span className="block truncate text-mist">{summaries[c.id]}</span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-fog" aria-hidden />
                 </button>
@@ -181,7 +181,7 @@ export function SettingsView() {
   return (
     <div className="flex min-h-0 flex-1" role="region" aria-label="Settings">
       <nav aria-label="Settings categories" className="float-panel w-[13.5rem] shrink-0 overflow-y-auto overscroll-contain px-3 pt-4 pb-6 min-[1100px]:w-[17rem]">
-        <h2 className="mb-3 px-3 font-display text-[1.45rem] leading-none font-medium">Settings</h2>
+        <h2 className="mb-3 px-3 font-display text-title leading-none font-medium">Settings</h2>
         <ul className="flex flex-col gap-0.5">
           {categories.map((c) => {
             const on = c.id === current.id;
@@ -191,10 +191,10 @@ export function SettingsView() {
                   type="button" onClick={() => setSettingsPage(c.id)} aria-current={on ? "page" : undefined}
                   className={`pressable flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-left ${on ? "bg-raised text-frost" : "text-mist hover:bg-raised/60 hover:text-frost"}`}
                 >
-                  <c.icon className={`size-[18px] shrink-0 ${on ? "text-brass-ink" : ""}`} aria-hidden />
+                  <c.icon className={`size-5 shrink-0 ${on ? "text-accent-ink" : ""}`} aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.title}</span>
-                    <span className="hidden truncate text-[0.8em] text-fog min-[1100px]:block">{summaries[c.id]}</span>
+                    <span className="hidden truncate text-small text-fog min-[1100px]:block">{summaries[c.id]}</span>
                   </span>
                 </button>
               </li>

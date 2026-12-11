@@ -41,6 +41,18 @@ pub async fn device_set_theme(state: State<'_, AppState>, theme: Theme) -> CmdRe
     Ok(info)
 }
 
+/// Copy for the page. A `secret` is kept out of clipboard history and cleared after the chosen time, and when the app
+/// closes.
+#[tauri::command]
+pub async fn clipboard_copy(
+    state: State<'_, AppState>,
+    text: String,
+    secret: bool,
+) -> CmdResult<()> {
+    let text = zeroize::Zeroizing::new(text);
+    run(&state, move |c| c.clipboard_copy(text, secret)).await
+}
+
 /// How long a copied secret stays on the clipboard: 15, 30 or 60 seconds.
 #[tauri::command]
 pub async fn device_set_clipboard_clear(

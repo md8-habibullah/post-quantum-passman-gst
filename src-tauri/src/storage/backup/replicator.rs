@@ -25,7 +25,8 @@
 //!   cannot fix show `failing` at once. Nothing here ever logs or stores a secret, a URL or a
 //!   bucket name: messages come from [`RemoteError::message`].
 
-use super::dbops::{Job, JobKind, OutboxStats, TargetRow};
+use super::dbops::{self, Job, JobKind, OutboxStats, TargetRow};
+use super::index::{self, INDEX_REF};
 use super::pull::{self, PullError, VaultLink};
 use super::remote::{
     keys, Condition, ObjectStore, RemoteError, StoreFactory, MAX_META_BYTES, MAX_OBJECT_BYTES,
@@ -49,8 +50,9 @@ pub const MSG_DIVERGED: &str =
 pub const MSG_UNSEEN_REMOTE: &str = "This backup holds a change from another device that this device has not merged yet, so it was not overwritten. Press Back up now to merge it.";
 pub const MSG_FOREIGN_OBJECT: &str =
     "An object in this backup is not an object of this app, so it was not overwritten.";
-pub const MSG_OTHER_VAULT: &str = "This location already holds a different vault. Choose an empty folder (prefix) or another bucket.";
-const MSG_LOCAL: &str = "The vault database could not be read for the backup.";
+pub const MSG_OTHER_VAULT: &str =
+    "This location already holds a different vault. Choose an empty folder or another bucket.";
+pub(super) const MSG_LOCAL: &str = "The vault database could not be read for the backup.";
 
 /// What health needs from the clock, and whether a worker thread exists. There is nothing else to
 /// tune: the engine has no timers (see the module docs).
@@ -86,9 +88,9 @@ impl BackupRuntime {
         Arc::new(Self { factory, timing })
     }
 
-    /// Real S3 clients, production timing.
+    /// Real clients, production timing.
     pub fn production() -> Arc<Self> {
-        Self::new(Arc::new(super::remote::S3Factory), Timing::default())
+        Self::new(Arc::new(super::remote::RealFactory), Timing::default())
     }
 }
 
@@ -167,6 +169,8 @@ pub(super) enum JobResult {
     Transient(RemoteError),
     /// Stop this round and show the message (another vault in the bucket, a broken database).
     Fatal(String),
+    /// Nothing went wrong, but it could not be done now: the job stays queued.
+    Later,
 }
 
 pub(super) fn blocked(msg: &str) -> JobResult {
@@ -203,6 +207,7 @@ fn ensure_probed(
 /// the `deadline` passes. Every outcome is recorded in the target's health columns.
 /// `already_counted`: this trigger's pull has just recorded a failed attempt for this target, so
 /// a failure here updates the message but is not counted a second time.
+#[allow(clippy::too_many_arguments)]
 pub fn run_drain(
     db: &Store,
     remote: &dyn ObjectStore,
@@ -211,6 +216,7 @@ pub fn run_drain(
     already_counted: bool,
     stop: &AtomicBool,
     deadline: Option<Instant>,
+    link: Option<&dyn VaultLink>,
 ) -> Outcome {
     let fail = |msg: &str, hard: bool| {
         let _ = if already_counted {
@@ -248,9 +254,16 @@ pub fn run_drain(
                 return Outcome::Idle;
             }
             cursor = (job.rank, job.seq);
-            match execute(db, remote, t, &job) {
+            match execute(db, remote, t, &job, link) {
                 JobResult::Done => {
                     contacted = true;
+                    // The items of this target changed, so its list has to follow (it goes after them).
+                    if matches!(
+                        job.kind,
+                        JobKind::Item | JobKind::Tombstone | JobKind::Purge
+                    ) {
+                        let _ = dbops::queue_list(&db.conn, &t.id, now_millis());
+                    }
                     let _ = db.outbox_complete(job.seq, job.gen);
                 }
                 JobResult::Obsolete => {
@@ -268,6 +281,7 @@ pub fn run_drain(
                     let _ = db.outbox_defer(job.seq, &msg, false);
                     return fail(&msg, true);
                 }
+                JobResult::Later => {}
             }
         }
     }
@@ -286,7 +300,13 @@ pub fn run_drain(
     Outcome::Contacted
 }
 
-fn execute(db: &Store, remote: &dyn ObjectStore, t: &RuntimeTarget, job: &Job) -> JobResult {
+fn execute(
+    db: &Store,
+    remote: &dyn ObjectStore,
+    t: &RuntimeTarget,
+    job: &Job,
+    link: Option<&dyn VaultLink>,
+) -> JobResult {
     let local = |_| JobResult::Fatal(MSG_LOCAL.to_string());
     match job.kind {
         JobKind::Bundle => match db.bundle_json() {
@@ -326,7 +346,12 @@ fn execute(db: &Store, remote: &dyn ObjectStore, t: &RuntimeTarget, job: &Job) -
         },
         JobKind::Purge => purge_remote(db, remote, t, &job.target_ref),
         // The kind `targets` carries the vault's sealed meta objects: the shared-targets snapshot
-        // (empty ref, master only) and the preferences (ref `prefs`, every enabled target).
+        // (empty ref, master only), the preferences (ref `prefs`, every enabled target) and the list
+        // of items (ref `index`), which is made here and needs the vault to seal it.
+        JobKind::Targets if job.target_ref == INDEX_REF => match link {
+            Some(link) => index::push(db, remote, t, link),
+            None => JobResult::Later,
+        },
         JobKind::Targets => {
             let prefs = job.target_ref == super::prefs::PREFS_REF;
             let (meta, key) = if prefs {
@@ -703,6 +728,7 @@ impl Shared {
             }
         };
         let counted = lock(&self.source_failed).as_deref() == Some(t.id.as_str());
+        let link = lock(&self.state).link.clone();
         run_drain(
             db,
             remote.as_ref(),
@@ -711,6 +737,7 @@ impl Shared {
             counted,
             &self.stopped,
             deadline,
+            link.as_deref(),
         )
     }
 
@@ -924,6 +951,26 @@ impl Replicator {
         }
         self.shared.cv.notify_all();
         self.ensure_thread();
+    }
+
+    /// "That is expected": forget what was remembered about the items of the backup this device reads from, and
+    /// remove its list, so that the next pull takes the backup as it is now.
+    pub fn forget_old_data(&self) {
+        let Some(source) = self.shared.sorted_targets().into_iter().next() else {
+            return;
+        };
+        let Ok(remote) = self.shared.remote_for(&source) else {
+            return;
+        };
+        self.shared.with_db(|db| match remote.delete(keys::INDEX) {
+            Ok(()) => {
+                let _ = db.forget_remote_objects(&source.id, keys::INDEX, keys::ITEMS_PREFIX);
+            }
+            Err(e) => {
+                let _ =
+                    db.target_record_failure(&source.id, &e.message(), e.is_hard(), now_millis());
+            }
+        });
     }
 
     /// "Back up now": pull and reconcile, then drain (for one target or all), from the calling

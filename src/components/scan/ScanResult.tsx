@@ -36,10 +36,10 @@ function Note({ icon, title, children, actions }: { icon: ReactNode; title: stri
   return (
     <div className="flex flex-col gap-4 pt-1">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-pane text-brass-ink shadow-e1" aria-hidden>{icon}</span>
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-pane text-accent-ink shadow-e1" aria-hidden>{icon}</span>
         <div className="min-w-0">
           <p className="font-semibold">{title}</p>
-          <div className="mt-1 flex flex-col gap-2 text-[0.93em] text-mist">{children}</div>
+          <div className="mt-1 flex flex-col gap-2 text-mist">{children}</div>
         </div>
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -129,11 +129,11 @@ function LoginRow({ title, subtitle, reasons, note, busy, disabled, locked, stro
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate font-semibold">
           <span className="truncate">{title}</span>
-          {locked && <KeyRound className="size-3.5 shrink-0 text-fog" aria-label="Asks for the master password" />}
+          {locked && <KeyRound className="size-4 shrink-0 text-fog" aria-label="Asks for the master password" />}
         </p>
-        {subtitle && <p className="truncate text-[0.93em] text-mist">{subtitle}</p>}
+        {subtitle && <p className="truncate text-mist">{subtitle}</p>}
         {(reasons?.length || note) && (
-          <p className="mt-0.5 text-[0.86em] text-fog">{note ?? reasons!.join(", ")}</p>
+          <p className="mt-0.5 text-small text-fog">{note ?? reasons!.join(", ")}</p>
         )}
       </div>
       <Button variant={strong ? "key" : "quiet"} busy={busy} disabled={disabled} aria-label={`Add the code to ${title}`} onClick={onPick}>
@@ -203,19 +203,19 @@ function CodeResult({ text, reply, onSaved }: ResultProps & { reply: Reply<"totp
   return (
     <div className="flex flex-col gap-4 pt-1">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-pane text-brass-ink shadow-e1" aria-hidden><Timer className="size-5" /></span>
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-pane text-accent-ink shadow-e1" aria-hidden><Timer className="size-5" /></span>
         <div className="min-w-0">
           <p className="font-semibold">One-time code{reply.issuer ? ` for ${reply.issuer}` : ""}</p>
-          <p className="truncate text-[0.93em] text-mist">{reply.account || "No account name in the code"}</p>
-          <p className="text-[0.86em] text-fog">{reply.digits} digits, new code every {reply.period} seconds</p>
+          <p className="truncate text-mist">{reply.account || "No account name in the code"}</p>
+          <p className="text-small text-fog">{reply.digits} digits, new code every {reply.period} seconds</p>
         </div>
       </div>
 
-      {error && <p role="alert" className="flex items-start gap-2 text-[0.93em] text-ember"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{error}</p>}
+      {error && <p role="alert" className="flex items-start gap-2 text-ember"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{error}</p>}
 
       {reply.suggestions.length > 0 ? (
         <section aria-label="Logins it may belong to" className="flex flex-col gap-2">
-          <p className="text-[0.93em] font-medium text-mist">{plural(reply.suggestions.length, "login")} that fit{reply.suggestions.length === 1 ? "s" : ""}</p>
+          <p className="font-medium text-mist">{plural(reply.suggestions.length, "login")} that fit{reply.suggestions.length === 1 ? "s" : ""}</p>
           <ul className="flex flex-col gap-2">
             {reply.suggestions.map((s, i) => (
               <LoginRow
@@ -234,14 +234,14 @@ function CodeResult({ text, reply, onSaved }: ResultProps & { reply: Reply<"totp
           </ul>
         </section>
       ) : (
-        <p className="flex items-start gap-2 text-[0.93em] text-mist"><Search className="mt-0.5 size-4 shrink-0 text-fog" aria-hidden />No login in this vault matches {who}.</p>
+        <p className="flex items-start gap-2 text-mist"><Search className="mt-0.5 size-4 shrink-0 text-fog" aria-hidden />No login in this vault matches {who}.</p>
       )}
 
       {make}
 
       {others.length > 0 || query ? (
         <section aria-label="Other logins" className="flex flex-col gap-2">
-          <button type="button" aria-expanded={more} onClick={() => setMore((v) => !v)} className="pressable flex items-center gap-1.5 self-start rounded-sm py-1 text-[0.93em] font-medium text-mist hover:text-frost pointer-coarse:min-h-11">
+          <button type="button" aria-expanded={more} onClick={() => setMore((v) => !v)} className="pressable flex items-center gap-1.5 self-start rounded-sm py-1 font-medium text-mist hover:text-frost pointer-coarse:min-h-11">
             <ChevronDown className={`size-4 transition-transform ${more ? "rotate-180" : ""}`} aria-hidden />
             Add to another login
           </button>
@@ -252,7 +252,7 @@ function CodeResult({ text, reply, onSaved }: ResultProps & { reply: Reply<"totp
                 <TextInput type="search" aria-label="Search logins" placeholder="Search logins" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9" />
               </div>
               {others.length === 0 ? (
-                <p className="text-[0.93em] text-fog">No login matches that.</p>
+                <p className="text-fog">No login matches that.</p>
               ) : (
                 <ul className="flex flex-col gap-2">
                   {others.slice(0, 30).map((i) => (
@@ -268,7 +268,7 @@ function CodeResult({ text, reply, onSaved }: ResultProps & { reply: Reply<"totp
                   ))}
                 </ul>
               )}
-              {others.length > 30 && <p className="text-[0.86em] text-fog">Showing 30 of {others.length}. Type to narrow the list.</p>}
+              {others.length > 30 && <p className="text-small text-fog">Showing 30 of {others.length}. Type to narrow the list.</p>}
             </>
           )}
         </section>

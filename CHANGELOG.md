@@ -11,9 +11,21 @@ Where the project stands, what is verified and what is not: [`ai-docs/CHANGELOG_
 
 ### Added
 
+* **Back up to Nextcloud or to a folder.** Besides S3 storage, a backup can now be a WebDAV folder (Nextcloud, ownCloud, many NAS boxes) or, on a computer, a folder you choose: a second disk, a USB stick, a folder another program keeps in step. You pick the kind first and fill in only what it needs. A folder is not offered on Android, and WebDAV has not yet been tried against a real server.
+* **A backup that shows old data is noticed.** Each backup now keeps an encrypted, numbered list of its items. If your storage answers with older data or leaves something out, Hexis warns you, uploads again what this device still has, and changes nothing here. A brand-new device cannot tell if the whole backup was put back.
+* **Old passwords come over from Bitwarden.** Importing a Bitwarden JSON export now puts each item's earlier passwords into its version history, with their dates, instead of dropping them without a word. Items you already have keep the history they had.
+* **Word passphrases.** The generator can make passphrases such as `winner-unlatch-conflict-removable-slighting` from the EFF's word list, with your choice of word count, separator, capital letters and a number. The strength meter rates a passphrase by its words, not by its length.
+* **Find anything with Ctrl K** (Command K on a Mac). One box for your items and the app's commands. Enter copies the password, Shift+Enter the username, Ctrl+Enter opens the website. `/` still goes to the search box, and Enter there now copies too.
+* **A copy button on each row on a phone.**
+* **Drop an export file on the window** (computer) and the import review opens.
+* **A reminder to back up**, above the list of a vault that has items and no backup. You can put it away until the app is next started.
+* **A new login fills in its title** from the website you type or paste.
 * **Website icons.** A login shows its website's own icon. Hexis asks that website directly (no icon service in between),
   turns the answer into a small picture of its own, and keeps it encrypted. It can be switched off in Settings, Vault list;
   [PRIVACY.md](PRIVACY.md) says what the website gets to see.
+* **Your own icon for any item.** Press the camera beside the title while adding or editing it. Handy for a router or a
+  site that has no icon of its own. It is encrypted with the item and goes into your backups. An older Hexis can still
+  read such an item, but cannot save changes to it until it is updated.
 * **A picture for each account**, shown in the sidebar and on the login screen, and backed up with the vault.
 * **Resize the panels.** Drag the edge beside the sidebar or the list; Hexis remembers the widths on this device. A plain click does nothing, on a touch screen you hold the edge first, and a double click puts it back.
 * **A sort button above the list**, with the order in words, and your choice of headings (dates, letters or types) or one plain list.
@@ -22,11 +34,18 @@ Where the project stands, what is verified and what is not: [`ai-docs/CHANGELOG_
 
 ### Changed
 
+* **Copied secrets are handled better.** A copied password or code is now taken off the clipboard when Hexis closes, not only after the timer, and is marked so that clipboard history leaves it out. One-time codes are cleared too; before, they stayed.
+* **No memory dumps on Linux.** If Hexis crashes, the system no longer keeps a copy of its memory, which would hold your open vault. The Security settings now say that with a PIN, *Lock* keeps the key in memory until the lock timer ends.
+* **A new colour scheme.** Blue on neutral grey, in light and dark, replaces the gold. Boxes you can type in have an edge you can see, and a button that cannot be pressed is plain grey.
+* **Calmer screens.** Rename, delete and the other actions on accounts, files and backups are in each row's ••• menu. "Add another…" is a small link. Text comes in five sizes and icons in two.
+* **A shorter side bar.** The item types fold into one *Types* group, and Backup is reached from Settings or the status card at the bottom.
+* **A shorter first start.** The vault's name is filled in for you, and the vault opens as soon as it is made, with no backup question on the way in.
+* **Import needs one press less:** the review appears as soon as the file is chosen, when nothing else has to be asked.
 * **The list shows every item.** Folders are no longer rows at the top of it, hiding what is inside them. They are a tree in the sidebar (on a phone, a button above the list); choosing one shows what is in it, and each item says which folder it is in. Date headings are now off until you switch them on.
 * **A softer look.** The sidebar and the list are rounded panels floating on a gently lit background, cards have soft shadows, lists fade out at their edges, and the scrollbar lost its arrow buttons.
 * **Import and Export are on Settings > Backup and files only** and no longer in the side bar or the icon rail. The side bar's rows are closer together, so every place fits on a laptop screen without scrolling.
-* A backup shows **Back up now** and **Edit**; *Make master*, *Copy secret key* and *Remove* are behind its "more" button.
-* Attachments under an item are one quiet row, so the gold button stays with the screen's main action.
+* A backup that is failing has a **Try again** button; everything else about a backup is in its ••• menu.
+* Attachments under an item are one quiet row, so the main button stays with the screen's main action.
 * A tile on the Codes page shows a copy icon, so it is clear that pressing it copies the code.
 
 ### Fixed

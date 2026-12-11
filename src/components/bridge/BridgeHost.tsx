@@ -63,8 +63,8 @@ function WaitingNote({ request }: { request: BridgeRequest }) {
   const { host } = originParts(request.origin);
   return (
     <div role="status" className="surface-float fixed inset-x-4 top-[calc(0.75rem+var(--safe-top))] z-[80] mx-auto flex max-w-[36rem] flex-wrap items-center gap-x-4 gap-y-3 rounded-xl px-4 py-3">
-      <Fingerprint className="size-5 shrink-0 text-brass-ink" aria-hidden />
-      <p className="min-w-0 flex-1 basis-56 text-[0.95em]">
+      <Fingerprint className="size-5 shrink-0 text-accent-ink" aria-hidden />
+      <p className="min-w-0 flex-1 basis-56">
         <span className="font-semibold break-all">{host}</span> {request.kind === "get" ? "wants to sign you in with a passkey." : "wants to save a passkey."} Unlock Hexis to answer.
       </p>
       <div className="flex gap-2">
@@ -96,16 +96,16 @@ function ChoiceRow({ selected, onSelect, title, avatarTitle, subtitle, note, loc
         role="radio"
         aria-checked={selected}
         onClick={onSelect}
-        className={`pressable flex w-full items-center gap-3 rounded-lg p-3 text-left shadow-e1 transition-colors ${selected ? "bg-hover ring-2 ring-brass-ink/70" : "bg-pane/70 ring-1 ring-hairline hover:bg-raised"}`}
+        className={`pressable flex w-full items-center gap-3 rounded-lg p-3 text-left shadow-e1 transition-colors ${selected ? "bg-hover ring-2 ring-accent-ink/70" : "bg-pane/70 ring-1 ring-hairline hover:bg-raised"}`}
       >
         {icon ?? <Avatar title={avatarTitle ?? title} size={38} />}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 truncate font-semibold">
             <span className="truncate">{title}</span>
-            {locked && <KeyRound className="size-3.5 shrink-0 text-fog" aria-label="Asks for the master password" />}
+            {locked && <KeyRound className="size-4 shrink-0 text-fog" aria-label="Asks for the master password" />}
           </span>
-          {subtitle && <span className="block truncate text-[0.93em] text-mist">{subtitle}</span>}
-          {note && <span className="mt-0.5 block text-[0.86em] text-fog">{note}</span>}
+          {subtitle && <span className="block truncate text-mist">{subtitle}</span>}
+          {note && <span className="mt-0.5 block text-small text-fog">{note}</span>}
         </span>
       </button>
     </li>
@@ -117,11 +117,11 @@ function Site({ request, lead }: { request: BridgeRequest; lead: string }) {
   const { host, port, secure, local } = originParts(request.origin);
   return (
     <div className="flex flex-col gap-1.5 pt-1">
-      <p className="font-display text-[1.6rem] leading-[1.15] font-medium tracking-[-0.005em] break-all">{host}</p>
+      <p className="font-display text-title leading-[1.15] font-medium tracking-[-0.005em] break-all">{host}</p>
       <p className="text-mist">{lead}</p>
       {(port || !secure) && (
-        <p className="flex items-center gap-1.5 text-[0.86em] text-fog">
-          {!secure && <TriangleAlert className="size-3.5 shrink-0" aria-hidden />}
+        <p className="flex items-center gap-1.5 text-small text-fog">
+          {!secure && <TriangleAlert className="size-4 shrink-0" aria-hidden />}
           {local ? "A page on this computer, not a website." : request.origin}
           {local && port ? ` Port ${port}.` : ""}
         </p>
@@ -256,7 +256,7 @@ function RequestSheet({ request }: { request: BridgeRequest }) {
       size="md"
       level={2}
       dismissible={!busy}
-      titleIcon={<Fingerprint className="size-5 text-brass-ink" aria-hidden />}
+      titleIcon={<Fingerprint className="size-5 text-accent-ink" aria-hidden />}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button variant="ghost" onClick={() => void end(request, { kind: "cancel" })} disabled={busy}>Cancel</Button>
@@ -271,9 +271,9 @@ function RequestSheet({ request }: { request: BridgeRequest }) {
         <Site request={request} lead={lead} />
 
         {loadError ? (
-          <p role="alert" className="text-[0.93em] text-ember">{loadError}</p>
+          <p role="alert" className="text-ember">{loadError}</p>
         ) : !options ? (
-          <p className="text-[0.93em] text-mist" role="status">Looking in your vault</p>
+          <p className="text-mist" role="status">Looking in your vault</p>
         ) : options.kind === "get" ? (
           <SignInChoices matches={options.matches} rpId={options.rpId} pick={pick} onPick={setPick} disabled={busy} />
         ) : (
@@ -304,9 +304,9 @@ function RequestSheet({ request }: { request: BridgeRequest }) {
             </Field>
           </div>
         )}
-        {error && !needsPassword && <p role="alert" className="text-[0.86em] text-ember">{error}</p>}
+        {error && !needsPassword && <p role="alert" className="text-small text-ember">{error}</p>}
 
-        <p className="text-[0.86em] text-fog">
+        <p className="text-small text-fog">
           {busy && needsPassword
             ? "Checking with Argon2id. This takes a moment on purpose."
             : seconds > 0 && seconds <= 30
@@ -330,11 +330,11 @@ function firstChoice(o: BridgeOptions): string | null {
 
 function SignInChoices({ matches, rpId, pick, onPick, disabled }: { matches: BridgeMatch[]; rpId: string; pick: string | null; onPick: (v: string) => void; disabled: boolean }) {
   if (matches.length === 0) {
-    return <p className="text-[0.93em] text-mist">Hexis holds no passkey for {rpId}. Use another way to continue in your browser.</p>;
+    return <p className="text-mist">Hexis holds no passkey for {rpId}. Use another way to continue in your browser.</p>;
   }
   return (
     <div className="flex flex-col gap-2">
-      {matches.length > 1 && <p className="text-[0.86em] font-medium text-mist" id="bridge-choices">Choose the account</p>}
+      {matches.length > 1 && <p className="text-small font-medium text-mist" id="bridge-choices">Choose the account</p>}
       <ul role="radiogroup" aria-labelledby={matches.length > 1 ? "bridge-choices" : undefined} aria-label={matches.length > 1 ? undefined : "Passkey"} aria-disabled={disabled} className="flex flex-col gap-2">
         {matches.map((m) => (
           <ChoiceRow
@@ -358,7 +358,7 @@ function SaveChoices({ options, pick, onPick, disabled }: { options: Extract<Bri
   const chosenOther = !taken ? options.others.find((o: BridgeLogin) => o.id === pick) : undefined;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[0.86em] font-medium text-mist" id="bridge-save-on">Save it on</p>
+      <p className="text-small font-medium text-mist" id="bridge-save-on">Save it on</p>
       <ul role="radiogroup" aria-labelledby="bridge-save-on" aria-disabled={disabled} className="flex flex-col gap-2">
         {options.suggestions.map((s) => (
           <ChoiceRow
@@ -376,7 +376,7 @@ function SaveChoices({ options, pick, onPick, disabled }: { options: Extract<Bri
           onSelect={() => onPick("new")}
           title="Create a new login"
           subtitle={options.rpName || options.rpId}
-          icon={<span className="grid size-[38px] shrink-0 place-items-center rounded-lg bg-raised text-brass-ink" aria-hidden><Plus className="size-5" /></span>}
+          icon={<span className="grid size-[38px] shrink-0 place-items-center rounded-lg bg-raised text-accent-ink" aria-hidden><Plus className="size-5" /></span>}
         />
         {chosenOther && <ChoiceRow selected onSelect={() => onPick(chosenOther.id)} title={chosenOther.title} subtitle={chosenOther.subtitle} locked={chosenOther.reprompt} />}
       </ul>
@@ -394,7 +394,7 @@ function SaveChoices({ options, pick, onPick, disabled }: { options: Extract<Bri
             ))}
           </Select>
         ) : (
-          <button type="button" onClick={() => setMore(true)} className="pressable self-start rounded-sm px-1 py-1 text-[0.93em] text-brass-ink hover:underline">
+          <button type="button" onClick={() => setMore(true)} className="pressable self-start rounded-sm px-1 py-1 text-accent-ink hover:underline">
             Choose another login
           </button>
         ))}

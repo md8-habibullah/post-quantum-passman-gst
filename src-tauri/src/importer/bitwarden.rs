@@ -147,6 +147,15 @@ struct Field {
     kind: Option<i64>,
 }
 
+/// An entry of `passwordHistory`: a former password, or a former hidden field written as "Name: value".
+#[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
+struct Former {
+    #[serde(default, deserialize_with = "lax")]
+    password: Option<String>,
+    #[serde(default, rename = "lastUsedDate", deserialize_with = "lax")]
+    until: Option<String>,
+}
+
 #[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
 struct Item {
     #[serde(default, deserialize_with = "lax")]
@@ -176,6 +185,8 @@ struct Item {
     ssh_key: Option<SshKey>,
     #[serde(default, rename = "collectionIds", deserialize_with = "nullable")]
     collection_ids: Vec<Option<String>>,
+    #[serde(default, rename = "passwordHistory", deserialize_with = "nullable")]
+    history: Vec<Former>,
     #[serde(default, rename = "creationDate", deserialize_with = "lax")]
     created: Option<String>,
     #[serde(default, rename = "revisionDate", deserialize_with = "lax")]
@@ -249,6 +260,20 @@ pub(super) fn apply_hexis_extras(e: &mut ImportedEntry) {
         if let Some(i) = e.custom_fields.iter().position(|f| f.name == "Issuer") {
             let f = e.custom_fields.remove(i);
             e.put("issuer", &f.value);
+        }
+    }
+}
+
+fn add_history(e: &mut ImportedEntry, history: &[Former]) {
+    for h in history {
+        let value = s(&h.password);
+        let hidden = e.custom_fields.iter().filter(|f| f.hidden).find_map(|f| {
+            let rest = value.strip_prefix(f.name.as_str())?.strip_prefix(": ")?;
+            Some((f.name.clone(), rest))
+        });
+        match hidden {
+            Some((name, rest)) => e.add_past(Some(&name), rest, time(&h.until)),
+            None => e.add_past(None, value, time(&h.until)),
         }
     }
 }
@@ -382,6 +407,7 @@ fn convert(
         }
     }
     apply_hexis_extras(&mut e);
+    add_history(&mut e, &item.history);
     if e.is_blank() {
         out.skip("it is empty");
         return Ok(());

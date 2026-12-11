@@ -319,8 +319,11 @@ function summarize(s: Stored): ItemSummary {
     version: s.version,
     archived: s.archived,
     ...(site ? { site } : {}),
+    ...ownIcon(d),
   };
 }
+
+const ownIcon = (d: ItemDraft) => (d.fields.icon ? { icon: `data:image/png;base64,${d.fields.icon}` } : {});
 
 function diff(a: ItemDraft | null, b: ItemDraft): string[] {
   if (!a) return [];
@@ -360,7 +363,7 @@ function cleanDraft(d: ItemDraft, stored: ItemDraft | null = null): ItemDraft {
   if (!title) err("invalid_input", "Give the item a title.");
   const fields: Record<string, string> = {};
   for (const [k, v] of Object.entries(d.fields)) {
-    if (!specOf(d.type, k)) err("invalid_input", `Unknown field “${k}”.`);
+    if (k !== "icon" && !specOf(d.type, k)) err("invalid_input", `Unknown field “${k}”.`);
     if (v.trim() !== "") fields[k] = v;
   }
   if (fields.url !== undefined) {
@@ -552,6 +555,7 @@ function view(s: Stored): ItemView {
     customFields: d.customFields.map((c) => ({ name: c.name, hidden: c.hidden, value: c.hidden ? null : c.value })),
     attachments: [], createdAt: s.createdAt, updatedAt: s.updatedAt, version: s.version,
     changedElsewhere: s.changedElsewhere === true,
+    ...ownIcon(d),
   };
 }
 
@@ -563,7 +567,7 @@ function consumeToken(token: string, id: string, expectedVersion: number) {
 }
 
 // ---- device settings and the demo vault (same rules as the core; see storage/device.rs and storage/demo.rs) ----
-const FRESH_DEVICE: DeviceInfo = { timeZone: null, setupDone: false, timeCheck: true, siteIcons: true, theme: "system", clipboardClear: 30, openInSearch: false, listSort: "updated-desc", listHeadings: false, sidebarWidth: null, listWidth: null, sidebarOpen: null, passkeyAppCheck: true, browserBridge: false };
+const FRESH_DEVICE: DeviceInfo = { timeZone: null, setupDone: false, timeCheck: true, siteIcons: true, theme: "system", clipboardClear: 30, openInSearch: false, listSort: "updated-desc", listHeadings: false, sidebarWidth: null, listWidth: null, sidebarOpen: null, passkeyAppCheck: true, browserBridge: false, folderBackups: true };
 // The preview has no device.json, so what the person arranged on screen is kept by the browser and is back after a
 // reload. Only how the screen is laid out: nothing from a vault ever goes here.
 const VIEW_KEY = "hexis-preview-view";
@@ -605,6 +609,16 @@ function toView(t: MockTarget): BackupTargetView {
 }
 function checkTargetInput(i: BackupTargetInput, keepSecret = false) {
   if (!i.name.trim()) err("invalid_input", "Give this backup a name.");
+  if (i.kind === "folder") {
+    if (!i.endpoint) err("invalid_input", "Choose a folder.");
+    return;
+  }
+  if (i.kind === "webdav") {
+    if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)/i.test(i.endpoint?.trim() ?? "")) err("invalid_input", "The address must start with https://.");
+    if (!i.accessKeyId.trim()) err("invalid_input", "Enter the user name.");
+    if (!keepSecret && !i.secretAccessKey) err("invalid_input", "Enter the password.");
+    return;
+  }
   if (!i.bucket.trim()) err("invalid_input", "Enter the bucket name.");
   if (!i.accessKeyId.trim()) err("invalid_input", "Enter the access key ID.");
   if (!keepSecret && !i.secretAccessKey) err("invalid_input", "Enter the secret access key.");
@@ -624,6 +638,21 @@ function pickFilesInBrowser(): Promise<File[] | null> {
 }
 
 const imports = new Map<string, { result: ImportResult | null; name: string; text: string }>();
+
+/** Opens a file for import, from the chooser or dropped on the window. */
+async function openImport(file: File): Promise<ImportPick> {
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  const kdbx = head[0] === 0x03 && head[1] === 0xd9 && head[2] === 0xa2 && head[3] === 0x9a;
+  const handle = crypto.randomUUID();
+  let format: ImportFormat | "unknown" = "unknown";
+  let result: ImportResult | null = null;
+  if (kdbx) format = "keepass-kdbx";
+  else {
+    try { result = parseImport(await file.text()); format = result.format === "Bitwarden JSON" ? "bitwarden-json" : "chrome-csv"; } catch { /* unknown */ }
+  }
+  imports.set(handle, { result, name: file.name, text: kdbx ? "" : await file.text() });
+  return { handle, fileName: file.name, size: file.size, format, needsPassword: kdbx, needsKeyfile: false };
+}
 function importFor(o: ImportOptions): { result: ImportResult } {
   const f = imports.get(o.handle);
   if (!f) err("not_found", "That file is no longer open. Choose it again.");
@@ -890,6 +919,7 @@ export const previewBackend: Backend = {
     if (!check.ok) err(check.message.startsWith("You already") ? "profile_name_taken" : "invalid_input", check.message);
     await delay(1200);
     if (/fail|bad/i.test(input.bucket)) err("remote", "The bucket answered “Access denied”. Check the access key and the bucket name.");
+    if (/fail|bad/i.test(input.endpoint ?? "")) err("remote", "No backup of a vault was found there.");
     const p: MockProfile = { info: { id: crypto.randomUUID(), displayName: check.name, createdAt: Date.now(), lastUsedAt: null }, password: PREVIEW_PASSWORD, store: new Map(), targets: [], files: new Map() };
     seedInto(p);
     profiles.push(p);
@@ -1269,10 +1299,15 @@ export const previewBackend: Backend = {
     const p = requireUnlocked(); await delay(80);
     return [...p.targets].sort((a, b) => Number(b.master) - Number(a.master)).map(toView);
   },
+  async pickBackupFolder() {
+    await delay(200);
+    return "/media/USB stick/Hexis backup";
+  },
   async testBackup(input) {
     checkTargetInput(input, true);
     await delay(1100);
-    if (/fail|bad/i.test(input.bucket) || /fail/i.test(input.endpoint ?? "")) return { ok: false, message: "The bucket answered “Access denied” (403). Check the access key, the secret and the bucket name.", conditionalWrites: "unknown" };
+    if (input.kind === "folder") return { ok: true, message: "The folder works. This app checks before it overwrites, so if the folder is shared between devices, use one at a time.", conditionalWrites: "weak" };
+    if (/fail|bad/i.test(input.bucket) || /fail/i.test(input.endpoint ?? "")) return { ok: false, message: input.kind === "webdav" ? "The server did not accept this user name and password. With Nextcloud, use an app password." : "The bucket answered “Access denied” (403). Check the access key, the secret and the bucket name.", conditionalWrites: "unknown" };
     return { ok: true, message: "Connected. Wrote, read and removed a test object.", conditionalWrites: "strong" };
   },
   async addBackup(input) {
@@ -1281,7 +1316,7 @@ export const previewBackend: Backend = {
     await delay(300);
     const master = input.master || p.targets.length === 0;
     if (master) p.targets.forEach((t) => (t.master = false));
-    const t: MockTarget = { id: crypto.randomUUID(), name: input.name.trim(), endpoint: input.endpoint?.trim() || null, region: input.region.trim() || "auto", bucket: input.bucket.trim(), prefix: input.prefix.trim(), accessKeyId: input.accessKeyId.trim(), secretAccessKey: input.secretAccessKey, pathStyle: input.pathStyle, enabled: input.enabled, master, shareInMaster: input.shareInMaster, queued: [...p.store.values()].length, lastSuccessAt: null, lastCheckedAt: null, lastError: null, tested: false };
+    const t: MockTarget = { id: crypto.randomUUID(), kind: input.kind, name: input.name.trim(), endpoint: input.endpoint?.trim() || null, region: input.region.trim() || (input.kind === "s3" ? "auto" : ""), bucket: input.bucket.trim(), prefix: input.prefix.trim(), accessKeyId: input.accessKeyId.trim(), secretAccessKey: input.secretAccessKey, pathStyle: input.pathStyle, enabled: input.enabled, master, shareInMaster: input.shareInMaster && input.kind !== "folder", queued: [...p.store.values()].length, lastSuccessAt: null, lastCheckedAt: null, lastError: null, tested: false };
     p.targets.push(t);
     return toView(t);
   },
@@ -1291,7 +1326,7 @@ export const previewBackend: Backend = {
     if (!t) err("not_found", "That backup no longer exists.");
     await delay(250);
     if (input.master) p.targets.forEach((x) => (x.master = false));
-    Object.assign(t, { name: input.name.trim(), endpoint: input.endpoint?.trim() || null, region: input.region.trim() || "auto", bucket: input.bucket.trim(), prefix: input.prefix.trim(), accessKeyId: input.accessKeyId.trim(), pathStyle: input.pathStyle, enabled: input.enabled, master: input.master || t.master, shareInMaster: input.shareInMaster });
+    Object.assign(t, { kind: input.kind, name: input.name.trim(), endpoint: input.endpoint?.trim() || null, region: input.region.trim() || (input.kind === "s3" ? "auto" : ""), bucket: input.bucket.trim(), prefix: input.prefix.trim(), accessKeyId: input.accessKeyId.trim(), pathStyle: input.pathStyle, enabled: input.enabled, master: input.master || t.master, shareInMaster: input.shareInMaster && input.kind !== "folder" });
     if (input.secretAccessKey) t.secretAccessKey = input.secretAccessKey;
     return toView(t);
   },
@@ -1319,6 +1354,10 @@ export const previewBackend: Backend = {
     }
     return p.targets.map(toView);
   },
+  async acceptBackup() {
+    const p = requireFull(); await delay(600);
+    return p.targets.map(toView);
+  },
   async revealBackupSecret(id, password) {
     const p = requireUnlocked(); await verify(password, p);
     const t = p.targets.find((x) => x.id === id);
@@ -1329,19 +1368,20 @@ export const previewBackend: Backend = {
   // ---- import and export (preview: the old browser-side parsers stand in for the core's Rust importer) ----
   async importPick() {
     const [file] = (await pickFilesInBrowser()) ?? [];
-    if (!file) return null;
-    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-    const kdbx = head[0] === 0x03 && head[1] === 0xd9 && head[2] === 0xa2 && head[3] === 0x9a;
-    const handle = crypto.randomUUID();
-    let format: ImportFormat | "unknown" = "unknown";
-    let result: ImportResult | null = null;
-    if (kdbx) format = "keepass-kdbx";
-    else {
-      try { result = parseImport(await file.text()); format = result.format === "Bitwarden JSON" ? "bitwarden-json" : "chrome-csv"; } catch { /* unknown */ }
-    }
-    imports.set(handle, { result, name: file.name, text: kdbx ? "" : await file.text() });
-    const pick: ImportPick = { handle, fileName: file.name, size: file.size, format, needsPassword: kdbx, needsKeyfile: false };
-    return pick;
+    return file ? openImport(file) : null;
+  },
+  onFileDropped(handler) {
+    const files = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true;
+    const over = (e: DragEvent) => { if (files(e)) e.preventDefault(); };
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault(); // or the browser would open the file in place of the app
+      const file = e.dataTransfer?.files[0];
+      if (file) void openImport(file).then((pick) => handler({ pick, error: null }));
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => { window.removeEventListener("dragover", over); window.removeEventListener("drop", drop); };
   },
   async importPickKeyfile() {
     const [file] = (await pickFilesInBrowser()) ?? [];
@@ -1483,8 +1523,9 @@ export const previewBackend: Backend = {
   async prefsSetGenerator(g): Promise<PrefsView> {
     const p = requireUnlocked();
     if (!Number.isInteger(g.length) || g.length < 4 || g.length > 128) err("invalid_input", "The password length must be between 4 and 128.");
-    if (!(g.lower || g.upper || g.digits || g.symbols)) err("invalid_input", "Select at least one character type.");
-    p.generator = { length: g.length, lower: g.lower, upper: g.upper, digits: g.digits, symbols: g.symbols, avoidAmbiguous: g.avoidAmbiguous };
+    if (!(g.passphrase?.on || g.lower || g.upper || g.digits || g.symbols)) err("invalid_input", "Select at least one character type.");
+    const passphrase = g.passphrase ?? p.generator?.passphrase;
+    p.generator = { length: g.length, lower: g.lower, upper: g.upper, digits: g.digits, symbols: g.symbols, avoidAmbiguous: g.avoidAmbiguous, ...(passphrase ? { passphrase: { ...passphrase } } : {}) };
     return prefsOf(p);
   },
   // ---- device settings, the clock and the demo vault ----
@@ -1558,7 +1599,47 @@ export const previewBackend: Backend = {
     if (!/^https?:\/\//i.test(url)) err("invalid_input", "Only web links can be opened.");
     window.open(url, "_blank", "noopener,noreferrer");
   },
+
+  async clipboardCopy(text, secret) {
+    await writeClipboard(text);
+    clearTimeout(clipboardTimer);
+    if (!secret) return;
+    clipboardTimer = setTimeout(async () => {
+      try {
+        if ((await navigator.clipboard.readText()) !== text) return; // something else was copied since: leave it
+      } catch {
+        /* the clipboard cannot be read: clear it anyway */
+      }
+      try {
+        await navigator.clipboard.writeText("");
+      } catch {
+        /* nothing more a page can do */
+      }
+    }, device.clipboardClear * 1000);
+  },
 };
+
+// The preview has only the page's own clipboard. The app does this in its core, which can also keep a secret out of
+// clipboard history and clear it when the app closes.
+let clipboardTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    /* fall through to the older way (missing permission) */
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.className = "fixed -left-[9999px] top-0 opacity-0";
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand("copy");
+  ta.remove();
+  if (!ok) throw new Error("copy failed");
+}
 
 /** DEV deep links: create a profile that already holds the demo items (and a second, empty one for the picker). */
 export async function seedPreview(): Promise<void> {
@@ -1567,9 +1648,9 @@ export async function seedPreview(): Promise<void> {
   const a: MockProfile = { info: { id: crypto.randomUUID(), displayName: "Marlowe", createdAt: Date.now() - 40 * 86_400_000, lastUsedAt: Date.now() - 3_600_000 }, password: PREVIEW_PASSWORD, store: new Map(), targets: [], files: new Map() };
   seedInto(a);
   a.targets.push(
-    { id: crypto.randomUUID(), name: "Cloudflare R2", endpoint: "https://0123abcd.r2.cloudflarestorage.example", region: "auto", bucket: "hexis-main", prefix: "marlowe/", accessKeyId: "AKIAPREVIEWR2KEY", secretAccessKey: "preview-secret-r2", pathStyle: false, enabled: true, master: true, shareInMaster: true, queued: 0, lastSuccessAt: Date.now() - 2 * MIN, lastCheckedAt: Date.now() - 2 * MIN, lastError: null, tested: true },
-    { id: crypto.randomUUID(), name: "Home MinIO", endpoint: "https://minio.home.example", region: "us-east-1", bucket: "vault-mirror", prefix: "", accessKeyId: "minio-marlowe", secretAccessKey: "preview-secret-minio", pathStyle: true, enabled: true, master: false, shareInMaster: false, queued: 3, lastSuccessAt: Date.now() - 49 * MIN, lastCheckedAt: Date.now() - 6 * MIN, lastError: null, tested: true },
-    { id: crypto.randomUUID(), name: "Backblaze B2", endpoint: "https://s3.us-west-004.backblazeb2.example", region: "us-west-004", bucket: "hexis-offsite", prefix: "", accessKeyId: "004preview", secretAccessKey: "preview-secret-b2", pathStyle: false, enabled: true, master: false, shareInMaster: true, queued: 9, lastSuccessAt: Date.now() - 3 * 3_600_000, lastCheckedAt: Date.now() - 5 * MIN, lastError: "Access denied (403) while uploading.", tested: true },
+    { id: crypto.randomUUID(), kind: "s3", name: "Cloudflare R2", endpoint: "https://0123abcd.r2.cloudflarestorage.example", region: "auto", bucket: "hexis-main", prefix: "marlowe/", accessKeyId: "AKIAPREVIEWR2KEY", secretAccessKey: "preview-secret-r2", pathStyle: false, enabled: true, master: true, shareInMaster: true, queued: 0, lastSuccessAt: Date.now() - 2 * MIN, lastCheckedAt: Date.now() - 2 * MIN, lastError: null, tested: true },
+    { id: crypto.randomUUID(), kind: "s3", name: "Home MinIO", endpoint: "https://minio.home.example", region: "us-east-1", bucket: "vault-mirror", prefix: "", accessKeyId: "minio-marlowe", secretAccessKey: "preview-secret-minio", pathStyle: true, enabled: true, master: false, shareInMaster: false, queued: 3, lastSuccessAt: Date.now() - 49 * MIN, lastCheckedAt: Date.now() - 6 * MIN, lastError: null, tested: true },
+    { id: crypto.randomUUID(), kind: "s3", name: "Backblaze B2", endpoint: "https://s3.us-west-004.backblazeb2.example", region: "us-west-004", bucket: "hexis-offsite", prefix: "", accessKeyId: "004preview", secretAccessKey: "preview-secret-b2", pathStyle: false, enabled: true, master: false, shareInMaster: true, queued: 9, lastSuccessAt: Date.now() - 3 * 3_600_000, lastCheckedAt: Date.now() - 5 * MIN, lastError: "Access denied (403) while uploading.", tested: true },
   );
   const b: MockProfile = { info: { id: crypto.randomUUID(), displayName: "Atlas Registry (work)", createdAt: Date.now() - 12 * 86_400_000, lastUsedAt: Date.now() - 2 * 86_400_000 }, password: PREVIEW_PASSWORD, store: new Map(), targets: [], files: new Map() };
   const c: MockProfile = { info: { id: crypto.randomUUID(), displayName: "Family", createdAt: Date.now() - 80 * 86_400_000, lastUsedAt: null }, password: PREVIEW_PASSWORD, store: new Map(), targets: [], files: new Map() };

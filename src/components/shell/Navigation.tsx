@@ -1,17 +1,17 @@
-import { Fragment, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { motion } from "motion/react";
-import { Lock, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudUpload, Lock, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { app, counts, lockVault, setFilter, type Filter } from "../../state/app";
 import { backups, refreshBackups, summarize } from "../../state/backup";
 import { useStore } from "../../state/store";
 import type { ItemType } from "../../backend";
-import { openNewItem } from "../../state/ui";
+import { openNewItem, setTypesOpen, ui } from "../../state/ui";
 import { brand } from "../../state/brand";
 import { VaultMark } from "../lock/VaultMark";
 import { IconButton } from "../ui/Button";
 import { AccountChip } from "./AccountMenu";
 import { FolderSection } from "./FolderTree";
-import { NAV_GROUPS, navPlace, RAIL, TABS } from "./nav";
+import { ALL_ITEMS, LIST_NAV, navPlace, RAIL, TABS, TOOL_NAV, TYPE_NAV, type NavEntry } from "./nav";
 
 function useCounts() {
   const items = useStore(app, (s) => s.items);
@@ -37,66 +37,75 @@ function useBackupSummary() {
   return summarize(targets);
 }
 
-export const TONE_DOT = { none: "bg-fog", ok: "bg-verdigris", busy: "bg-brass-ink", bad: "bg-ember", untested: "bg-brass-ink" } as const;
+export const TONE_DOT = { none: "bg-fog", ok: "bg-verdigris", busy: "bg-accent-ink", bad: "bg-ember", untested: "bg-accent-ink" } as const;
 
-/** The open sidebar: the account chip, grouped places with counts, and the real backup state. */
+/** The open sidebar: the account chip, the places with their counts, the folders, and the real backup state. */
 export function Sidebar({ onCollapse, onPlace }: { onCollapse: () => void; /** A place was chosen (the floating sidebar closes then). */ onPlace?: () => void }) {
   const brandName = useStore(brand, (b) => b.name);
   const filter = navPlace(useStore(app, (s) => s.filter));
   const folder = useStore(app, (s) => s.folder);
+  const typesOpen = useStore(ui, (s) => s.typesOpen);
   const total = useCounts();
   const summary = useBackupSummary();
   const go = (f: Filter) => { setFilter(f); onPlace?.(); };
+  const row = (n: NavEntry, inside = false) => {
+    // With a folder chosen, the folder is the lit place, not "All items".
+    const on = filter === n.filter && !(n.filter === "all" && folder !== null);
+    const Icon = n.icon;
+    return (
+      <li key={n.filter}>
+        <button
+          type="button"
+          aria-current={on ? "page" : undefined}
+          onClick={() => go(n.filter)}
+          className={`pressable relative flex min-h-8 w-full items-center gap-3 rounded-sm pr-2.5 text-left font-medium transition-colors pointer-coarse:min-h-12 ${inside ? "pl-6" : "pl-2.5"} ${on ? "text-frost" : "text-mist hover:bg-raised/60 hover:text-frost"}`}
+        >
+          {on && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-sm bg-raised shadow-e2" transition={SPRING} />}
+          {on && <motion.span layoutId="nav-edge" className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-accent-ink" transition={SPRING} />}
+          <Icon className={`relative size-5 ${on ? "text-accent-ink" : ""}`} aria-hidden />
+          <span className="relative flex-1">{n.label}</span>
+          {!NO_COUNT.has(n.filter) && <span className="relative text-small text-fog tabular-nums">{total[n.filter]}</span>}
+        </button>
+      </li>
+    );
+  };
+  // A folded group still shows the one place you are in.
+  const types = typesOpen ? TYPE_NAV : TYPE_NAV.filter((n) => n.filter === filter);
   return (
     <nav aria-label="Main" className="float-panel flex h-full flex-col px-2.5 pt-3 pb-2.5">
       <div className="mb-2 flex items-center gap-2.5 pl-2.5">
         <VaultMark size={28} />
-        <span className="min-w-0 flex-1 truncate font-display text-[1.3rem] leading-none font-semibold tracking-[-0.01em]">{brandName}</span>
+        <span className="min-w-0 flex-1 truncate font-display text-heading leading-none font-semibold tracking-[-0.01em]">{brandName}</span>
         <IconButton label="Collapse sidebar" size="sm" data-sidebar-toggle onClick={onCollapse}>
-          <PanelLeftClose className="size-[18px]" />
+          <PanelLeftClose className="size-5" />
         </IconButton>
       </div>
       <AccountChip className="mb-2 bg-pane/60 shadow-e1" />
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {NAV_GROUPS.map((group, gi) => (
-          <Fragment key={gi}>
-          <ul className={`flex flex-col gap-px ${gi > 0 ? "mt-1.5 border-t border-hairline pt-1.5" : ""}`}>
-            {group.map((n) => {
-              // With a folder chosen, the folder is the lit place, not "All items".
-              const on = filter === n.filter && !(n.filter === "all" && folder !== null);
-              const Icon = n.icon;
-              return (
-                <li key={n.filter}>
-                  <button
-                    type="button"
-                    aria-current={on ? "page" : undefined}
-                    onClick={() => go(n.filter)}
-                    className={`pressable relative flex min-h-8 w-full items-center gap-3 rounded-sm px-2.5 text-left pointer-coarse:min-h-9 font-medium transition-colors ${on ? "text-frost" : "text-mist hover:bg-raised/60 hover:text-frost"}`}
-                  >
-                    {on && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-sm bg-raised shadow-e2" transition={SPRING} />}
-                    {on && <motion.span layoutId="nav-edge" className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-brass-ink" transition={SPRING} />}
-                    <Icon className={`relative size-[18px] ${on ? "text-brass-ink" : ""}`} aria-hidden />
-                    <span className="relative flex-1">{n.label}</span>
-                    {!NO_COUNT.has(n.filter) && <span className="relative text-[0.86em] text-fog tabular-nums">{total[n.filter]}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {gi === 1 && <FolderSection onChoose={onPlace} />}
-          </Fragment>
-        ))}
+        <ul className="flex flex-col gap-px">
+          {row(ALL_ITEMS)}
+          <li>
+            <button type="button" aria-expanded={typesOpen} onClick={() => setTypesOpen(!typesOpen)} className="pressable flex min-h-8 w-full items-center gap-3 rounded-sm px-2.5 text-left font-medium text-mist hover:bg-raised/60 hover:text-frost pointer-coarse:min-h-12">
+              {typesOpen ? <ChevronDown className="size-5" aria-hidden /> : <ChevronRight className="size-5" aria-hidden />}
+              Types
+            </button>
+          </li>
+          {types.map((n) => row(n, true))}
+          {LIST_NAV.map((n) => row(n))}
+        </ul>
+        <FolderSection onChoose={onPlace} />
+        <ul className="mt-1.5 flex flex-col gap-px border-t border-hairline pt-1.5">{TOOL_NAV.map((n) => row(n))}</ul>
       </div>
       <div className="flex flex-col gap-2 pt-3">
         <button type="button" onClick={() => go("backup")} className="pressable mx-1 flex items-start gap-2.5 rounded-lg bg-raised/70 px-3 py-2.5 text-left shadow-e1 hover:bg-raised">
           <span className={`mt-[7px] size-2 shrink-0 rounded-full ${TONE_DOT[summary.tone]}`} aria-hidden />
           <span className="min-w-0">
-            <span className="block text-[0.93em] leading-5 font-medium">{summary.title}</span>
-            <span className="block text-[0.8em] leading-4 text-fog">{summary.detail}</span>
+            <span className="block leading-5 font-medium">{summary.title}</span>
+            <span className="block text-small leading-4 text-fog">{summary.detail}</span>
           </span>
         </button>
         <button type="button" onClick={() => void lockVault()} className="pressable flex min-h-9 items-center gap-3 rounded-sm px-2.5 font-medium text-mist hover:bg-raised/60 hover:text-frost">
-          <Lock className="size-[18px]" aria-hidden />
+          <Lock className="size-5" aria-hidden />
           Lock now
         </button>
       </div>
@@ -107,10 +116,8 @@ export function Sidebar({ onCollapse, onPlace }: { onCollapse: () => void; /** A
 /** The closed sidebar: a 64px rail of icons, with the button that opens it. */
 export function Rail({ onExpand }: { onExpand: () => void }) {
   const filter = navPlace(useStore(app, (s) => s.filter));
-  useBackupSummary();
-  const items = useStore(app, (s) => s.items);
+  const summary = useBackupSummary();
   const itemFilterOn = !RAIL.flat().some((n) => n.filter === filter);
-  void items;
   return (
     <nav aria-label="Main" className="float-panel flex h-full flex-col items-center gap-1 py-3">
       <VaultMark size={30} />
@@ -126,7 +133,7 @@ export function Rail({ onExpand }: { onExpand: () => void }) {
               const Icon = n.icon;
               return (
                 <li key={n.filter}>
-                  <button type="button" aria-label={n.label} title={n.label} aria-current={on ? "page" : undefined} onClick={() => setFilter(n.filter)} className={`pressable relative grid size-11 place-items-center rounded-sm ${on ? "text-brass-ink" : "text-mist hover:bg-raised/60 hover:text-frost"}`}>
+                  <button type="button" aria-label={n.label} title={n.label} aria-current={on ? "page" : undefined} onClick={() => setFilter(n.filter)} className={`pressable relative grid size-11 place-items-center rounded-sm ${on ? "text-accent-ink" : "text-mist hover:bg-raised/60 hover:text-frost"}`}>
                     {on && <motion.span layoutId="rail-active" className="absolute inset-0 rounded-sm bg-raised shadow-e2" transition={SPRING} />}
                     <Icon className="relative size-5" />
                   </button>
@@ -136,6 +143,13 @@ export function Rail({ onExpand }: { onExpand: () => void }) {
           </ul>
         ))}
       </div>
+      {/* The rail has no room for the status card, so a failing backup gets its own mark. */}
+      {summary.tone === "bad" && (
+        <IconButton label={summary.title} className="relative mt-1" onClick={() => setFilter("backup")}>
+          <CloudUpload className="size-5" />
+          <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-ember" aria-hidden />
+        </IconButton>
+      )}
       <IconButton label="Lock now" className="mt-1" onClick={() => void lockVault()}>
         <Lock className="size-5" />
       </IconButton>
@@ -157,10 +171,10 @@ export function BottomNav() {
             <li key={t.filter} className="flex-1">
               <button type="button" aria-current={on ? "page" : undefined} onClick={() => setFilter(t.filter)} className="pressable flex min-h-14 w-full flex-col items-center justify-center gap-1">
                 <span className="relative grid h-8 w-16 place-items-center">
-                  {on && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-brass/20" transition={SPRING} />}
-                  <Icon className={`relative size-[22px] ${on ? "text-brass-ink-hi" : "text-mist"}`} aria-hidden />
+                  {on && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-accent/20" transition={SPRING} />}
+                  <Icon className={`relative size-5 ${on ? "text-accent-ink-hi" : "text-mist"}`} aria-hidden />
                 </span>
-                <span className={`text-[0.8em] font-medium ${on ? "text-frost" : "text-fog"}`}>{t.label}</span>
+                <span className={`text-small font-medium ${on ? "text-frost" : "text-fog"}`}>{t.label}</span>
               </button>
             </li>
           );

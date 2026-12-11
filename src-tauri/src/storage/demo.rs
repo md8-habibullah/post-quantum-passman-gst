@@ -118,6 +118,7 @@ impl Maker<'_> {
             draft,
             created: Some(created),
             updated: Some(updated),
+            history: Vec::new(),
             warnings: Vec::new(),
         });
     }

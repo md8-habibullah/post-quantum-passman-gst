@@ -17,6 +17,7 @@ use super::pull::VaultLink;
 use super::replicator::{compute_health, BackupRuntime, Replicator, RuntimeTarget};
 use super::types::{
     name_key, BackupTargetInput, BackupTargetView, ConditionalWrites, HealthState, TargetConfig,
+    TargetKind,
 };
 use super::{PENDING_TARGETS_META, SHARED_TARGETS_META};
 use crate::crypto::{envelope, now_millis, KeyPurpose, VaultRootKey};
@@ -125,13 +126,28 @@ fn refresh_snapshot(root: &VaultRootKey, conn: &Connection, now: u64) -> Result<
     Ok(())
 }
 
-fn location_of(c: &TargetConfig) -> (Option<&str>, &str, &str, &str) {
+/// What makes two settings point at different places. A WebDAV user sees their own files at the same address; an S3
+/// access key does not change what a bucket holds.
+fn location_of(c: &TargetConfig) -> (TargetKind, Option<&str>, &str, &str, &str, &str) {
     (
+        c.kind,
         c.endpoint.as_deref(),
         c.region.as_str(),
         c.bucket.as_str(),
         c.prefix.as_str(),
+        if c.kind == TargetKind::WebDav {
+            c.access_key_id.as_str()
+        } else {
+            ""
+        },
     )
+}
+
+/// Scheme, host and port of a WebDAV address: who receives the password.
+fn server_of(c: &TargetConfig) -> Option<url::Origin> {
+    url::Url::parse(c.endpoint.as_deref()?)
+        .ok()
+        .map(|u| u.origin())
 }
 
 fn unreadable() -> StorageError {
@@ -288,6 +304,8 @@ impl Vault {
             let mut position = dbops::next_position(c)?;
             for t in &snapshot.targets {
                 if existing.len() >= MAX_TARGETS
+                    // A folder is a path on one device and is never shared; one that is in here anyway is not taken.
+                    || t.config.kind == TargetKind::Folder
                     || !uuid::is_valid(&t.id)
                     || existing.iter().any(|r| r.id == t.id)
                     || !names.insert(name_key(&t.config.name))
@@ -387,6 +405,7 @@ impl Vault {
                 health.last_error = Some(MSG_UNREADABLE.into());
                 return Ok(BackupTargetView {
                     id: row.id.clone(),
+                    kind: TargetKind::default(),
                     name: "Unreadable target".into(),
                     endpoint: None,
                     region: String::new(),
@@ -404,6 +423,7 @@ impl Vault {
         };
         Ok(BackupTargetView {
             id: row.id.clone(),
+            kind: cfg.kind,
             name: cfg.name.clone(),
             endpoint: cfg.endpoint.clone(),
             region: cfg.region.clone(),
@@ -466,8 +486,18 @@ impl Vault {
         let config = if let Some(id) = existing {
             let row = self.require_target(id)?;
             let mut cfg = TargetConfig::from_input(input, false)?;
-            if cfg.secret_access_key.is_empty() {
-                cfg.secret_access_key = self.config_of(&row)?.secret_access_key.clone();
+            if cfg.secret_access_key.is_empty() && cfg.kind != TargetKind::Folder {
+                let old = self.config_of(&row)?;
+                // A WebDAV password is sent as it is, so a stored one never follows the settings to another server.
+                // (An S3 secret only signs requests.)
+                let another = old.kind != cfg.kind
+                    || (cfg.kind == TargetKind::WebDav && server_of(&old) != server_of(&cfg));
+                if another {
+                    return Err(StorageError::invalid(
+                        "Enter the password again: a saved one is not sent to a different server.",
+                    ));
+                }
+                cfg.secret_access_key = old.secret_access_key.clone();
             }
             cfg
         } else {
@@ -491,12 +521,13 @@ impl Vault {
                 "A disabled target cannot be the master backup. Enable it first.",
             ));
         }
+        let share_in_master = input.share_in_master && config.kind != TargetKind::Folder;
         Ok(Prepared {
             existing: existing.map(str::to_string),
             config,
             enabled: input.enabled,
             master: input.master,
-            share_in_master: input.share_in_master,
+            share_in_master,
         })
     }
 

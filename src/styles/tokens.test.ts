@@ -55,7 +55,7 @@ describe("the palettes in tokens.css", () => {
   });
 
   it("every light value differs from its dark one, except the few that are meant to be shared", () => {
-    const shared = new Set(["--color-on-brass", "--color-danger", "--shadow-key-down"]);
+    const shared = new Set(["--color-on-accent", "--color-danger", "--shadow-key-down"]);
     for (const key of Object.keys(lightChosen)) {
       if (shared.has(key)) continue;
       expect(lightChosen[key], `${key} is the same in both palettes`).not.toBe(dark[key]);
@@ -95,8 +95,8 @@ describe.each(Object.entries(palettes))("the %s palette", (_name, p) => {
     ["frost", 7],
     ["mist", 4.5],
     ["fog", 4.5],
-    ["brass-ink", 4.5],
-    ["brass-ink-hi", 4.5],
+    ["accent-ink", 4.5],
+    ["accent-ink-hi", 4.5],
     ["verdigris", 4.5],
     ["ember", 4.5],
   ] as const)("%s is readable on every surface (at least %s)", (token, min) => {
@@ -104,7 +104,7 @@ describe.each(Object.entries(palettes))("the %s palette", (_name, p) => {
   });
 
   it("the label on the key button is readable in every state of the button", () => {
-    for (const fill of ["brass", "brass-hi", "brass-lo"]) expect(ratio(c("on-brass"), c(fill)), `on ${fill}`).toBeGreaterThanOrEqual(4.5);
+    for (const fill of ["accent", "accent-hi", "accent-lo"]) expect(ratio(c("on-accent"), c(fill)), `on ${fill}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it("white text on the danger button is readable", () => {
@@ -122,8 +122,8 @@ describe.each(Object.entries(palettes))("the %s palette", (_name, p) => {
   it("the accent washes (selected rows, switches) keep their text readable", () => {
     for (const s of ["pane", "raised"] as const) {
       for (const a of [0.15, 0.2, 0.25]) {
-        const wash = over(p["--color-brass"]!, a, c(s));
-        expect(ratio(c("brass-ink"), wash), `brass-ink on ${a} over ${s}`).toBeGreaterThanOrEqual(4.5);
+        const wash = over(p["--color-accent"]!, a, c(s));
+        expect(ratio(c("accent-ink"), wash), `accent-ink on ${a} over ${s}`).toBeGreaterThanOrEqual(4.5);
         expect(ratio(c("frost"), wash), `frost on ${a} over ${s}`).toBeGreaterThanOrEqual(7);
       }
     }
@@ -131,8 +131,12 @@ describe.each(Object.entries(palettes))("the %s palette", (_name, p) => {
 
   it("lines and marks that carry meaning reach 3:1 on the panes (focus ring, selection edge, dots)", () => {
     for (const s of ["marine", "pane", "raised"] as const) {
-      for (const token of ["brass-ink", "verdigris", "ember"]) expect(ratio(c(token), c(s)), `${token} on ${s}`).toBeGreaterThanOrEqual(3);
+      for (const token of ["accent-ink", "verdigris", "ember"]) expect(ratio(c(token), c(s)), `${token} on ${s}`).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("the edge of a text box can be seen (at least 3:1 on every surface a box sits on)", () => {
+    for (const surface of ["marine", "pane", "raised"] as const) expect(ratio(c("edge"), c(surface)), `edge on ${surface}`).toBeGreaterThanOrEqual(3);
   });
 
   it("each surface step is a visible step from the one before (ground, pane, raised, hover)", () => {

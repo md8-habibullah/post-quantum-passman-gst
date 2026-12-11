@@ -43,8 +43,8 @@ export function AccountSheet({ open, onClose }: { open: boolean; onClose: () => 
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Accounts" variant="dialog" size="sm" titleIcon={<UserRound className="size-5 text-brass-ink" aria-hidden />}>
-      <p className="mb-3 text-[0.93em] text-mist">Each account is its own vault with its own master password. Switching keeps this one behind its PIN, or locks it when it has none.</p>
+    <Sheet open={open} onClose={onClose} title="Accounts" variant="dialog" size="sm" titleIcon={<UserRound className="size-5 text-accent-ink" aria-hidden />}>
+      <p className="mb-3 text-mist">Each account is its own vault with its own master password. Switching keeps this one behind its PIN, or locks it when it has none.</p>
       <ul className="flex flex-col gap-1">
         {profiles.map((p) => {
           const on = p.id === current?.id;
@@ -54,9 +54,9 @@ export function AccountSheet({ open, onClose }: { open: boolean; onClose: () => 
                 <Avatar title={p.displayName} picture={p.picture} size={38} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{p.displayName}</span>
-                  <span className="block text-[0.86em] text-mist">{accountNote(p, on, limited, isLabelledDemo(device, p))}</span>
+                  <span className="block text-small text-mist">{accountNote(p, on, limited, isLabelledDemo(device, p))}</span>
                 </span>
-                {on && <Check className="size-[18px] shrink-0 text-brass-ink" aria-label="Open now" />}
+                {on && <Check className="size-4 shrink-0 text-accent-ink" aria-label="Open now" />}
               </button>
             </li>
           );
@@ -64,7 +64,7 @@ export function AccountSheet({ open, onClose }: { open: boolean; onClose: () => 
       </ul>
       {limited && (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-hairline bg-pane px-3.5 py-3">
-          <p className="min-w-0 flex-1 basis-48 text-[0.93em] text-mist">Opened with the PIN. Secrets and settings ask for your master password.</p>
+          <p className="min-w-0 flex-1 basis-48 text-mist">Opened with the PIN. Secrets and settings ask for your master password.</p>
           <Button icon={<KeyRound className="size-4" />} onClick={() => void unlockFully()}>Use master password</Button>
         </div>
       )}
@@ -99,7 +99,7 @@ export function AccountChip({ compact = false, className = "" }: { compact?: boo
           <>
             <span className="min-w-0 flex-1">
               <span className="block truncate leading-5 font-semibold">{profile.displayName}</span>
-              <span className="block text-[0.8em] leading-4 text-fog">{limited ? "On its PIN" : "Switch account"}</span>
+              <span className="block text-small leading-4 text-fog">{limited ? "On its PIN" : "Switch account"}</span>
             </span>
             <ChevronsUpDown className="size-4 shrink-0 text-fog" aria-hidden />
           </>
@@ -126,7 +126,7 @@ export function AccountBar({ className = "" }: { className?: string }) {
       <ScanButton />
       {!profile.demo && (
         <IconButton label="Lock now" onClick={() => void lockVault()}>
-          <Lock className="size-[18px]" />
+          <Lock className="size-5" />
         </IconButton>
       )}
       <button
@@ -137,7 +137,7 @@ export function AccountBar({ className = "" }: { className?: string }) {
         className="pressable relative grid size-10 place-items-center rounded-lg hover:bg-raised/60 pointer-coarse:size-12"
       >
         <Avatar title={profile.displayName} picture={picture} size={32} />
-        {limited && <span aria-hidden className="absolute right-1 bottom-1 grid size-4 place-items-center rounded-full bg-marine ring-2 ring-pane"><KeyRound className="size-2.5 text-brass-ink" /></span>}
+        {limited && <span aria-hidden className="absolute right-1 bottom-1 grid size-4 place-items-center rounded-full bg-marine ring-2 ring-pane"><KeyRound className="size-2.5 text-accent-ink" /></span>}
       </button>
       <AccountSheet open={open} onClose={() => setOpen(false)} />
     </div>

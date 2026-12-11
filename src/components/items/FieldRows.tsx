@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Eye, EyeOff, KeyRound } from "lucide-react";
 import { be } from "../../state/app";
 import { withItemPassword } from "../reprompt/Reprompt";
@@ -12,12 +12,15 @@ import { CountdownRing } from "../ui/Ring";
 /** Passwords are tinted by character class (letters, digits, symbols) so they can be read aloud or retyped. */
 export function PasswordText({ value }: { value: string }) {
   const parts = useMemo(() => [...value].map((ch) => ({ ch, cls: charClass(ch) })), [value]);
+  // A passphrase wraps between its words, not inside one; anything else wherever the line ends.
+  const words = /^[A-Za-z]+\d?(?:[-._ ][A-Za-z]+\d?){2,}$/.test(value);
   return (
-    <span className="font-mono text-[1.02em] leading-6 font-medium tracking-[0.02em] break-all">
+    <span className={`font-mono leading-6 font-medium tracking-[0.02em] ${words ? "break-words" : "break-all"}`}>
       {parts.map((p, i) => (
-        <span key={i} className={p.cls === "digit" ? "text-brass-ink-hi" : p.cls === "symbol" ? "text-verdigris" : "text-frost"}>
-          {p.ch}
-        </span>
+        <Fragment key={i}>
+          <span className={p.cls === "digit" ? "text-accent-ink-hi" : p.cls === "symbol" ? "text-verdigris" : "text-frost"}>{p.ch}</span>
+          {words && p.cls === "symbol" && <wbr />}
+        </Fragment>
       ))}
     </span>
   );
@@ -44,7 +47,7 @@ export function CopyButton({ label, onCopy, disabled }: { label: string; onCopy:
         }
       }}
     >
-      {done ? <Check className="size-[18px]" /> : <Copy className="size-[18px]" />}
+      {done ? <Check className="size-4" /> : <Copy className="size-4" />}
     </IconButton>
   );
 }
@@ -54,7 +57,7 @@ export function FieldRow({ label, children, actions }: { label: string; children
   return (
     <div className="flex items-center gap-3 border-b border-hairline px-4 py-3 last:border-b-0 pointer-coarse:py-3.5">
       <div className="min-w-0 flex-1">
-        <p className="text-[0.86em] font-medium text-fog">{label}</p>
+        <p className="text-small font-medium text-fog">{label}</p>
         <div className="mt-0.5 min-w-0">{children}</div>
       </div>
       {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
@@ -75,11 +78,11 @@ export function HiddenPill({ note }: { note?: boolean }) {
 export function RevealToggle({ revealed, onReveal, onHide, asks = false }: { revealed: boolean; onReveal: () => void; onHide: () => void; asks?: boolean }) {
   return revealed ? (
     <IconButton label="Hide" onClick={onHide}>
-      <EyeOff className="size-[18px]" />
+      <EyeOff className="size-4" />
     </IconButton>
   ) : (
     <IconButton label={asks ? "Reveal (asks for your master password)" : "Reveal"} onClick={onReveal}>
-      <Eye className="size-[18px]" />
+      <Eye className="size-4" />
     </IconButton>
   );
 }
@@ -147,7 +150,7 @@ export function useTotp(id: string, enabled: boolean, title = "this item", key?:
  */
 function NeighbourCodes({ now, soon, onCopy }: { now: TotpNow; soon: boolean; onCopy: (code: string) => Promise<void> }) {
   return (
-    <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[0.86em] text-mist">
+    <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-small text-mist">
       <button
         type="button"
         aria-label={`Copy the next code, ${now.next.split("").join(" ")}`}
@@ -175,7 +178,7 @@ export function TotpValue({ id, title, onCopy, fieldKey, label = "One-time code"
       <FieldRow label={label}>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-mist">Hidden. This item asks for your master password.</span>
-          <Button className="min-h-8" icon={<KeyRound className="size-3.5" />} onClick={() => void unlock().catch(() => undefined)}>Show code</Button>
+          <Button className="min-h-8" icon={<KeyRound className="size-4" />} onClick={() => void unlock().catch(() => undefined)}>Show code</Button>
         </div>
       </FieldRow>
     );
@@ -191,13 +194,13 @@ export function TotpValue({ id, title, onCopy, fieldKey, label = "One-time code"
           key={now?.code}
           role="timer"
           aria-label={now ? `Code ${now.code.split("").join(" ")}, ${seconds} seconds left` : "Loading code"}
-          className={`font-mono text-[1.9rem] leading-9 font-medium tracking-[0.08em] tabular-nums ${tone === "critical" ? "animate-pulse-once text-ember" : "text-frost"}`}
+          className={`font-mono text-title leading-9 font-medium tracking-[0.08em] tabular-nums ${tone ==="critical" ? "animate-pulse-once text-ember" : "text-frost"}`}
         >
           {now ? groupDigits(now.code) : "••• •••"}
         </span>
         {now && (
           <CountdownRing totalMs={now.period * 1000} remainingMs={remainingMs} windowKey={now.validUntilMs} color={TONE_COLOR[tone]} size={34} stroke={3}>
-            <span className="relative text-[0.78em] font-semibold tabular-nums">{seconds}</span>
+            <span className="relative text-small font-semibold tabular-nums">{seconds}</span>
           </CountdownRing>
         )}
       </div>

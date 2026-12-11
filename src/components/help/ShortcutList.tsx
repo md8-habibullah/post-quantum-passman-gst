@@ -15,7 +15,7 @@ export function ShortcutList({ columns = false }: { columns?: boolean }) {
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   {s.combos.map((c, i) => (
                     <span key={c} className="inline-flex items-center gap-3">
-                      {i > 0 && <span className="text-[0.8em] text-fog">or</span>}
+                      {i > 0 && <span className="text-small text-fog">or</span>}
                       <Combo combo={c} />
                     </span>
                   ))}

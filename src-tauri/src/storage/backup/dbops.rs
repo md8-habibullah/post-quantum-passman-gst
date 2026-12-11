@@ -286,6 +286,34 @@ pub fn seed_target(conn: &Connection, target_id: &str, now: u64) -> Result<()> {
     Ok(())
 }
 
+/// The list of items goes after everything else, files included, so that it never speaks of something not yet sent.
+const LIST_RANK: i64 = 8;
+
+/// Queue the job that brings a target's list of items up to date. One that is already queued is left as it is: it runs
+/// after whatever is ahead of it, so bumping it would only keep it in the queue after it has done its work.
+pub fn queue_list(conn: &Connection, target_id: &str, now: u64) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO outbox (target_id, kind, ref, version, ts, rank, enqueued_at)
+         SELECT id, 'targets', ?2, 0, 0, ?3, ?4 FROM targets WHERE id = ?1",
+        params![target_id, super::index::INDEX_REF, LIST_RANK, to_i64(now)?],
+    )?;
+    Ok(())
+}
+
+/// Queue one item for one target again: its latest state and this device's own snapshots of it.
+pub fn requeue_item(conn: &Connection, target_id: &str, item_id: &str, now: u64) -> Result<()> {
+    enqueue_for_target(conn, target_id, JobKind::Item, item_id, 0, 0, now)?;
+    conn.execute(
+        &format!(
+            "INSERT INTO outbox (target_id, kind, ref, version, ts, rank, enqueued_at)
+             SELECT ?1, 'version', item_id, version, ts, ?3, ?4 FROM versions
+             WHERE item_id = ?2 AND origin = 'local' {UPSERT_TAIL}"
+        ),
+        params![target_id, item_id, JobKind::Version.rank(), to_i64(now)?],
+    )?;
+    Ok(())
+}
+
 /// Drop the queued uploads of an item that was just erased (its tombstone and purge jobs are
 /// queued next).
 pub fn forget_pending(conn: &Connection, item_id: &str) -> Result<()> {
@@ -596,6 +624,17 @@ impl Store {
                 |r| Ok((r.get::<_, Option<String>>(0)?, from_i64(r.get(1)?))),
             )
             .optional()?)
+    }
+
+    /// Every `(key, version)` remembered for a target.
+    pub fn remote_objects_of(&self, target_id: &str) -> Result<Vec<(String, u64)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT key, version FROM remote_objects WHERE target_id = ?1")?;
+        let rows = stmt.query_map([target_id], |r| {
+            Ok((r.get::<_, String>(0)?, from_i64(r.get(1)?)))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     pub fn set_remote_object(

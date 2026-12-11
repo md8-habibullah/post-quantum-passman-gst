@@ -29,9 +29,9 @@ describe("matchKey", () => {
     expect(matchKey(key("?", { shiftKey: true }), idle)).toMatchObject({ id: "help" });
   });
   it("runs mod combos everywhere, with Ctrl on Linux and Command on a Mac", () => {
-    expect(matchKey(key("k", { ctrlKey: true }), { ...idle, typing: true })).toMatchObject({ id: "search" });
+    expect(matchKey(key("k", { ctrlKey: true }), { ...idle, typing: true })).toMatchObject({ id: "palette" });
     expect(matchKey(key("k", { metaKey: true }), idle)).toBeNull();
-    expect(matchKey(key("k", { metaKey: true }), { ...idle, isMac: true })).toMatchObject({ id: "search" });
+    expect(matchKey(key("k", { metaKey: true }), { ...idle, isMac: true })).toMatchObject({ id: "palette" });
     expect(matchKey(key(",", { ctrlKey: true }), idle)).toMatchObject({ id: "settings" });
     expect(matchKey(key("L", { ctrlKey: true, shiftKey: true }), idle)).toMatchObject({ id: "lockApp" });
     expect(matchKey(key("l", { ctrlKey: true }), idle)).toMatchObject({ id: "lock" });

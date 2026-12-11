@@ -36,7 +36,7 @@ function ChangePassword({ open, onClose }: { open: boolean; onClose: () => void 
   }
 
   return (
-    <Sheet open={open} onClose={close} title="Change master password" variant="dialog" size="sm" dismissible={!busy} titleIcon={<KeyRound className="size-5 text-brass-ink" aria-hidden />}>
+    <Sheet open={open} onClose={close} title="Change master password" variant="dialog" size="sm" dismissible={!busy} titleIcon={<KeyRound className="size-5 text-accent-ink" aria-hidden />}>
       <form onSubmit={submit} className="flex flex-col gap-4 pt-1">
         <Field label="Current master password" error={error}>
           {({ id, describedBy, invalid }) => <TextInput id={id} data-autofocus type="password" autoComplete="current-password" value={current} invalid={invalid} aria-describedby={describedBy} disabled={busy} onChange={(e) => setCurrent(e.target.value)} />}
@@ -67,7 +67,7 @@ export function SecurityPage() {
   return (
     <>
       <Group title="Security" heading={false}>
-        <Row title="Clear copied secrets after" description="Passwords and other secrets are removed from the clipboard after this long.">
+        <Row title="Clear copied secrets after" description="Passwords and other secrets are removed from the clipboard after this long, and when Hexis closes.">
           <Segmented<ClipboardClear> label="Clipboard clear time" value={clipboardClear} onChange={setClipboardClear} options={[{ value: 15, label: "15 s" }, { value: 30, label: "30 s" }, { value: 60, label: "60 s" }]} />
         </Row>
         <Row title="Master password" description="Re-encrypts only the key that guards your vault, so it is quick.">
@@ -75,13 +75,13 @@ export function SecurityPage() {
         </Row>
         <AccountPinRow />
         {!demo && (
-          <Row title="Lock the vault" description={hasPin ? "Closes the vault. Your PIN opens it again until the lock timer ends; after that, the master password." : "Wipes the vault key from memory. You will need your master password to open it again."}>
+          <Row title="Lock the vault" description={hasPin ? "Hides the vault. Its key stays in memory, so your PIN opens it again until the lock timer ends; after that, the master password." : "Wipes the vault key from memory. You will need your master password to open it again."}>
             <Button icon={<Lock className="size-4" />} onClick={() => void lockVault()}>Lock now</Button>
           </Row>
         )}
       </Group>
       <Group title="Remove Hexis from this device">
-        <Row title="Remove everything Hexis keeps here" description="Before you uninstall Hexis, use this so that nothing is left behind: every vault and file, the app lock, its settings, and anything its window stored as cache or cookies. Backups in your S3 buckets are not touched.">
+        <Row title="Remove everything Hexis keeps here" description="Before you uninstall Hexis, use this so that nothing is left behind: every vault and file, the app lock, its settings, and anything its window stored as cache or cookies. Your backups are not touched, including one kept in a folder.">
           <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setRemoving(true)}>Remove…</Button>
         </Row>
       </Group>

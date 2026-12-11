@@ -39,7 +39,7 @@ function Snapshot({ draft, version, onClose, onRestore, current }: { draft: Item
       {draft && (
         <dl className="flex flex-col divide-y divide-hairline rounded-lg bg-raised/50">
           <div className="px-4 py-3">
-            <dt className="text-[0.86em] font-medium text-fog">Title</dt>
+            <dt className="text-small font-medium text-fog">Title</dt>
             <dd className="mt-0.5 font-semibold">{draft.title}</dd>
           </div>
           {groupSignIns(FIELD_SCHEMA[draft.type].flatMap((s) => {
@@ -48,18 +48,18 @@ function Snapshot({ draft, version, onClose, onRestore, current }: { draft: Item
             return stored.map((x, i) => ({ key: x.key, label: stored.length > 1 ? `${s.label} ${i + 1}` : s.label, kind: s.kind, value: x.value }));
           })).map((f) => (
             <div key={f.key} className="px-4 py-3">
-              <dt className="text-[0.86em] font-medium text-fog">{f.label}</dt>
+              <dt className="text-small font-medium text-fog">{f.label}</dt>
               <dd className="mt-0.5">
                 {f.kind === "password" ? <PasswordText value={f.value} />
                   : f.kind === "totp" ? <span className="text-mist">One-time code setup is saved with this version.</span>
-                  : f.kind === "note" ? <span className="font-mono text-[0.97em] leading-6 break-words whitespace-pre-wrap">{f.value}</span>
+                  : f.kind === "note" ? <span className="font-mono leading-6 break-words whitespace-pre-wrap">{f.value}</span>
                   : <span className="break-all">{f.value}</span>}
               </dd>
             </div>
           ))}
           {draft.customFields.map((c, i) => (
             <div key={i} className="px-4 py-3">
-              <dt className="text-[0.86em] font-medium text-fog">{c.name}</dt>
+              <dt className="text-small font-medium text-fog">{c.name}</dt>
               <dd className="mt-0.5 break-all">{c.hidden ? <PasswordText value={c.value} /> : c.value}</dd>
             </div>
           ))}
@@ -120,9 +120,9 @@ export function VersionHistory({ id, title, version, stamp = 0, openSignal = 0 }
         onClick={() => setOpen((o) => !o)}
         className="pressable flex min-h-11 w-full items-center gap-3 rounded-lg px-4 text-left hover:bg-raised/60"
       >
-        <History className="size-[18px] text-mist" aria-hidden />
+        <History className="size-4 text-mist" aria-hidden />
         <span className="flex-1 font-semibold">Version history</span>
-        <span className="text-[0.86em] text-fog">{entries ? plural(entries.length, "version") : `Version ${version}`}</span>
+        <span className="text-small text-fog">{entries ? plural(entries.length, "version") : `Version ${version}`}</span>
         <ChevronDown className={`size-4 text-mist transition-transform duration-100 ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
       <AnimatePresence initial={false}>
@@ -137,27 +137,27 @@ export function VersionHistory({ id, title, version, stamp = 0, openSignal = 0 }
                   const lifecycle = e.event === "trashed" || e.event === "restored";
                   return (
                     <li key={`${e.version}-${e.timestamp}-${e.otherDevice ? "o" : "l"}`} className="relative py-2.5">
-                      <span aria-hidden className={`absolute top-[18px] -left-[25px] size-2.5 rounded-full border-2 ${isLatest ? "border-brass-ink bg-brass-ink" : "border-mist/60 bg-pane"}`} />
+                      <span aria-hidden className={`absolute top-[18px] -left-[25px] size-2.5 rounded-full border-2 ${isLatest ? "border-accent-ink bg-accent-ink" : "border-mist/60 bg-pane"}`} />
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <span className="font-semibold">Version {e.version}</span>
-                        {isLatest && <span className="rounded-full bg-brass/15 px-2 py-0.5 text-[0.8em] font-medium text-brass-ink-hi">Current</span>}
-                        {e.otherDevice && <span className="rounded-full bg-raised px-2 py-0.5 text-[0.8em] font-medium text-mist shadow-e1">From another device</span>}
+                        {isLatest && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-small font-medium text-accent-ink-hi">Current</span>}
+                        {e.otherDevice && <span className="rounded-full bg-raised px-2 py-0.5 text-small font-medium text-mist shadow-e1">From another device</span>}
                         <span className="text-mist">{e.event === "edited" && e.restoredFrom ? `Combined with the other device’s version ${e.restoredFrom}` : `${EVENT_LABEL[e.event]}${e.restoredFrom ? ` (version ${e.restoredFrom})` : ""}`}</span>
                       </div>
-                      <p className="mt-0.5 text-[0.86em] text-fog" title={exactTime(e.timestamp)}>
+                      <p className="mt-0.5 text-small text-fog" title={exactTime(e.timestamp)}>
                         {exactTime(e.timestamp)}, {relativeTime(e.timestamp)}
                       </p>
                       {e.changedFields.length > 0 && (
                         <p className="mt-1.5 flex flex-wrap gap-1.5">
                           {e.changedFields.map((f) => (
-                            <span key={f} className="rounded-full bg-raised px-2.5 py-0.5 text-[0.8em] text-mist shadow-e1">{fieldName(f)}</span>
+                            <span key={f} className="rounded-full bg-raised px-2.5 py-0.5 text-small text-mist shadow-e1">{fieldName(f)}</span>
                           ))}
                         </p>
                       )}
                       {!lifecycle && (
                         <p className="mt-2 flex gap-1.5">
-                          <Button className="min-h-8" icon={<Eye className="size-3.5" />} onClick={() => void view(e.version)}>View</Button>
-                          {!isLatest && <Button variant="ghost" className="min-h-8 text-brass-ink hover:text-brass-ink-hi" icon={<RotateCcw className="size-3.5" />} onClick={() => void restore(e.version)}>Restore this version</Button>}
+                          <Button className="min-h-8" icon={<Eye className="size-4" />} onClick={() => void view(e.version)}>View</Button>
+                          {!isLatest && <Button variant="ghost" className="min-h-8 text-accent-ink hover:text-accent-ink-hi" icon={<RotateCcw className="size-4" />} onClick={() => void restore(e.version)}>Restore this version</Button>}
                         </p>
                       )}
                     </li>

@@ -22,6 +22,7 @@ node e2e/real-bridge.mjs                            # passkeys in a Linux browse
 node e2e/real-bridge-firefox.mjs                    # the same chain in a headless Firefox with the extension as a temporary add-on (needs firefox on the PATH)
 node e2e/real-disguise.mjs                          # app name and icon (writes a launcher entry in a temp XDG folder)
 node e2e/real-backup.mjs                            # backup targets against scripts/mock_s3.py
+node e2e/real-kinds.mjs                             # folder and WebDAV backups (scripts/mock_webdav.py), restore from the folder
 node e2e/real-sync.mjs                              # two devices, pull and reconcile, the generator settings, no idle traffic
 node e2e/real-multi-s3.mjs                          # one primary and two secondary buckets on real S3-compatible servers (needs Docker)
 ```

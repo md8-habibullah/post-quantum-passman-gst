@@ -68,6 +68,7 @@ impl Fx {
         )));
         fx.app
             .backup_add(BackupTargetInput {
+                kind: Default::default(),
                 name: "Mem".into(),
                 endpoint: Some("https://s3.example.net".into()),
                 region: "r".into(),
@@ -238,6 +239,28 @@ fn picking_sniffs_the_content_and_hides_the_path() {
         fx.pick("again.json", fixture!("bitwarden.json")).handle,
         pick.handle
     );
+}
+
+#[test]
+fn a_dropped_file_is_opened_like_a_picked_one_and_only_while_unlocked() {
+    let fx = Fx::new();
+    let path = fx.write("a.csv", CHROME);
+    let pick = fx.app.import_dropped(path.clone()).unwrap();
+    assert_eq!(pick.file_name, "a.csv");
+    assert_eq!(pick.format, "chrome-csv");
+    let wire = serde_json::to_string(&pick).unwrap();
+    assert!(!wire.contains('/'), "no path reaches the page: {wire}");
+    assert!(fx
+        .app
+        .import_preview(opts(&pick.handle, "chrome-csv", "skip_duplicates"))
+        .is_ok());
+    // A folder is refused with a reason.
+    assert_eq!(
+        code(fx.app.import_dropped(fx.files.path().to_path_buf())),
+        "unsupported_file"
+    );
+    fx.app.lock();
+    assert_eq!(code(fx.app.import_dropped(path)), "locked");
 }
 
 #[test]
@@ -422,6 +445,112 @@ fn a_preview_changes_nothing_and_a_commit_adds_everything_with_history() {
     // The worker drains what the import queued.
     fx.app.backup_run(None).unwrap();
     assert_eq!(fx.queued(), 0);
+}
+
+/// A Bitwarden login that changed its password twice and a hidden field once, newest first as Bitwarden writes it.
+const WITH_HISTORY: &[u8] = br#"{"encrypted":false,"items":[{"type":1,"name":"Bank","creationDate":"2023-01-01T00:00:00Z",
+  "login":{"username":"ana","password":"third"},"fields":[{"name":"PIN code","value":"2222","type":1}],
+  "passwordHistory":[
+    {"lastUsedDate":"2024-06-01T00:00:00Z","password":"second"},
+    {"lastUsedDate":"2024-03-01T00:00:00Z","password":"PIN code: 1111"},
+    {"lastUsedDate":"2023-05-01T00:00:00Z","password":"first"}]}]}"#;
+
+#[test]
+fn old_passwords_from_bitwarden_become_the_items_version_history() {
+    let fx = Fx::with_target();
+    let (versions, queued) = (fx.count("SELECT count(*) FROM versions"), fx.queued());
+    let out = fx.import("bitwarden-json", "skip_duplicates", "bw.json", WITH_HISTORY);
+    assert_eq!((out.added, out.failed), (1, 0));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(fx.count("SELECT count(*) FROM versions"), versions + 4);
+    assert_eq!(fx.queued(), queued + 5, "four versions and the item");
+
+    let id = fx.id_of("Bank");
+    let history = fx.app.history_list(&id).unwrap();
+    let (v, events): (Vec<u64>, Vec<ItemEvent>) =
+        history.iter().map(|h| (h.version, h.event)).unzip();
+    assert_eq!(v, [4, 3, 2, 1], "newest first");
+    assert_eq!(events[3], ItemEvent::Created);
+    assert!(events[..3].iter().all(|e| *e == ItemEvent::Edited));
+    let changed: Vec<&[String]> = history
+        .iter()
+        .map(|h| h.changed_fields.as_slice())
+        .collect();
+    assert_eq!(changed[0], ["password"]);
+    assert_eq!(changed[2], ["password"]);
+    // Versions are dated by the file: made in 2023, then each time something was replaced.
+    let times: Vec<u64> = history.iter().rev().map(|h| h.timestamp).collect();
+    assert_eq!(
+        times[..3],
+        [1_672_531_200_000, 1_682_899_200_000, 1_709_251_200_000]
+    );
+    assert!(
+        times[3] > 1_717_200_000_000,
+        "the newest is dated like any import"
+    );
+
+    let at = |version: u64| {
+        let d = fx.app.history_get(&id, version, Some(PW.into())).unwrap();
+        (
+            d.fields["password"].clone(),
+            d.custom_fields[0].value.clone(),
+        )
+    };
+    assert_eq!(at(1), ("first".to_string(), "1111".to_string()));
+    assert_eq!(at(2), ("second".to_string(), "1111".to_string()));
+    assert_eq!(at(3), ("second".to_string(), "2222".to_string()));
+    assert_eq!(at(4), ("third".to_string(), "2222".to_string()));
+    assert_eq!(
+        fx.app.item_reveal(&id, Some(PW.into())).unwrap().fields["password"],
+        "third"
+    );
+
+    // An old password can be brought back like any version.
+    fx.app.history_restore(&id, 1, Some(PW.into())).unwrap();
+    assert_eq!(
+        fx.app.item_reveal(&id, Some(PW.into())).unwrap().fields["password"],
+        "first"
+    );
+    fx.app.backup_run(None).unwrap();
+    assert_eq!(fx.queued(), 0);
+}
+
+#[test]
+fn an_item_that_is_already_here_keeps_its_own_history_and_the_import_says_so() {
+    let fx = Fx::new();
+    fx.import("bitwarden-json", "skip_duplicates", "bw.json", WITH_HISTORY);
+    let id = fx.id_of("Bank");
+    let changed = String::from_utf8(WITH_HISTORY.to_vec())
+        .unwrap()
+        .replace(r#""password":"third""#, r#""password":"fourth""#);
+    let out = fx.import(
+        "bitwarden-json",
+        "append_version",
+        "bw2.json",
+        changed.as_bytes(),
+    );
+    assert_eq!((out.added, out.appended), (0, 1));
+    assert_eq!(
+        fx.app.history_list(&id).unwrap().len(),
+        5,
+        "one more version, nothing behind"
+    );
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("their own version history")),
+        "{:?}",
+        out.warnings
+    );
+    // Skipping duplicates says nothing about history.
+    let again = fx.import(
+        "bitwarden-json",
+        "skip_duplicates",
+        "bw3.json",
+        WITH_HISTORY,
+    );
+    assert_eq!(again.skipped, 1);
+    assert!(again.warnings.is_empty(), "{:?}", again.warnings);
 }
 
 #[test]
