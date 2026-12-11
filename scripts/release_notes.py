@@ -61,9 +61,10 @@ def build(version: str, repo: str, site: str, sums: str, changelog: str, apk_cer
     table = downloads_table(sums)
     parts = [
         f"**Hexis {version}** is a password, one-time-code, note and file vault with post-quantum encryption "
-        "(ML-KEM-1024 with X25519, Argon2id, XChaCha20-Poly1305). It lives on your device and syncs, sealed, to the "
-        "S3-compatible storage you choose: one bucket, or several at once (a master and mirrors). Without a bucket it works "
-        "fully offline, and nothing is sent anywhere else.",
+        "(ML-KEM-1024 with X25519, Argon2id, XChaCha20-Poly1305). It lives on your device and works without a network. "
+        "Backups are optional and sealed before they leave it: S3-compatible storage, a WebDAV folder or a folder on your "
+        "computer, one or several at once. Nothing is collected. By default the app also asks websites for their icons and "
+        "reads the time from three well-known sites; both can be switched off.",
         "> Not independently audited. Keep a separate backup of anything you cannot lose.",
         "## Install",
         "**Linux**, one command. It detects your system and installs the signed package for it, or a checked download:",

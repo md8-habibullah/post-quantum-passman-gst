@@ -2,6 +2,12 @@
 
 Update this file after every major milestone. Newest entries first.
 
+## Update (2026-12-11, 1.1.0 published; stale public wording corrected)
+
+1.1.0 is published from `6d76aef`. Corrected afterwards: the release-notes introduction (`scripts/release_notes.py`) said nothing is sent anywhere without a bucket, although website icons and the time check are on by default; the website and README still said Android autofill and passkeys were not tried on a real phone.
+
+Dependabot PR #19 was closed unmerged: `ureq` 3.6.0 turns the `rustls` feature into `aws-lc-rs` instead of `ring`. To take it, keep `ring` explicitly and test on desktop and Android. Its `serde_json` and `getrandom` patch updates were not applied.
+
 ## Update (2026-12-11, library updates added to 1.1.0)
 
 The nine open Dependabot pull requests were applied together on the release branch: `keepass` 0.17.0 to 0.18.7 (the only `Cargo.toml` change), `psl` 2.1.276, `zip` 9.9.0, `sha2` 0.11.3, Vite 8.4.2 (Rolldown 1.4.0), Vitest 5.1.2, `marked` 18.4.1, `@types/node` 26.6.12, `@types/react` 19.3.3. Where a newer release existed than the one in the pull request, the newer one was taken. Dependabot now sends minor and patch updates as one pull request per ecosystem.
