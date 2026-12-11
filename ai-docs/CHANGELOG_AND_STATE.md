@@ -2,6 +2,28 @@
 
 Update this file after every major milestone. Newest entries first.
 
+## Update (2026-12-11, first run on a phone): autofill and passkeys fixed, version 1.1.0
+
+Autofill, passkeys and the password report were tried on a real phone (Android 16, Brave) with a debug build. **In releases 0.5.0 and 1.0.0 passkeys never worked** (the first fault below). It hid the next three, which no released or nightly build could reach. The nightly build keeps the first fault until these changes are pushed.
+
+**Fixed** (details for users are in `CHANGELOG.md` under Unreleased).
+
+* The services opened a folder of their own (`dataDir/<identifier>`; Tauri's data folder on Android is `dataDir` itself). Passkeys saw no vault, and the app aborted when opened after a service had started it.
+* The sheet crashed when it showed the unlock screen (`colorError` asked of Material's `R`).
+* The sheet showed the master password in plain letters (`setSingleLine()` after the password input type).
+* With no account chosen the sheet could not unlock (`optString` turns the core's `null` into "null").
+* The sample vault counted as open for the phone's services.
+* Settings > Passkeys did not say whether Android uses Hexis; it can be switched on while Android gives it nothing (`chosen`, `PASSKEYS.md` section 4).
+* The passkey sheets named a website by the name it sends, not by its address.
+
+**Seen working on the phone.** Autofill: suggestion, unlock, both boxes filled, app open and closed. Passkeys: saved on a public test site, then used to sign in from a closed app. Password report: runs and fits the screen. No crashes.
+
+**Checked.** `scripts/verify_all.sh`: type check, 242 frontend tests, production build, 200 script tests, extension tests, `cargo fmt`, `cargo clippy`, 1230 Rust tests (3 ignored). Browser suites all pass but the two old duplicate-count checks in `import-ui`.
+
+**NOT verified.** Chrome and other browsers, autofill or passkeys inside an app, an "ask again" login in the sheet, the app lock closed, the hybrid (QR code) transport, a release (R8) build, any second phone.
+
+**Why the tests missed it.** Nothing automated runs the Kotlin on a device. Every change to `scripts/android/` needs a phone run.
+
 ## Update (2026-12-11, after the redesign): password report, not released
 
 The first "later" item of `REDESIGN_PLAN.html`. The other two are not started: a recovery key (the owner's decision) and an outside security review.

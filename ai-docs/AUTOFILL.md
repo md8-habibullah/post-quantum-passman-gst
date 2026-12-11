@@ -88,7 +88,7 @@ tree of boxes; it does not prove which website a box belongs to, so the rules be
 ### What the person does
 
 1. Once: turn autofill on in Hexis's settings, then choose Hexis as the phone's autofill service (the button there
-   opens that screen). Chrome also needs "Autofill using another service" in Chrome's own settings.
+   opens that screen). Chrome and Brave also need "Autofill using another service" in the browser's own settings.
 2. On a sign-in screen, tap a box, then **Fill with Hexis**.
 3. A Hexis sheet opens. Unlock if asked, then tap the login. The boxes are filled. Nothing is submitted.
 
@@ -147,5 +147,7 @@ screen = {package, certSha256, fields[{hints, inputType, htmlType, autocomplete,
 | The switch | `commands/autofill_service.rs`, `ProviderPlugin.kt`, `settings/AutofillPage.tsx` |
 | Manifest entries, and the rule that allows this one more service | `scripts/android_patch_manifest.py`, `scripts/check_no_notifications.py` |
 
-**Not verified:** anything on a phone or an emulator. The code compiles into a debug APK; whether Android shows the
-suggestion, what each browser really sends, and whether the boxes get filled have not been seen.
+**Seen on a phone** (2026-12-11, Android 16, Brave, a public test sign-in page): the suggestion, the sheet, unlocking it with
+the master password, and both boxes filled, with the app open and after it was closed. A screenshot of the sheet is black.
+
+**Not verified:** Chrome and other browsers, apps (the website's word for them), frames, Android 9, a release (R8) build.

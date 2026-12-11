@@ -36,3 +36,26 @@ pub fn get_or_open(dir: &Path) -> Result<Arc<AppCore>, StorageError> {
     let _ = CORE.set(Arc::clone(&core));
     Ok(core)
 }
+
+/// The core for the Android services (autofill and passkeys). `android_data_dir` is `Context.getDataDir()`, and that is
+/// also what Tauri's `app_data_dir` gives the window on Android: unlike on a computer, no folder named after the app is
+/// added to it.
+pub fn for_service(android_data_dir: &str) -> Result<Arc<AppCore>, StorageError> {
+    get_or_open(Path::new(android_data_dir))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 0.5.0 and 1.0.0 added the app's name to the folder here: the services saw no vault, and the app crashed when it was
+    /// opened in a process that one of them had started.
+    #[test]
+    fn the_services_and_the_window_use_one_core_in_one_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = for_service(dir.path().to_str().unwrap()).unwrap();
+        let window = get_or_open(dir.path()).unwrap();
+        assert!(Arc::ptr_eq(&service, &window));
+        assert_eq!(window.data_dir(), dir.path());
+    }
+}

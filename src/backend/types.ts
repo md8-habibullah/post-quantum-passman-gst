@@ -476,10 +476,11 @@ export interface FolderChange {
   moved: number;
   prefs: PrefsView;
 }
-/** `supported`: Android 14 or later with the system's Credential Manager. `enabled`: the provider is on (Android's list still asks the person to choose Hexis). */
+/** `supported`: Android 14 or later with the system's Credential Manager. `enabled`: the provider is on. `chosen`: Android says it uses it (the person's choice there). */
 export interface PasskeyProviderStatus {
   supported: boolean;
   enabled: boolean;
+  chosen: boolean;
 }
 
 /** Android's autofill. `enabled`: our service is switched on. `chosen`: the person picked Hexis in the system's settings. */

@@ -38,11 +38,14 @@ try {
   const on = await openButton();
   check("with the switch on the button is enabled", on?.disabled === false);
   check("the page says Android must still be told to use Hexis", (await p.text()).includes("pick Hexis"));
+  check("and what to do when Android already shows Hexis", (await p.text()).includes("pick None first, then Hexis again"));
   check("a toast says the same", (await p.text()).includes("Hexis can now offer passkeys"));
   await p.shot(`${SP}/shots2/provider-on.png`);
   await p.click("button", "Open Android settings");
   await sleep(300);
   check("opening Android's settings raises no error", !(await p.text()).includes("Could not open"));
+  await p.waitFor(`document.body.innerText.includes('Android uses Hexis for passkeys')`, { timeout: 5000 }).catch(() => {});
+  check("once Hexis is chosen there, the page says Android uses it", (await p.text()).includes("Android uses Hexis for passkeys"));
 
   // ---- the summary in the list follows, and the switch can be turned off again
   await p.click('button[role=switch][aria-label="Offer Hexis for passkeys"]');

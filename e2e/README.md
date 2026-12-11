@@ -49,7 +49,7 @@ node e2e/real-multi-s3.mjs                          # one primary and two second
 
 Nothing in this folder can start Android's Credential Manager. After installing a build on an Android 14 or newer phone, check these, and write down the phone model and Android version with the result:
 
-1. Settings > Passkeys: switch on "Offer Hexis for passkeys", tap "Open Android settings", choose Hexis. Hexis appears in the phone's list of passkey providers.
+1. Settings > Passkeys: switch on "Offer Hexis for passkeys", tap "Open Android settings", choose Hexis. Hexis appears in the phone's list of passkey providers. Back in Hexis the page must say "Android uses Hexis for passkeys." If Android already showed Hexis (chosen for autofill before the switch was on), choosing it again does not add passkeys: choose None, then Hexis.
 2. In a browser on the privileged list (Chrome, Firefox, Brave, Edge …) open a passkey test site, create a passkey: the Hexis sheet opens, asks for the fingerprint, and the passkey is on a login in the app afterwards (without any way to see its key).
 3. Sign in on that site with it: the sheet lists the login, asks for the fingerprint, and the site accepts it.
 4. A login that asks for the master password (re-prompt) makes the sheet ask for it.

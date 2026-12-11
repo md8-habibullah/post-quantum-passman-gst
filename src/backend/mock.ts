@@ -669,6 +669,8 @@ function clockView(): ClockStatus {
 export const gate = new MockGate();
 gate.onWipe = () => { profiles.length = 0; selectedId = null; wipeAll(); pins.clear(); demoId = null; };
 let providerOn = false; // the preview's passkey provider switch
+let providerChosen = false; // and whether "Android" was told to use it
+const providerNow = () => ({ supported: true, enabled: providerOn, chosen: providerOn && providerChosen });
 let autofillOn = false; // the preview's autofill switch
 let autofillChosen = false; // and whether "Android" was told to use it
 const autofillNow = () => ({ supported: true, enabled: autofillOn, chosen: autofillOn && autofillChosen });
@@ -1181,13 +1183,13 @@ export const previewBackend: Backend = {
   async syncReconnect() { /* the preview has no network */ },
   async screenSecure() { /* nothing to block in a browser preview */ },
   // The preview pretends to be an Android 14 phone so the page can be reviewed; the real answer comes from the core.
-  async passkeyProviderStatus() { return { supported: true, enabled: providerOn }; },
+  async passkeyProviderStatus() { return providerNow(); },
   async passkeyProviderSet(on) {
     if (limited) err("master_required", "Type your master password to do this. This vault was opened with the PIN.");
     providerOn = on;
-    return { supported: true, enabled: providerOn };
+    return providerNow();
   },
-  async passkeyProviderOpenSettings() { /* the system's own screen: nothing to open in a browser preview */ },
+  async passkeyProviderOpenSettings() { providerChosen = true; /* the preview pretends the person picked Hexis there */ },
   async autofillServiceStatus() { return autofillNow(); },
   async autofillServiceSet(on) {
     if (limited) err("master_required", "Type your master password to do this. This vault was opened with the PIN.");
