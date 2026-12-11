@@ -57,7 +57,7 @@ csv = "1.4.0"
 quick-xml = "0.42.0"
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
-keepass = "0.17.0"
+keepass = "0.18.7"
 # Passkeys (ES256): P-256 keys and ECDSA, pure Rust like the rest of the core. The WebAuthn byte layouts around it (CBOR, authenticator data) are written in src/passkey/.
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
 psl = "2.1.263"
@@ -89,7 +89,7 @@ jni = "0.22.4"
 [dev-dependencies]
 tempfile = "3.27.0"
 # Q4 tests write real .kdbx fixtures with the same crate that reads them.
-keepass = { version = "0.17.0", features = ["save_kdbx4"] }
+keepass = { version = "0.18.7", features = ["save_kdbx4"] }
 # `test` enables tauri::test (mock runtime) so the real command argument mapping is tested.
 tauri = { version = "2.12.7", features = ["test"] }
 

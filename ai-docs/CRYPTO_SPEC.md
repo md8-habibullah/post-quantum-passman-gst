@@ -25,7 +25,7 @@ an operation performed on that object. A future suite change bumps `v` and adds 
 | PQ KEM           | `ml-kem 0.3.4`               | FIPS 203 final. Keys stored as the **64-byte seed** (`d‖z`), not the 3168-byte expanded key (deprecated upstream). `zeroize` feature. |
 | Classical KEM    | `x25519-dalek 3.0.0`         | `static_secrets` + `zeroize`. Reject non-contributory shared secrets. |
 | AEAD             | `chacha20poly1305 0.11.0`    | `XChaCha20Poly1305`, 24-byte random nonce, 16-byte tag. `zeroize` feature. |
-| KDF / combiner   | `hkdf 0.13.0` + `sha2 0.11.1` + `hmac 0.13.0` | HKDF-SHA512. `zeroize` features on hmac/sha2. |
+| KDF / combiner   | `hkdf 0.13.0` + `sha2 0.11.3` + `hmac 0.13.0` | HKDF-SHA512. `zeroize` features on hmac/sha2. |
 | Randomness       | `getrandom 0.4.3` (+ `rand_core 0.10.1`) | OS CSPRNG only. `UnwrapErr(SysRng)` adapts it for ml-kem/x25519 (panics if the OS RNG fails, which is acceptable: no safe fallback exists). |
 | Wipe             | `zeroize 1.9.2`, `subtle 2.6.1` | `subtle` for constant-time equality of secrets. |
 | TOTP             | `totp-rs 6.0.0`              | Features `std`, `otpauth`, `zeroize`. New 6.x API (`Totp`, `Builder`), not the 5.x `TOTP`. |

@@ -2,6 +2,14 @@
 
 Update this file after every major milestone. Newest entries first.
 
+## Update (2026-12-11, library updates added to 1.1.0)
+
+The nine open Dependabot pull requests were applied together on the release branch: `keepass` 0.17.0 to 0.18.7 (the only `Cargo.toml` change), `psl` 2.1.276, `zip` 9.9.0, `sha2` 0.11.3, Vite 8.4.2 (Rolldown 1.4.0), Vitest 5.1.2, `marked` 18.4.1, `@types/node` 26.6.12, `@types/react` 19.3.3. Where a newer release existed than the one in the pull request, the newer one was taken. Dependabot now sends minor and patch updates as one pull request per ecosystem.
+
+**Checked.** `verify_all.sh` and the browser suites: only the two preview duplicate checks of `import-ui` fail, as before. The built website is byte for byte the same with the old and the new `marked`. Databases written by KeePassXC 2.8.0 (KDBX 3.1, KDBX 4.0, key file) import value for value. The Android build with the new crates is left to CI.
+
+**Noticed, not changed.** KeePass import does not bring over an entry's history; only Bitwarden's old passwords are kept.
+
 ## Update (2026-12-11, first run on a phone): autofill and passkeys fixed, version 1.1.0
 
 Autofill, passkeys and the password report were tried on a real phone (Android 16, Brave) with a debug build. **In releases 0.5.0 and 1.0.0 passkeys never worked** (the first fault below). It hid the next three, which no released or nightly build could reach. The nightly build keeps the first fault until these changes are pushed.

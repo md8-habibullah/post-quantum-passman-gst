@@ -18,7 +18,7 @@ Targets: Linux desktop (X11/Wayland; deb, rpm, AppImage, Arch PKGBUILD) and Andr
 | Rust toolchain | stable **1.100.0** (rustup, minimal profile + clippy + rustfmt) |
 | App shell | `tauri 2.12.7`, `tauri-build 2.7.6`, `@tauri-apps/cli 2.12.6`, `@tauri-apps/api 2.12.5` |
 | Crypto | see `CRYPTO_SPEC.md` §2 (argon2 0.6, ml-kem 0.3, x25519-dalek 3, chacha20poly1305 0.11, hkdf 0.13, totp-rs 6) |
-| UI | React 19.3.1, TypeScript 7.0.2, Vite 8.3.8, `@vitejs/plugin-react` 6.3.0, Tailwind CSS 4.3.5 (`@tailwindcss/vite`) |
+| UI | React 19.3.1, TypeScript 7.0.2, Vite 8.4.2, `@vitejs/plugin-react` 6.3.0, Tailwind CSS 4.3.5 (`@tailwindcss/vite`) |
 | Images | `image` 0.25.10 (latest stable on 2026-12-11), only the `png`, `ico`, `jpeg`, `gif`, `webp` and `bmp` features: website icons, items' own icons and account pictures |
 | Password strength | `zxcvbn` 3.1.2 (latest stable on 2026-12-11; MIT, no build script; `default-features = false`): the password report (D69) |
 
